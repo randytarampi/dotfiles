@@ -4,6 +4,9 @@ TIER_VALUE_MIGRATIONS = {
     "openai": "omo-slim-openai",
     "thirtydollars": "omo-slim-thirty-dollars",
     "opencode-zen-free": "omo-slim-opencode-zen-free",
+    "local-mini": "local",
+    "local-nano": "local",
+    "local-pro": "local",
 }
 
 
