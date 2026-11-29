@@ -233,6 +233,8 @@ def _pi(monkeypatch, tmp_path, authority):
 
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent))
+    for name in ("LITELLM_PI_KEY", "LITELLM_JUNIE_KEY", "LITELLM_CLIENT_KEY_FILE"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
     monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
     monkeypatch.delenv("DOTFILES_PI_DEFAULT_MODEL", raising=False)
