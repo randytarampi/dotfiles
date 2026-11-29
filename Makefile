@@ -8,7 +8,7 @@ help: ## Show this help
 bootstrap-smoke: ## Run isolated Linux L0 deployment twice (no real HOME writes)
 	@bash tests/bootstrap/smoke.sh
 
-.PHONY: check-review-bundles lint fix env drift migrate migrate-preview stamp-repo-guidance check-repo-guidance brewfile-sync brewfile-diff brewfile-cleanup categories diff dry-run deploy configure doctor check-hashes check-ci-assets check-env-coverage check-cli-contract check-fleet-coverage check-pep604 check-categories check-slim-invariants check-model-drift check-templates check-templates-scripts check-mcp-parity check-plugin-consistency check-actionlint verify reset symlinks hooks-install test test-shell test-tier-registry caddy-setup caddy-deploy caddy-validate caddy-reload caddy-migrate opencode-start opencode-stop opencode-restart openwebui-start openwebui-stop openwebui-restart openwebui-backup openwebui-terminal-start openwebui-terminal-stop openwebui-terminal-restart openwebui-computer-start openwebui-computer-stop openwebui-computer-restart litellm-start litellm-stop litellm-restart openwebui-backup-timer-start openwebui-backup-timer-stop plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart services-restart skills-update codegraph clean-backups project-cleanup anchor-review-ref
+.PHONY: check-review-bundles lint fix env drift migrate migrate-preview stamp-repo-guidance check-repo-guidance brewfile-sync brewfile-diff brewfile-cleanup categories diff dry-run deploy configure doctor check-hashes check-ci-assets check-env-coverage check-cli-contract check-fleet-coverage check-pep604 check-categories check-slim-invariants check-model-drift check-templates check-templates-scripts check-mcp-parity check-plugin-consistency check-actionlint verify reset symlinks hooks-install test test-poison test-shell test-tier-registry caddy-setup caddy-deploy caddy-validate caddy-reload caddy-migrate opencode-start opencode-stop opencode-restart openwebui-start openwebui-stop openwebui-restart openwebui-backup openwebui-terminal-start openwebui-terminal-stop openwebui-terminal-restart openwebui-computer-start openwebui-computer-stop openwebui-computer-restart litellm-start litellm-stop litellm-restart openwebui-backup-timer-start openwebui-backup-timer-stop plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart services-restart skills-update codegraph clean-backups project-cleanup anchor-review-ref
 
 anchor-review-ref: ## Refresh the main review dispatcher's trusted_ref from reachable origin/main
 	@python3 scripts/anchor-review-ref.py $(if $(filter 1 true yes,$(DRY_RUN)),--dry-run,)
@@ -280,6 +280,17 @@ test: ## Run the Python test suite
 	@if compgen -G '.coverage.*' > /dev/null; then poetry run coverage combine; fi
 	@poetry run coverage report
 	@poetry run coverage lcov
+
+# Deliberately hostile ambient values: proxy mode, OAuth opt-in, every client
+# gate and scoped keys set to values no test may depend on. A failure under
+# this environment is ambient leakage, not a product defect.
+POISON_ENV = DOTFILES_USE_LITELLM_PROXY=1 DOTFILES_LITELLM_OAUTH_PROVIDERS=1 \
+	DOTFILES_RUN_LITELLM_SETUP=1 DOTFILES_RUN_OPENCODE_SETUP=1 DOTFILES_RUN_PI_SETUP=1 \
+	DOTFILES_RUN_JUNIE_CLI_SETUP=1 DOTFILES_BREWFILE_IGNORE=poison-pkg \
+	LITELLM_OPENCODE_KEY=poison-opencode LITELLM_PI_KEY=poison-pi LITELLM_JUNIE_KEY=poison-junie
+
+test-poison: ## Run the Python suite under a poisoned ambient environment (ambient-leak guard)
+	@env $(POISON_ENV) PYTHONPATH=scripts/lib poetry run python -m pytest scripts/lib/tests/ -q
 
 test-shell: ## Run the hermetic Bash test suite (reported separately from Python coverage)
 	@bats scripts/lib/tests/shell/

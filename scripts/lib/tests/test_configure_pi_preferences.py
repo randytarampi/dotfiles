@@ -125,6 +125,26 @@ def test_invalid_json_constants_refuse_main_before_side_effects(
     ) == before
 
 
+@pytest.fixture(autouse=True)
+def _pin_ambient_gates(monkeypatch):
+    """Ambient gates/keys must not decide these cases.
+
+    `make verify` sources `~/.env`, so a developer shell carries proxy mode,
+    OAuth opt-in and scoped client keys. Clearing them here makes each test's
+    own `setenv` the only source of truth.
+    """
+    for name in (
+        "DOTFILES_USE_LITELLM_PROXY",
+        "DOTFILES_LITELLM_OAUTH_PROVIDERS",
+        "DOTFILES_RUN_LITELLM_SETUP",
+        "LITELLM_PI_KEY",
+        "LITELLM_OPENCODE_KEY",
+        "LITELLM_JUNIE_KEY",
+        "LITELLM_CLIENT_KEY_FILE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
 def test_previous_settings_accepts_legacy_missing_nested_fields(tmp_path):
     settings_path = tmp_path / "settings.json"
     settings_path.write_text("{}", encoding="utf-8")
