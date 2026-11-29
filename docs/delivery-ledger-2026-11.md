@@ -151,3 +151,20 @@ Two credentials were printed into a session transcript during the 27 November di
 - **Residual:** session transcripts still contain the retired strings. Both credentials are revoked, so the strings are inert; transcript deletion is a local data-hygiene choice, not a security requirement. No secret was written to the repository, and the rotation receipt intentionally records no values.
 
 Reconciliation: opencode (litellm/ollama-cloud/deepseek-v4.1-flash), 28 November 2026; owner performed the GitHub token rotation.
+
+### 2026-11-29 implementation handover execution
+
+Source tranche from the 29 November implementation handover; every merge was an exact-head rebase with required CI green.
+
+- [#417](https://github.com/randytarampi/dotfiles/pull/417) merged `845a92bb`: subscription preflight evaluates the OAuth gate before any provider state, so a legitimate direct route stays permitted.
+- [#418](https://github.com/randytarampi/dotfiles/pull/418) merged `e5223498`: preset-migration fixture seeds `CADDY_ACCESS` explicitly, removing the ChatGPT-authored CI failure.
+- [#419](https://github.com/randytarampi/dotfiles/pull/419) merged `575d5461`: **#380 runtime alias removal.** `DEPRECATED_TIER_ALIASES`, the warning path and alias resolution are gone; deprecated input now exits 2 as an invalid choice; `preset_migration` keeps its one-way map; `docs/tiers.md` records runtime rejection. Inventory on this host found **zero** persisted legacy aliases and `make migrate-preview` proposed no preset changes, so the persisted-value gate was satisfied.
+- [#420](https://github.com/randytarampi/dotfiles/pull/420) merged `a88eff77`: **selected-client authorisation.** `reconcile-litellm-routes.py` takes repeatable `--client` (default `opencode`), resolves each identity's own key through `CLIENT_KEY_ENVS`, refuses a generic `LITELLM_CLIENT_KEY_FILE` for multiple identities, and `configure-all.sh` authorises every selected Junie/OpenCode/Pi client before any writer runs.
+- [#421](https://github.com/randytarampi/dotfiles/pull/421) merged `f5e6219c`: locked the gate-before-projection ordering with a writer-level test and documented report-only recovery — a changed verification report with unchanged source/gates does not re-run `15/16/18`, and `make deploy`/`make configure` is the repair, not a bare `chezmoi apply`.
+- [#422](https://github.com/randytarampi/dotfiles/pull/422) merged `0cad217d`: **hermeticity slice.** A poisoned full-suite run (proxy on, OAuth on, every client gate on, poison client keys) produced 19 Pi-side failures; ambient gates and credentials are now pinned, the same run exits 0, and `make test-poison` makes the guard repeatable.
+
+**Host acceptance status.** V (UTM cloud image) stopped at a macOS TCC boundary: this session can no longer read or write the UTM container (`Operation not permitted`), so the drive/media patch that would attach the cloud image and NoCID seed is unavailable; the owner-authorized one-time manual preparation remains the unblock. Disk headroom was reclaimed from an uninstalled tool's cache and is about 15 GiB. No guest receipt is claimed. Mac receipts (#395, #391, #323, #216, #361-C) remain gated on per-operation owner permission.
+
+**Open obligations.** #361: B2b1/B2b2 delivered, 361-C owner two-pass remains. #380: source removal merged and the persisted-value gate satisfied; closure still requires the independent review that #267 defers. #272 B3, #274 C2, #280 live cycle, #270 programme, and the owner-gated service/GUI rows remain open. #334 and #384 stay open by decision.
+
+Reconciliation: opencode (litellm/ollama-cloud/deepseek-v4.1-flash), 29 November 2026; planning input from ChatGPT (GPT-6.2).
