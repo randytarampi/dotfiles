@@ -411,22 +411,27 @@ fi
 # OpenCode and Pi steps below decide to run on their own, so a skipped LiteLLM
 # service step must not skip the proof that the clients it would write are
 # safe. This is read-only: it never generates, reloads or restarts.
-_authorising_gateway_client() {
-  if ! step_skipped junie && dotfiles_env_truthy "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}"; then
-    return 0
-  fi
-  if ! step_skipped opencode && dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}"; then
-    return 0
-  fi
-  if ! step_skipped pi && dotfiles_env_truthy "${DOTFILES_RUN_PI_SETUP:-0}"; then
-    return 0
-  fi
-  return 1
-}
+_gateway_clients=()
+if ! step_skipped junie && dotfiles_env_truthy "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}"; then
+  _gateway_clients+=(junie)
+fi
+if ! step_skipped opencode && dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}"; then
+  _gateway_clients+=(opencode)
+fi
+if ! step_skipped pi && dotfiles_env_truthy "${DOTFILES_RUN_PI_SETUP:-0}"; then
+  _gateway_clients+=(pi)
+fi
 
 if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" && [[ "$COMMON_DRY_RUN" != "1" ]] &&
-  _authorising_gateway_client; then
-  if ! route_reason="$(python3 "$SCRIPT_DIR/reconcile-litellm-routes.py" 2>&1)"; then
+  [[ ${#_gateway_clients[@]} -gt 0 ]]; then
+  # Every selected client must authorise with its own scoped key before any of
+  # their writers run. The CLI authorises the selected set; a single generic
+  # key override cannot stand in for multiple identities.
+  _gateway_client_args=()
+  for _gateway_client in "${_gateway_clients[@]}"; do
+    _gateway_client_args+=(--client "$_gateway_client")
+  done
+  if ! route_reason="$(python3 "$SCRIPT_DIR/reconcile-litellm-routes.py" ${_gateway_client_args[@]+"${_gateway_client_args[@]}"} 2>&1)"; then
     die "Gateway route preflight failed ($route_reason); refusing to generate gateway-only client configuration. Repair with 'make deploy' or 'make litellm-restart', and keep DOTFILES_RUN_LITELLM_SETUP=1 so a projection exists, then re-run."
   fi
 fi
@@ -445,7 +450,7 @@ fi
 OC_SUCCESS=0
 
 # 3. OpenCode config (tier, models, voice — creates oh-my-opencode-slim.json)
-if ! step_skipped opencode && [[ "${DOTFILES_RUN_OPENCODE_SETUP:-0}" == "1" ]]; then
+if ! step_skipped opencode && dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}"; then
   info "Configuring OpenCode (tier=$OC_TIER)..."
   _failures_before="$FAILURES"
   run_step "OpenCode configuration" python3 "$SCRIPT_DIR/configure-opencode.py" --preset "$OC_TIER" --skip mcps "${OC_ARGS[@]}"
@@ -457,7 +462,7 @@ else
 fi
 
 # 3.1. Pi config (reads DOTFILES_PI_TIER if set, falls back to the OpenCode tier)
-if ! step_skipped pi && [[ "${DOTFILES_RUN_PI_SETUP:-0}" == "1" ]]; then
+if ! step_skipped pi && dotfiles_env_truthy "${DOTFILES_RUN_PI_SETUP:-0}"; then
   PI_TIER="${DOTFILES_PI_TIER:-$OC_TIER}"
   info "Configuring Pi (tier=$PI_TIER)..."
   run_step "Pi configuration" python3 "$SCRIPT_DIR/configure-pi.py" --preset "$PI_TIER" "${OC_ARGS[@]}"
@@ -694,7 +699,7 @@ fi
 #     Only restart if the OpenCode config step succeeded.
 if [[ "$COMMON_DRY_RUN" == "1" ]]; then
   info "Skipping service restart (dry-run mode)"
-elif ! step_skipped opencode-restart && [[ "${DOTFILES_RUN_OPENCODE_SETUP:-0}" == "1" && "$OC_SUCCESS" == "1" ]]; then
+elif ! step_skipped opencode-restart && dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}" && [[ "$OC_SUCCESS" == "1" ]]; then
   info "Restarting OpenCode Web to pick up config changes..."
   if [[ "$(uname)" == "Darwin" ]]; then
     launchctl bootout "gui/$(id -u)/com.opencode.web" 2>/dev/null || true
@@ -705,7 +710,7 @@ elif ! step_skipped opencode-restart && [[ "${DOTFILES_RUN_OPENCODE_SETUP:-0}" =
     systemctl --user restart opencode-web 2>/dev/null || true
   fi
   ok "OpenCode Web restarted."
-elif [[ "${DOTFILES_RUN_OPENCODE_SETUP:-0}" == "1" && "$OC_SUCCESS" == "0" ]]; then
+elif dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}" && [[ "$OC_SUCCESS" == "0" ]]; then
   warn "Skipping OpenCode Web restart (config step failed or was skipped)"
 fi
 

@@ -35,11 +35,19 @@ def preflight(tmp_path, monkeypatch):
 
     module = _load()
     projection = tmp_path / "free-route-config.json"
-    key_file = tmp_path / "opencode.key"
-    key_file.write_text("k-test", encoding="utf-8")
     config = tmp_path / "config.yaml"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in (
+        "LITELLM_OPENCODE_KEY",
+        "LITELLM_PI_KEY",
+        "LITELLM_JUNIE_KEY",
+        "LITELLM_CLIENT_KEY_FILE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    clients = tmp_path / ".local/share/litellm/clients"
+    clients.mkdir(parents=True, exist_ok=True)
+    (clients / "opencode.key").write_text("k-test", encoding="utf-8")
     monkeypatch.setattr(module, "PROJECTION_FILE", projection)
-    monkeypatch.setattr(module, "KEY_FILE", key_file)
     monkeypatch.setattr(module, "CONFIG_FILE", config)
     monkeypatch.setattr(_sys, "platform", "darwin")
     # Process/YAML evidence is tested independently in test_litellm_generation.
@@ -300,3 +308,51 @@ def test_deep_flag_fails_the_run_when_a_probe_fails(preflight, monkeypatch):
     _advertise(monkeypatch, {"openai/gpt-A"})
     monkeypatch.setattr(module, "_deep_probe", lambda *a, **k: False)
     assert module.main(["--deep"]) == 1
+
+
+def _client_dir(module):
+    return Path(module.CONFIG_FILE).parent / ".local/share/litellm/clients"
+
+
+def test_selected_client_uses_its_own_key(preflight, monkeypatch):
+    module, projection = preflight
+    projection.write_text(json.dumps(_routes([("openai/gpt-A", "chatgpt/gpt-A")])))
+    _advertise(monkeypatch, {"openai/gpt-A"})
+    clients = _client_dir(module)
+    (clients / "opencode.key").unlink()
+    (clients / "junie.key").write_text("j-test", encoding="utf-8")
+
+    assert module.main(["--client", "junie"]) == 0
+    # The backwards-compatible default still means OpenCode, whose key is gone.
+    assert module.main([]) == 1
+
+
+def test_multiple_selected_clients_require_every_key(preflight, monkeypatch):
+    module, projection = preflight
+    projection.write_text(json.dumps(_routes([("openai/gpt-A", "chatgpt/gpt-A")])))
+    _advertise(monkeypatch, {"openai/gpt-A"})
+    clients = _client_dir(module)
+    (clients / "junie.key").write_text("j-test", encoding="utf-8")
+
+    assert (
+        module.main(["--client", "junie", "--client", "opencode", "--client", "pi"])
+        == 1
+    )
+
+
+def test_generic_key_override_cannot_authorise_multiple_clients(preflight, monkeypatch):
+    module, projection = preflight
+    projection.write_text(json.dumps(_routes([("openai/gpt-A", "chatgpt/gpt-A")])))
+    _advertise(monkeypatch, {"openai/gpt-A"})
+    shared = Path(module.CONFIG_FILE).parent / "shared.key"
+    shared.write_text("shared", encoding="utf-8")
+    monkeypatch.setenv("LITELLM_CLIENT_KEY_FILE", str(shared))
+
+    assert module.main(["--client", "junie", "--client", "opencode"]) == 1
+
+
+def test_unknown_client_is_a_usage_error(preflight):
+    module, _ = preflight
+    with pytest.raises(SystemExit) as error:
+        module.main(["--client", "nope"])
+    assert error.value.code == 2

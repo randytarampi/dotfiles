@@ -93,6 +93,7 @@ python3)
     else record generate; fi;;
   configure-litellm-venv.py) record patch;;
   reconcile-litellm-routes.py)
+    printf '%s\n' "$*" >> "$TRACE.client-args"
     record preflight
     [[ "${FAILURE:-}" != preflight ]] || exit 1;;
   configure-opencode.py|configure-pi.py|configure-jetbrains-ai.py|configure-openwebui.py)
@@ -400,3 +401,22 @@ def test_skipping_every_authorising_gateway_client_skips_the_gate(tmp_path):
     result = _run(wrapper, env, SKIPS + ",junie,opencode,pi")
     assert result.returncode == 0, result.stderr
     assert "preflight" not in _events(trace)
+
+
+def test_preflight_authorises_every_selected_client(tmp_path):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Darwin")
+    result = _run(wrapper, env, SKIPS)
+    assert result.returncode == 0, result.stderr[-1500:]
+    args = (Path(str(trace) + ".client-args")).read_text(encoding="utf-8")
+    for client in ("junie", "opencode", "pi"):
+        assert f"--client {client}" in args
+
+
+def test_preflight_omits_a_deselected_client(tmp_path):
+    _, wrapper, env, _ = _sandbox(tmp_path, "Darwin")
+    env["DOTFILES_RUN_PI_SETUP"] = "0"
+    result = _run(wrapper, env, SKIPS)
+    assert result.returncode == 0, result.stderr[-1500:]
+    args = Path(str(env["TRACE"]) + ".client-args").read_text(encoding="utf-8")
+    assert "--client pi" not in args
+    assert "--client opencode" in args
