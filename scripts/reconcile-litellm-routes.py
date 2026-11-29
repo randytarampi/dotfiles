@@ -25,6 +25,7 @@ if LIB_DIR not in sys.path:
 
 import litellm_route_preflight as preflight  # noqa: E402 -- lib bootstrap.
 from constants import get_litellm_oauth_gate  # noqa: E402
+from litellm_client_auth import resolve_client_auth  # noqa: E402 -- lib bootstrap.
 from litellm_config import (  # noqa: E402 -- scripts/lib bootstrap.
     chatgpt_verified_openai_models_report,
     oauth_cache_expiry,
@@ -36,21 +37,13 @@ from litellm_route_preflight import (  # noqa: E402 -- re-exported for callers.
 
 LITELLM_DIR = Path("~/.local/share/litellm").expanduser()
 PROJECTION_FILE = LITELLM_DIR / "free-route-config.json"
-KEY_FILE = LITELLM_DIR / "clients" / "opencode.key"
 CONFIG_FILE = LITELLM_DIR / "config.yaml"
+CLIENTS = tuple(sorted(preflight.CLIENT_KEY_ENVS))
 
 
 def _fail(reason):
     print(reason)
     return 1
-
-
-def _read_gateway_key():
-    """Return ``(key, None)`` or ``(None, reason)`` for this client's key file."""
-    try:
-        return KEY_FILE.read_text(encoding="utf-8").strip(), None
-    except OSError as error:
-        return None, f"cannot read gateway client key ({error})"
 
 
 def _run_generation_check(port, projection_digest):
@@ -102,9 +95,24 @@ def main(argv=None):
         action="store_true",
         help="also send one real inference request per planned alias (never used by deploy)",
     )
+    parser.add_argument(
+        "--client",
+        action="append",
+        choices=CLIENTS,
+        help=(
+            "gateway client identity to authorise (repeatable); "
+            "defaults to opencode for backwards-compatible manual use"
+        ),
+    )
     args = parser.parse_args(argv)
     if not get_litellm_oauth_gate(os.environ):
         return 0
+    clients = list(dict.fromkeys(args.client or ["opencode"]))
+    if os.environ.get("LITELLM_CLIENT_KEY_FILE", "").strip() and len(clients) > 1:
+        return _fail(
+            "refused-ambiguous-client-key-override: LITELLM_CLIENT_KEY_FILE "
+            "cannot authorise more than one client identity"
+        )
     port = os.environ.get("LITELLM_PORT", "4000")
     base_url = f"http://127.0.0.1:{port}/v1"
 
@@ -112,33 +120,40 @@ def main(argv=None):
     if plan is None:
         return _fail(reason)
 
-    authorization = preflight.authorize_plan(
-        plan,
-        environ=os.environ,
-        port=port,
-        base_url=base_url,
-        key_reader=_read_gateway_key,
-        platform_name=sys.platform,
-        state_dir=CONFIG_FILE.parent,
-        run_check=_run_generation_check,
-        oauth_expiry=oauth_cache_expiry,
-        report=chatgpt_verified_openai_models_report,
-        gate=get_litellm_oauth_gate,
-    )
-    if not authorization.permitted:
-        return _fail(authorization.reason)
-    if args.deep and authorization.state == preflight.AUTHORIZED:
-        # On demand only: one real inference request per planned alias. Never
-        # reached by deploy, so no deploy-time latency or spend. See #361.
-        try:
-            api_key = KEY_FILE.read_text(encoding="utf-8").strip()
-        except OSError:
-            return _fail("refused-deep-probe-key-unavailable")
-        if not api_key:
-            return _fail("refused-deep-probe-key-unavailable")
-        for alias in sorted(set(plan.aliases)):
-            if not _deep_probe(alias, base_url, api_key):
-                return _fail(f"refused-deep-probe-failed:{alias}")
+    for client in clients:
+        # Each selected identity is authorised with its own scoped key through
+        # the shared mapping. A single generic override cannot stand in for
+        # several identities (refused above), and no master/admin key is used.
+        authorization = preflight.authorize_plan(
+            plan,
+            environ=os.environ,
+            port=port,
+            base_url=base_url,
+            client=client,
+            platform_name=sys.platform,
+            state_dir=CONFIG_FILE.parent,
+            run_check=_run_generation_check,
+            oauth_expiry=oauth_cache_expiry,
+            report=chatgpt_verified_openai_models_report,
+            gate=get_litellm_oauth_gate,
+        )
+        if not authorization.permitted:
+            return _fail(f"{client}: {authorization.reason}")
+        if args.deep and authorization.state == preflight.AUTHORIZED:
+            # On demand only: one real inference request per planned alias.
+            # Never reached by deploy, so no deploy-time latency or spend.
+            auth = resolve_client_auth(preflight.CLIENT_KEY_ENVS[client])
+            if auth.state == "conflict":
+                return _fail(
+                    f"{client}: gateway client key is ambiguous ({auth.detail})"
+                )
+            if not auth.authorized:
+                return _fail(
+                    f"{client}: gateway client key unavailable ({auth.detail})"
+                )
+            for alias in sorted(set(plan.aliases)):
+                if not _deep_probe(alias, base_url, auth.value):
+                    return _fail(f"refused-deep-probe-failed:{client}:{alias}")
     return 0
 
 

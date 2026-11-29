@@ -222,6 +222,8 @@ it can consume quota or incur charges and a successful response is not
 subscription-transport evidence. Deploy never invokes this option.
 
 The same read-only contract is shared rather than reimplemented: `scripts/lib/litellm_route_preflight.py` holds the projection, report, OAuth-cache, launch-receipt and advertisement checks, and `scripts/reconcile-litellm-routes.py` is now only its command-line adapter.
+
+The adapter authorises the **selected** clients rather than assuming OpenCode: `--client` is repeatable, defaults to `opencode` for a manual invocation, and each identity is resolved through the shared `CLIENT_KEY_ENVS` mapping with its own key file. `configure-all.sh` passes every selected Junie/OpenCode/Pi client and requires all of them to authorise before any of their writers run. A generic `LITELLM_CLIENT_KEY_FILE` override is refused when more than one identity is selected, because one file cannot attest several identities; no master or admin key is used.
 `scripts/configure-opencode.py` and `scripts/configure-pi.py` consult it before writing gateway-only client configuration, so a direct invocation is not weaker than the orchestrator and a stale, revoked or unattestable generation produces no new `opencode.json` or Pi `settings.json`/`models.json`.
 The guard runs after the effective environment, mode and model selection are known and before any output directory, child process or file write, so `--dry-run`, gate-off and direct invocations stay read-only.
 Each client is authorised with its own key (`LITELLM_OPENCODE_KEY`, `LITELLM_PI_KEY`); a Pi-only deployment never needs the OpenCode key.

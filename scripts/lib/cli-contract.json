@@ -1686,7 +1686,8 @@
       "enforcement": "strict",
       "accepted_flags": [
         "--help",
-        "--deep"
+        "--deep",
+        "--client"
       ],
       "positional_operand": null,
       "child_scripts": []

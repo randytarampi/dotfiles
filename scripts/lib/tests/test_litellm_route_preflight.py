@@ -90,7 +90,7 @@ def test_gate_off_needs_no_projection_or_probe(home, cli, monkeypatch, projectio
     monkeypatch.setattr(preflight, "load_plan", unexpected)
     monkeypatch.setattr(preflight, "run_generation_check", unexpected)
     monkeypatch.setattr(model_catalogues, "get_models", unexpected)
-    monkeypatch.setattr(cli, "_read_gateway_key", unexpected)
+    monkeypatch.setattr(cli, "resolve_client_auth", unexpected)
     monkeypatch.setattr(cli, "_deep_probe", unexpected)
     result = _authorize()
     assert result.state == preflight.NOT_APPLICABLE
@@ -233,8 +233,10 @@ def cli(home, monkeypatch):
     module = _cli_module()
     state = home / ".local/share/litellm"
     monkeypatch.setattr(module, "PROJECTION_FILE", state / "free-route-config.json")
-    monkeypatch.setattr(module, "KEY_FILE", state / "clients" / "opencode.key")
     monkeypatch.setattr(module, "CONFIG_FILE", state / "config.yaml")
+    clients = state / "clients"
+    clients.mkdir(parents=True, exist_ok=True)
+    (clients / "opencode.key").write_text("fixture-client-key", encoding="utf-8")
     monkeypatch.setattr(module, "_run_generation_check", lambda *a: None)
     return module
 
