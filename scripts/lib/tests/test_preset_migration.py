@@ -1076,6 +1076,14 @@ class PresetMigrationTests(unittest.TestCase):
             "openai": "omo-slim-openai",
             "thirtydollars": "omo-slim-thirty-dollars",
             "opencode-zen-free": "omo-slim-opencode-zen-free",
+            "local-mini": "local",
+            "local-nano": "local",
+            "local-pro": "local",
+            "local": "local",
+            "local-quiet": "local-quiet",
+            "local-loud": "local-loud",
+            "local-solo": "local-solo",
+            "not-a-tier": "not-a-tier",
             "free": "free",
             "omo-slim-openai": "omo-slim-openai",
         }
@@ -1093,6 +1101,25 @@ class PresetMigrationTests(unittest.TestCase):
                     value = f"{quote}{old}{quote}"
                     lines, _ = migrate_env_gates.migrate_env([f"{key}={value}\n"])
                     self.assertIn(f"{key}={quote}{new}{quote}\n", lines)
+
+    def test_legacy_local_presets_migrate_without_changing_unrelated_state(self):
+        original = [
+            "export DOTFILES_OPENCODE_TIER='local-mini' # preferred\n",
+            'DOTFILES_PI_TIER="local-nano"\n',
+            "DOTFILES_LOCAL_FALLBACK_PRESET=local-pro # fallback\n",
+            "# DOTFILES_OPENCODE_TIER='local-pro'\n",
+            "UNRELATED=local-mini\n",
+        ]
+        expected = [
+            "export DOTFILES_OPENCODE_TIER='local' # preferred\n",
+            'DOTFILES_PI_TIER="local"\n',
+            "DOTFILES_LOCAL_FALLBACK_PRESET=local # fallback\n",
+            "# DOTFILES_OPENCODE_TIER='local-pro'\n",
+            "UNRELATED=local-mini\n",
+        ]
+        migrated, _ = migrate_env_gates.migrate_env(original)
+        self.assertEqual(migrated, expected)
+        self.assertEqual(migrate_env_gates.migrate_env(migrated), (expected, []))
 
     def test_configure_project_uses_shared_normalizer(self):
         self.assertIs(
