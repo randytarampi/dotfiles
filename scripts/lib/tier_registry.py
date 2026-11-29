@@ -13,12 +13,6 @@ from typing import Any, Dict, List, Optional, Union
 import logger
 
 PROFILE_NAMES = frozenset({"quiet", "balanced", "loud"})
-DEPRECATED_TIER_ALIASES = {
-    "local-pro": "local",
-    "local-mini": "local",
-    "local-nano": "local",
-}
-_WARNED_TIER_ALIASES = set()
 
 
 def get_profile_name(registry: Dict, tier: str) -> Optional[str]:
@@ -53,20 +47,8 @@ def load_registry(slim_path: Optional[str] = None) -> Dict[str, Any]:
     return registry
 
 
-def resolve_deprecated_tier(tier: str) -> str:
-    """Map a deprecated tier name to its canonical preset, warning once.
-
-    Unknown (non-alias) names pass through unchanged.
-    """
-    resolved = DEPRECATED_TIER_ALIASES.get(tier, tier)
-    if resolved != tier and tier not in _WARNED_TIER_ALIASES:
-        logger.warning("tier '%s' is deprecated; resolving to '%s'", tier, resolved)
-        _WARNED_TIER_ALIASES.add(tier)
-    return resolved
-
-
 def get_preset(registry: Dict, tier: str) -> Dict[str, Any]:
-    return registry["presets"][resolve_deprecated_tier(tier)]
+    return registry["presets"][tier]
 
 
 def collect_placeholder_categories(value: Optional[str]) -> Optional[str]:
@@ -144,7 +126,7 @@ def _parse_role_override(override: str):
 
 def filter_role_overrides(overrides: Optional[List[str]], tier: str) -> List[str]:
     """Keep unscoped overrides and those scoped to the requested tier."""
-    canonical_tier = resolve_deprecated_tier(tier)
+    canonical_tier = tier
     filtered = []
     for override in overrides or []:
         _, pattern, _ = _parse_role_override(override)

@@ -475,14 +475,13 @@ def test_jetbrains_dry_run_materializes_profile_tiers(tmp_path, monkeypatch, cap
     assert "Would configure: local-loud" in caplog.text
 
 
-def test_get_available_tiers_includes_deprecated_aliases():
+def test_get_available_tiers_excludes_legacy_aliases():
     import opencode_config
-    from tier_registry import DEPRECATED_TIER_ALIASES
 
     tiers = opencode_config.get_available_tiers()
-    for alias, canonical in DEPRECATED_TIER_ALIASES.items():
-        assert alias in tiers
-        assert canonical in tiers
+    for alias in ("local-pro", "local-mini", "local-nano"):
+        assert alias not in tiers
+    assert "local" in tiers
 
 
 def test_dynamic_free_unavailable_refused_before_writes(tmp_path, monkeypatch):
@@ -602,7 +601,7 @@ def test_malformed_reasoning_embedding_has_usage_diagnostic(
     assert "Invalid DOTFILES_MIN_REASONING_EMBEDDING" in capsys.readouterr().err
 
 
-def test_tier_script_accepts_deprecated_alias_preset_with_isolated_environment(
+def test_tier_script_rejects_deprecated_alias_preset_with_isolated_environment(
     tmp_path,
 ):
     home = tmp_path / "home"
@@ -616,7 +615,8 @@ def test_tier_script_accepts_deprecated_alias_preset_with_isolated_environment(
         timeout=180,
         env=environment,
     )
-    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.returncode == 2, result.stderr[-2000:]
+    assert "invalid choice" in result.stderr.lower()
 
 
 def test_jetbrains_disabled_fallback_loaded_from_home_env_refused(
@@ -721,7 +721,7 @@ def test_sanitizer_rejects_unavailable_tier_council_default():
         raise AssertionError("unavailable council default remained selectable")
 
 
-def test_tier_script_accepts_deprecated_alias_preset():
+def test_tier_script_rejects_deprecated_alias_preset():
     import subprocess
     import sys
 
@@ -733,4 +733,5 @@ def test_tier_script_accepts_deprecated_alias_preset():
         text=True,
         timeout=180,
     )
-    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.returncode == 2, result.stderr[-2000:]
+    assert "invalid choice" in result.stderr.lower()

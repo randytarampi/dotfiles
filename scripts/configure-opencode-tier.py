@@ -701,14 +701,6 @@ def main():
         args.role_models or args.category_models or args.local_fallback_preset
     ):
         parser.error("Dynamic free presets refuse model and local fallback overrides")
-    # Accept the deprecated tier names everywhere (choices include them via
-    # get_available_tiers); resolve to canonical presets before use so
-    # forwarded children never receive an alias.
-    args.preset = tier_registry.resolve_deprecated_tier(args.preset)
-    if args.local_fallback_preset:
-        args.local_fallback_preset = tier_registry.resolve_deprecated_tier(
-            args.local_fallback_preset
-        )
     if args.role_models is None:
         args.role_models = _csv_env("DOTFILES_ROLE_MODELS")
         if not args.role_models and os.environ.get("DOTFILES_LOCAL_FALLBACK_ROLES"):

@@ -189,28 +189,13 @@ class TierRegistryTests(unittest.TestCase):
         self.assertIn("observer", roles)
         self.assertIn("orchestrator", roles)
 
-    def test_deprecated_tiers_resolve_to_local_and_warn_once(self):
+    def test_legacy_local_tier_aliases_are_rejected_at_runtime(self):
         data = registry()
-        tier_registry._WARNED_TIER_ALIASES.clear()
+        self.assertFalse(hasattr(tier_registry, "DEPRECATED_TIER_ALIASES"))
+        self.assertFalse(hasattr(tier_registry, "resolve_deprecated_tier"))
         for alias in ("local-pro", "local-mini", "local-nano"):
-            with (
-                self.subTest(alias=alias),
-                patch.object(tier_registry.logger, "warning") as warning,
-            ):
-                self.assertEqual(
-                    tier_registry.get_preset(data, alias),
-                    tier_registry.get_preset(data, "local"),
-                )
+            with self.subTest(alias=alias), self.assertRaises(KeyError):
                 tier_registry.get_preset(data, alias)
-                warning.assert_called_once_with(
-                    "tier '%s' is deprecated; resolving to '%s'", alias, "local"
-                )
-
-    def test_deprecated_tier_aliases_are_documented_and_absent_from_registry(self):
-        data = registry()
-        aliases = set(tier_registry.DEPRECATED_TIER_ALIASES)
-        # tiers.md owns the public tier inventory; README.md is deliberately
-        # a short entry point and must not duplicate a drifting preset count.
         tiers_doc = (
             Path(__file__).resolve().parents[3] / "docs" / "tiers.md"
         ).read_text()
@@ -221,11 +206,6 @@ class TierRegistryTests(unittest.TestCase):
             re.findall(r"^\| \*\*([^*]+)\*\* \|", tier_table, re.MULTILINE)
         )
         self.assertEqual(documented, set(data["presets"]))
-        for alias in aliases:
-            self.assertIn(alias, tiers_doc)
-        self.assertEqual(aliases, {"local-pro", "local-mini", "local-nano"})
-        self.assertTrue(aliases.isdisjoint(data["presets"]))
-        self.assertTrue(aliases.isdisjoint(data["_tiers"]))
 
     def test_unknown_tier_still_fails(self):
         with self.assertRaises(KeyError):
