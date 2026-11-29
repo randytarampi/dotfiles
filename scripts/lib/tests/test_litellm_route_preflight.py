@@ -33,6 +33,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.delenv(OPENCODE_KEY_ENV, raising=False)
     monkeypatch.delenv(PI_KEY_ENV, raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("LITELLM_JUNIE_KEY", raising=False)
+    monkeypatch.delenv("LITELLM_CLIENT_KEY_FILE", raising=False)
+    monkeypatch.setenv("DOTFILES_LITELLM_OAUTH_PROVIDERS", "1")
     return path
 
 
@@ -75,6 +78,26 @@ def test_gate_off_is_not_applicable_and_never_probes(home, monkeypatch):
     authorization = _authorize(api_key="fixture-key", catalogue=set())
     assert authorization.state == preflight.NOT_APPLICABLE
     assert authorization.permitted is True
+
+
+@pytest.mark.parametrize("projection", ["missing", "unreadable", "forged"])
+def test_gate_off_needs_no_projection_or_probe(home, cli, monkeypatch, projection):
+    install_gateway_authority(home, monkeypatch, gate="0", projection=projection)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("subscription gate off must not read or probe subscription state")
+
+    monkeypatch.setattr(preflight, "load_plan", unexpected)
+    monkeypatch.setattr(preflight, "run_generation_check", unexpected)
+    monkeypatch.setattr(model_catalogues, "get_models", unexpected)
+    monkeypatch.setattr(cli, "_read_gateway_key", unexpected)
+    monkeypatch.setattr(cli, "_deep_probe", unexpected)
+    result = _authorize()
+    assert result.state == preflight.NOT_APPLICABLE
+    assert result.permitted is True
+    assert not result.projection_digest
+    assert cli.main([]) == 0
+    assert cli.main(["--deep"]) == 0
 
 
 def test_valid_generation_is_authorized(home, monkeypatch):

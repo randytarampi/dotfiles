@@ -103,6 +103,8 @@ def main(argv=None):
         help="also send one real inference request per planned alias (never used by deploy)",
     )
     args = parser.parse_args(argv)
+    if not get_litellm_oauth_gate(os.environ):
+        return 0
     port = os.environ.get("LITELLM_PORT", "4000")
     base_url = f"http://127.0.0.1:{port}/v1"
 

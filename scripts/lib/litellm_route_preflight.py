@@ -388,6 +388,10 @@ def authorize_gateway_client(
     process's. The command-line preflight keeps its own module-level paths.
     """
     environ = os.environ if environ is None else environ
+    gate = kwargs.get("gate")
+    gate = get_litellm_oauth_gate if gate is None else gate
+    if not gate(environ):
+        return GatewayAuthorization(NOT_APPLICABLE, NOT_APPLICABLE_REASON)
     plan, reason = load_plan(
         default_projection_file(environ) if projection_file is None else projection_file
     )
