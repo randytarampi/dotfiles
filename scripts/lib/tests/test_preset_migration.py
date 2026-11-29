@@ -1109,6 +1109,9 @@ class PresetMigrationTests(unittest.TestCase):
             "DOTFILES_LOCAL_FALLBACK_PRESET=local-pro # fallback\n",
             "# DOTFILES_OPENCODE_TIER='local-pro'\n",
             "UNRELATED=local-mini\n",
+            # Explicit value: the default Caddy migration must not append one
+            # and turn this alias test into an unrelated-state assertion.
+            "CADDY_ACCESS='localhost'\n",
         ]
         expected = [
             "export DOTFILES_OPENCODE_TIER='local' # preferred\n",
@@ -1116,6 +1119,7 @@ class PresetMigrationTests(unittest.TestCase):
             "DOTFILES_LOCAL_FALLBACK_PRESET=local # fallback\n",
             "# DOTFILES_OPENCODE_TIER='local-pro'\n",
             "UNRELATED=local-mini\n",
+            "CADDY_ACCESS='localhost'\n",
         ]
         migrated, _ = migrate_env_gates.migrate_env(original)
         self.assertEqual(migrated, expected)
