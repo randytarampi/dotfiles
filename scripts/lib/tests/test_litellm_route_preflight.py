@@ -276,3 +276,18 @@ def test_cli_and_client_entry_agree_when_the_lane_is_unused(home, cli, monkeypat
     install_client_key(home, "opencode.key")
     assert cli.main([]) == 0
     assert _authorize().state == preflight.NOT_APPLICABLE
+
+
+def test_gate_off_authorises_a_writer_without_a_projection(home, monkeypatch):
+    """Proxy-on with the OAuth lane off is a legitimate direct route.
+
+    ``authorize_gateway_client`` must evaluate the gate before requiring a
+    projection; otherwise a host with no subscription route is refused for
+    evidence it cannot have.
+    """
+    install_gateway_authority(home, monkeypatch, gate="0", projection="missing")
+
+    authorization = preflight.authorize_gateway_client("opencode")
+
+    assert authorization.state == preflight.NOT_APPLICABLE
+    assert authorization.permitted is True
