@@ -995,8 +995,9 @@ def main():
         if not authorization.permitted:
             logger.critical(
                 "Refusing gateway-only Pi configuration (%s): %s "
-                "— repair with 'make litellm-restart' (or 'make deploy' with "
-                "DOTFILES_RUN_LITELLM_SETUP=1), then re-run.",
+                "— reconcile an existing installation with 'make configure' (it restarts the managed "
+                "producer and regenerates the clients); a bare 'make deploy' can stop at this hook "
+                "when the producer was skipped, and a first install still needs DOTFILES_RUN_LITELLM_SETUP=1.",
                 authorization.state,
                 authorization.reason,
             )
