@@ -3,6 +3,7 @@
 import json
 import stat
 from datetime import date, datetime, timezone
+from functools import partial
 from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError
@@ -20,6 +21,9 @@ from benchlm_evidence import (
 )
 
 DATE = datetime.now(timezone.utc).isoformat()
+# These synthetic complete-coverage fixtures exercise the pre-cap contract.
+# Keep the real freshness timestamps current; pin only the policy decision.
+fetch_complete_fixture = partial(fetch_snapshots, today=date(2026, 12, 4))
 
 
 class Response:
@@ -91,7 +95,9 @@ def generation_dir(root):
 
 def test_supported_current_surfaces_are_private_and_scale_is_per_surface(tmp_path):
     upstream = StubOpener()
-    snapshots = fetch_snapshots("placeholder", opener=upstream, request_interval=0)
+    snapshots = fetch_complete_fixture(
+        "placeholder", opener=upstream, request_interval=0
+    )
     assert len(upstream.calls) == 4
     assert len(snapshots) == 4
     assert {s["metric"] for s in snapshots} == {
@@ -116,14 +122,16 @@ def test_supported_current_surfaces_are_private_and_scale_is_per_surface(tmp_pat
 
 
 def test_rate_limit_and_wrong_key_preserve_last_good(tmp_path):
-    snapshots = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    snapshots = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     store_snapshots(snapshots, tmp_path)
     original = {
         str(name.relative_to(tmp_path)): name.read_bytes()
         for name in sorted(tmp_path.rglob("*.json"))
     }
     with pytest.raises(BenchlmError):
-        fetch_snapshots(
+        fetch_complete_fixture(
             "placeholder", opener=StubOpener(invalid="agentic"), request_interval=0
         )
     assert original == {
@@ -177,7 +185,9 @@ def test_estimated_and_missing_creator_never_promote():
 
 
 def test_rejects_duplicate_identity_and_wrong_source_set(tmp_path):
-    snapshots = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    snapshots = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     with pytest.raises(BenchlmError, match="partial"):
         store_snapshots(snapshots[:2], tmp_path)
     assert list(tmp_path.iterdir()) == []
@@ -233,13 +243,17 @@ def test_duplicate_identity_rejected_even_if_unscored():
 def test_partial_or_mixed_batch_is_ineligible_for_resolution(tmp_path):
     from model_evidence import load_catalogues
 
-    snapshots = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    snapshots = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     store_snapshots(snapshots, tmp_path)
     assert len(load_catalogues(tmp_path, aa_evidence={})) == 4
     missing = generation_dir(tmp_path) / "benchlm-agentic.json"
     missing.unlink()
     assert load_catalogues(tmp_path, aa_evidence={}) == []
-    fresh = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    fresh = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     store_snapshots(fresh, tmp_path)
     directory = generation_dir(tmp_path)
     stale = json.loads((directory / "benchlm-agentic.json").read_text(encoding="utf-8"))
@@ -263,7 +277,7 @@ def test_invalid_pagination_type_is_bounded_error():
 
 def test_no_network_when_cache_read(monkeypatch, tmp_path):
     store_snapshots(
-        fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0),
+        fetch_complete_fixture("placeholder", opener=StubOpener(), request_interval=0),
         tmp_path,
     )
     monkeypatch.setattr(
@@ -322,7 +336,7 @@ def test_refresh_request_budget_stops_before_extra_pages():
 
     upstream = PagedOpener()
     with pytest.raises(BenchlmError, match="budget exceeded"):
-        fetch_snapshots(
+        fetch_complete_fixture(
             "placeholder",
             opener=upstream,
             max_requests=4,
@@ -340,7 +354,7 @@ def test_pacing_is_enforced_between_requests_without_real_sleep():
         delays.append(seconds)
         now[0] += seconds
 
-    fetch_snapshots(
+    fetch_complete_fixture(
         "placeholder",
         opener=upstream,
         request_interval=2.1,
@@ -354,7 +368,7 @@ def test_pacing_is_enforced_between_requests_without_real_sleep():
 
 def test_request_budget_prevents_unbounded_pagination():
     upstream = StubOpener()
-    fetch_snapshots(
+    fetch_complete_fixture(
         "placeholder",
         opener=upstream,
         max_requests=4,
@@ -526,7 +540,9 @@ def test_first_100_default_budget_completes_and_labels_coverage():
 
 
 def test_interrupted_generation_keeps_previous_manifest(tmp_path, monkeypatch):
-    snapshots = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    snapshots = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     store_snapshots(snapshots, tmp_path)
     before = (tmp_path / "manifest.json").read_bytes()
     import benchlm_evidence
@@ -541,7 +557,9 @@ def test_interrupted_generation_keeps_previous_manifest(tmp_path, monkeypatch):
         return original(path, payload)
 
     monkeypatch.setattr(benchlm_evidence, "_atomic_private", failing)
-    fresh = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    fresh = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     with pytest.raises(OSError):
         store_snapshots(fresh, tmp_path)
     assert (tmp_path / "manifest.json").read_bytes() == before
@@ -549,7 +567,9 @@ def test_interrupted_generation_keeps_previous_manifest(tmp_path, monkeypatch):
 
 
 def test_offline_rejects_mixed_coverage(tmp_path):
-    snapshots = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    snapshots = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     store_snapshots(snapshots, tmp_path)
     path = generation_dir(tmp_path) / "benchlm-coding.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -564,7 +584,9 @@ def test_store_requires_a_private_preexisting_directory(tmp_path):
     private = tmp_path / "private"
     private.mkdir()
     private.chmod(0o700)
-    snapshots = fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0)
+    snapshots = fetch_complete_fixture(
+        "placeholder", opener=StubOpener(), request_interval=0
+    )
     store_snapshots(snapshots, private)
     assert stat.S_IMODE(private.stat().st_mode) == 0o700
     assert (private / "manifest.json").exists()
@@ -574,7 +596,9 @@ def test_store_requires_a_private_preexisting_directory(tmp_path):
     shared.chmod(0o755)
     with pytest.raises(BenchlmError, match="private"):
         store_snapshots(
-            fetch_snapshots("placeholder", opener=StubOpener(), request_interval=0),
+            fetch_complete_fixture(
+                "placeholder", opener=StubOpener(), request_interval=0
+            ),
             shared,
         )
     assert stat.S_IMODE(shared.stat().st_mode) == 0o755
