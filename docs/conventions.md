@@ -184,6 +184,14 @@ The root `qlty.toml` configures Qlty Cloud; it is not a locally generated `.qlty
 
 Do not run `qlty init` unattended or introduce repository-wide Prettier/Markdownlint settings solely to make an initial formatter report green: those can activate rules over unrelated historical code and prose. Assess a deterministic changed-file subset in an isolated worktree. Verify that known-invalid and known-valid fixtures discriminate correctly (including Ruff import checks and EditorConfig precedence), track false positives, and use targeted suppressions with reasons. Qlty Cloud checks, local CLI checks, integrated verification and installed-client acceptance are separate evidence types.
 
+## Pinned lint toolchain
+
+`scripts/lib/lint-tools.json` is the single source of truth for the shell linting tools: exact versions and the SHA-256 of each release asset, per platform (`darwin-arm64`, `darwin-x86_64`, `linux-arm64`, `linux-x86_64`). Checksums come from the GitHub release asset digests; a mismatch fails closed.
+
+`make lint-tools` (or `scripts/install-lint-tools.sh`) downloads, verifies and installs `shellcheck`, `shfmt` and `actionlint` into `~/.local/share/dotfiles/tools` (override with `DOTFILES_LINT_TOOLS_DIR`). `make lint`, `check-templates-scripts` and CI resolve those exact binaries through `SHELLCHECK`/`SHFMT`, so a developer host and both CI operating systems run identical versions. A PATH installation of a different version is no longer used once the pinned toolchain exists; `scripts/install-lint-tools.sh --check` reports drift without downloading.
+
+Rationale: unpinned `brew`/`apt` installs let the host and CI disagree — shellcheck 0.12 flags `SC2337` on code that 0.11 accepts, and shfmt 3.15 reformats files that 3.14 leaves unchanged. Pinning turns a silent local/CI divergence into a reproducible toolchain. Update the manifest (version and digests together) rather than installing ad hoc.
+
 ## Convention Enforcement
 
 `make verify` runs `check-cli-contract` (manifest-driven CLI surface validation) and `check-env-coverage` (environment-variable documentation, ownership, and alias/deprecation tracking).
