@@ -8,7 +8,11 @@ help: ## Show this help
 bootstrap-smoke: ## Run isolated Linux L0 deployment twice (no real HOME writes)
 	@bash tests/bootstrap/smoke.sh
 
-.PHONY: check-review-bundles lint fix env drift migrate migrate-preview stamp-repo-guidance check-repo-guidance brewfile-sync brewfile-diff brewfile-cleanup categories diff dry-run deploy configure doctor check-hashes check-ci-assets check-env-coverage check-cli-contract check-fleet-coverage check-pep604 check-categories check-slim-invariants check-model-drift check-templates check-templates-scripts check-mcp-parity check-plugin-consistency check-actionlint verify reset symlinks hooks-install test test-poison test-shell test-tier-registry caddy-setup caddy-deploy caddy-validate caddy-reload caddy-migrate opencode-start opencode-stop opencode-restart openwebui-start openwebui-stop openwebui-restart openwebui-backup openwebui-terminal-start openwebui-terminal-stop openwebui-terminal-restart openwebui-computer-start openwebui-computer-stop openwebui-computer-restart litellm-start litellm-stop litellm-restart openwebui-backup-timer-start openwebui-backup-timer-stop plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart services-restart skills-update codegraph clean-backups project-cleanup anchor-review-ref
+.PHONY: lint-tools
+lint-tools: ## Install the pinned shellcheck, shfmt and actionlint binaries
+	@bash scripts/install-lint-tools.sh
+
+.PHONY: check-review-bundles lint lint-tools fix env drift migrate migrate-preview stamp-repo-guidance check-repo-guidance brewfile-sync brewfile-diff brewfile-cleanup categories diff dry-run deploy configure doctor check-hashes check-ci-assets check-env-coverage check-cli-contract check-fleet-coverage check-pep604 check-categories check-slim-invariants check-model-drift check-templates check-templates-scripts check-mcp-parity check-plugin-consistency check-actionlint verify reset symlinks hooks-install test test-poison test-shell test-tier-registry caddy-setup caddy-deploy caddy-validate caddy-reload caddy-migrate opencode-start opencode-stop opencode-restart openwebui-start openwebui-stop openwebui-restart openwebui-backup openwebui-terminal-start openwebui-terminal-stop openwebui-terminal-restart openwebui-computer-start openwebui-computer-stop openwebui-computer-restart litellm-start litellm-stop litellm-restart openwebui-backup-timer-start openwebui-backup-timer-stop plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart services-restart skills-update codegraph clean-backups project-cleanup anchor-review-ref
 
 anchor-review-ref: ## Refresh the main review dispatcher's trusted_ref from reachable origin/main
 	@python3 scripts/anchor-review-ref.py $(if $(filter 1 true yes,$(DRY_RUN)),--dry-run,)
@@ -29,7 +33,11 @@ CHEZMOI_CONFIG_ARG = $(if $(strip $(CHEZMOI_CONFIG)),--config "$$CHEZMOI_CONFIG"
 CHEZMOI_SOURCE := $(CURDIR)
 ENV_FILE ?= $(HOME)/.env
 ENV_EXAMPLE ?= dot_dotfiles/shell/.env.example
-SHFMT ?= $(shell if command -v shfmt >/dev/null 2>&1; then command -v shfmt; elif command -v brew >/dev/null 2>&1 && [ -x "$$(brew --prefix)/bin/shfmt" ]; then printf "%s/bin/shfmt" "$$(brew --prefix)"; fi)
+LINT_TOOLS_DIR ?= $(HOME)/.local/share/dotfiles/tools
+# One pinned toolchain for host, CI and every consumer: see
+# scripts/lib/lint-tools.json and scripts/install-lint-tools.sh.
+SHELLCHECK ?= $(shell if [ -x "$(LINT_TOOLS_DIR)/shellcheck" ]; then printf "%s" "$(LINT_TOOLS_DIR)/shellcheck"; elif command -v shellcheck >/dev/null 2>&1; then command -v shellcheck; fi)
+SHFMT ?= $(shell if [ -x "$(LINT_TOOLS_DIR)/shfmt" ]; then printf "%s" "$(LINT_TOOLS_DIR)/shfmt"; elif command -v shfmt >/dev/null 2>&1; then command -v shfmt; elif command -v brew >/dev/null 2>&1 && [ -x "$$(brew --prefix)/bin/shfmt" ]; then printf "%s/bin/shfmt" "$$(brew --prefix)"; fi)
 # Single formatter authority: fix and lint must resolve black identically.
 # A PATH black of a different version silently reformatting source into a
 # state that the Poetry-pinned lint then rejects is the regression this avoids.
@@ -51,12 +59,17 @@ lint: ## Run repository lint and syntax checks
 		exit 1; \
 	fi
 	@echo "Running shellcheck..."
-	@shellcheck --severity=warning --exclude=SC1090,SC1091,SC2148 scripts/*.sh scripts/lib/*.sh dot_dotfiles/shell/*.sh
+	@if [ -n "$(SHELLCHECK)" ]; then \
+		"$(SHELLCHECK)" --severity=warning --exclude=SC1090,SC1091,SC2148 scripts/*.sh scripts/lib/*.sh dot_dotfiles/shell/*.sh; \
+	else \
+		echo "shellcheck not found. Install the pinned toolchain with 'make lint-tools'."; \
+		exit 1; \
+	fi
 	@echo "Checking shell formatting with shfmt..."
 	@if [ -n "$(SHFMT)" ]; then \
 		"$(SHFMT)" -i 2 -d scripts/*.sh scripts/lib/*.sh dot_dotfiles/shell/*.sh; \
 	else \
-		echo "shfmt not found. Install it with 'brew install shfmt' or 'winget install mvdan.shfmt'."; \
+		echo "shfmt not found. Install the pinned toolchain with 'make lint-tools'."; \
 		exit 1; \
 	fi
 	@echo "Checking JSON file syntax..."
@@ -229,10 +242,10 @@ check-templates-scripts: ## Render and lint all run_onchange shell templates
 		for tmpl in .chezmoiscripts/run_onchange_*.sh.tmpl; do \
 			out="$$tmpdir/$$(basename "$$tmpl" .tmpl)"; \
 			$(CHEZMOI) execute-template --source "$(CURDIR)" < "$$tmpl" > "$$out"; \
-			bash -n "$$out"; shellcheck --severity=error -s bash "$$out"; "$(SHFMT)" -i 2 -d "$$out"; \
+			bash -n "$$out"; "$(SHELLCHECK)" --severity=error -s bash "$$out"; "$(SHFMT)" -i 2 -d "$$out"; \
 		done; \
 	else \
-		echo "shfmt not found. Install it with 'brew install shfmt' or 'winget install mvdan.shfmt'."; \
+		echo "shfmt not found. Install the pinned toolchain with 'make lint-tools'."; \
 		exit 1; \
 	fi
 
