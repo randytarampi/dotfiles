@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_SPEC = importlib.util.spec_from_file_location(
     "configure_project",
@@ -104,6 +106,67 @@ def test_project_orchestration_explicitly_skips_v1_opencode_and_runs_other_steps
     assert warning.call_args.args[1:] == ("known", 1)
     assert "unsupported host state %s (major %s)" in warning.call_args.args[0]
     assert not (root / "opencode.json").exists()
+
+
+@pytest.mark.parametrize("alias", ["local-mini", "local-nano", "local-pro"])
+@pytest.mark.parametrize(
+    ("flag", "key"),
+    [
+        ("--preset", "DOTFILES_PROJECT_PRESET"),
+        ("--local-fallback-preset", "DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET"),
+    ],
+)
+@pytest.mark.parametrize("origin", ["cli", "project", "project-local", "environment"])
+def test_retired_project_preset_refuses_before_writes(
+    tmp_path, monkeypatch, capsys, alias, flag, key, origin
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    root = tmp_path / "project"
+    root.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    for name in (
+        "DOTFILES_PROJECT_PRESET",
+        "DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    argv = ["configure-project.py", "--workspace-root", str(root)]
+    if origin == "cli":
+        argv.extend([flag, alias])
+    elif origin == "environment":
+        monkeypatch.setenv(key, alias)
+    else:
+        directory = root / ".opencode"
+        directory.mkdir()
+        name = ".env" if origin == "project" else ".env.local"
+        (directory / name).write_text(f"{key}='{alias}'\n", encoding="utf-8")
+    before = {
+        str(path.relative_to(root)): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("retired preset must refuse before invoking a child or probing")
+
+    monkeypatch.setattr(configure_project, "run", unexpected)
+    monkeypatch.setattr(
+        configure_project.opencode_host, "resolve_opencode_host", unexpected
+    )
+    monkeypatch.setattr(configure_project.sys, "argv", argv)
+    with pytest.raises(SystemExit) as exc:
+        configure_project.main()
+    assert exc.value.code == 2
+    diagnostic = capsys.readouterr().err
+    assert "retired preset" in diagnostic and alias in diagnostic
+    assert "use 'local'" in diagnostic
+    assert {
+        str(path.relative_to(root)): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    } == before
+    if origin in ("cli", "environment"):
+        assert not (root / ".opencode").exists()
 
 
 TIER_SPEC = importlib.util.spec_from_file_location(

@@ -16,7 +16,7 @@ sys.path.insert(0, LIB_DIR)
 import logger  # noqa: E402  # sys.path bootstrap above is intentional.
 import opencode_host  # noqa: E402
 from env import load_env
-from preset_migration import migrate_preset_value
+from preset_migration import RETIRED_LOCAL_PRESETS, migrate_preset_value
 from skills_manifest import CANONICAL_STORE, load_manifest, symlink_skill_to_targets
 from opencode_config import build_tier_args
 from cli_helpers import (
@@ -323,6 +323,12 @@ def main():
         ("local_fallback_preset", "DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET"),
     ):
         value = getattr(args, argument_name)
+        if value in RETIRED_LOCAL_PRESETS:
+            flag = "--" + argument_name.replace("_", "-")
+            parser.error(
+                f"{flag}/{environment_name}: retired preset {value!r}; "
+                "use 'local' and update the persisted selector explicitly"
+            )
         migrated = migrate_preset_value(value) if value else value
         if value and migrated != value:
             logger.warning("migrated legacy preset value %r → %r", value, migrated)
