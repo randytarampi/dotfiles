@@ -108,7 +108,7 @@ def _opencode(monkeypatch, tmp_path, authority, *, dry_run=False):
 
 @pytest.mark.parametrize("authority", REFUSALS)
 def test_opencode_refuses_unauthorised_gateway_generation(
-    tmp_path, monkeypatch, authority
+    tmp_path, monkeypatch, caplog, authority
 ):
     script, _home, config_dir, output, started = _opencode(
         monkeypatch, tmp_path, authority
@@ -122,6 +122,7 @@ def test_opencode_refuses_unauthorised_gateway_generation(
     assert _snapshot(config_dir) == before
     assert output.read_bytes() == before["opencode.json"]
     assert started == []
+    assert "make configure" in caplog.text
 
 
 def test_opencode_refuses_when_the_client_key_is_absent(tmp_path, monkeypatch):

@@ -280,7 +280,7 @@ def receipt_refusal(
     if reason:
         return (
             f"{reason}: managed launch generation is unknown or stale — "
-            "run 'make deploy' to install the launcher, then 'make litellm-restart'"
+            "run 'make deploy' once to install the managed launcher, then 'make configure' to reconcile — a bare restart cannot regenerate a changed projection"
         )
     return None
 
