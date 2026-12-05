@@ -76,6 +76,7 @@ record() { printf '%s\\n' "$1" >> "$TRACE"; }
 case "$(basename "$0")" in
 uname) printf '%s\\n' "$TEST_PLATFORM";;
 sleep) :;;
+pkill) record pkill;;
 curl) [[ "${FAILURE:-}" != readiness ]] || exit 22; record ready;;
 systemctl) [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start;;
 python3.11)
@@ -98,16 +99,24 @@ python3)
     [[ "${FAILURE:-}" != preflight ]] || exit 1;;
   configure-opencode.py|configure-pi.py|configure-jetbrains-ai.py|configure-openwebui.py)
     if [[ "$*" == *--dry-run* ]]; then record preview; exit 0; fi
-    if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then
-      [[ -s "$HOME/.local/share/litellm/clients/opencode.key" ]] || exit 9
-    fi
+    case "${DOTFILES_USE_LITELLM_PROXY:-0}" in
+      1|true|yes|on) [[ -s "$HOME/.local/share/litellm/clients/opencode.key" ]] || exit 9;;
+    esac
     record "$name";;
   *) exit 8;;
   esac;;
 *) exit 7;;
 esac
 """
-    for name in ("python3", "python3.11", "curl", "uname", "sleep", "systemctl"):
+    for name in (
+        "python3",
+        "python3.11",
+        "curl",
+        "uname",
+        "sleep",
+        "systemctl",
+        "pkill",
+    ):
         _write(bin_dir / name, commands)
     for name in (
         "configure-litellm.py",
@@ -420,3 +429,53 @@ def test_preflight_omits_a_deselected_client(tmp_path):
     args = Path(str(env["TRACE"]) + ".client-args").read_text(encoding="utf-8")
     assert "--client pi" not in args
     assert "--client opencode" in args
+
+@pytest.mark.parametrize("truthy", ["true", "yes", "on"])
+def test_wrapper_truthy_gates_provision_before_clients(tmp_path, truthy):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Darwin")
+    for gate in (
+        "DOTFILES_RUN_LITELLM_SETUP",
+        "DOTFILES_USE_LITELLM_PROXY",
+        "DOTFILES_RUN_JUNIE_CLI_SETUP",
+        "DOTFILES_RUN_OPENCODE_SETUP",
+        "DOTFILES_RUN_PI_SETUP",
+    ):
+        env[gate] = truthy
+    result = _run(wrapper, env, SKIPS)
+    assert result.returncode == 0, result.stderr
+    events = _events(trace)
+    assert (
+        events.index("generate")
+        < events.index("restart")
+        < events.index("provision")
+        < events.index("preflight")
+        < events.index("configure-opencode.py")
+    )
+    assert "stop" not in events and "pkill" not in events
+
+
+@pytest.mark.parametrize("platform", ["Darwin", "Linux"])
+def test_selected_gateway_clients_refuse_disabled_producer_before_teardown(
+    tmp_path, platform
+):
+    _, wrapper, env, trace = _sandbox(tmp_path, platform)
+    env["DOTFILES_RUN_LITELLM_SETUP"] = "0"
+    _seed_qualified_client(env)
+    plist = Path(env["HOME"]) / "Library/LaunchAgents/com.litellm.proxy.plist"
+    _write(plist, "existing-plist")
+    result = _run(wrapper, env, SKIPS)
+    assert result.returncode != 0
+    assert "refusing LiteLLM teardown" in result.stderr
+    assert plist.read_text() == "existing-plist"
+    assert not set(_events(trace)) & {"stop", "pkill", "generate", "preflight"}
+
+
+def test_explicitly_skipped_producer_is_not_torn_down(tmp_path):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Darwin")
+    env["DOTFILES_RUN_LITELLM_SETUP"] = "0"
+    _seed_qualified_client(env)
+    result = _run(wrapper, env, SKIPS + ",litellm")
+    assert result.returncode == 0, result.stderr
+    events = _events(trace)
+    assert "preflight" in events
+    assert not set(events) & {"stop", "pkill", "generate", "restart"}
