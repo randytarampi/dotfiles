@@ -87,6 +87,14 @@ Set per repo (Settings → Secrets and variables → Actions):
 
 **Identity cutover:** New reviews use `<!-- agent-review:opencode:v2 publisher=opencode-randytarampi-ca head=<SHA> -->`, separate from historical Woofbot-authored `<!-- agent-review:opencode:v2 head=<SHA> -->` comments. Existing Woofbot comments retain their author and remain unchanged; a first dedicated-App review for an already-reviewed head creates one new comment, while subsequent same-head OpenCode requests update that new comment. The manual fix workflow is dotfiles-only and additionally requires Contents write. Configure the App in each downstream repository before promoting its dispatcher change.
 
+## Independent App review (woofbot)
+
+`.github/workflows/app-review.yml` is a **dispatch-only** workflow that submits one review as the woofbot GitHub App, to qualify a genuinely independent reviewer identity (#267). It mints a short-lived installation token with `actions/create-github-app-token@v3` from Actions variable `WOOFBOT_GITHUB_APP_ID` (default `5638618`) and secret `WOOFBOT_GITHUB_APP_PRIVATE_KEY`, and grants only `pull-requests: write`.
+
+Inputs are the pull request number, the review event (`COMMENT`, `REQUEST_CHANGES`, `APPROVE`) and the body. It refuses a non-numeric or non-open PR, and refuses to review a pull request authored by the reviewing App itself, so an approval can never be self-issued. It is not triggered by pull request content: a workflow that ran on untrusted PR code while able to mint a reviewer token would hand out that token to the PR.
+
+This records an independent review; it does not gate merges. The repository ruleset currently requires **zero approvals**, so requiring an approval is a separate owner decision. Until that changes, an App approval is evidence, not a merge gate.
+
 ## MCP servers in CI
 
 The OpenCode CI config `configs/opencode/ci/opencode.json` mirrors the local default MCP set, minus local-only servers:

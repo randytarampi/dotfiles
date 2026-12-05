@@ -1,0 +1,101 @@
+name: App review
+
+# Manual, head-specific review submission by the woofbot GitHub App.
+#
+# This exists to prove and then operate a genuinely independent reviewer
+# identity: the token is minted from the App's own private key, so the review
+# is attributed to the App rather than to the owner's account. It is
+# dispatch-only on purpose — a workflow that could be triggered by pull
+# request content would let untrusted code mint a reviewer token.
+#
+# The repository ruleset currently requires zero approvals. Requiring an
+# approval is a separate owner decision; until then this workflow records an
+# independent review without gating merges.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number
+        required: true
+        type: string
+      event:
+        description: Review event
+        required: true
+        type: choice
+        default: COMMENT
+        options:
+          - COMMENT
+          - REQUEST_CHANGES
+          - APPROVE
+      body:
+        description: Review body (Markdown)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-review-${{ inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Submit App review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Validate request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::pr_number must be numeric"
+            exit 2
+          fi
+          state="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.state')"
+          if [[ "$state" != "open" ]]; then
+            echo "::error::pull request #${PR_NUMBER} is ${state}, not open"
+            exit 1
+          fi
+
+      - name: Mint reviewer token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          # Numeric App ID (5638618 for woofbot-randytarampi-ca); the variable
+          # overrides it when provisioned in a downstream repository.
+          app-id: ${{ vars.WOOFBOT_GITHUB_APP_ID || '5638618' }}
+          private-key: ${{ secrets.WOOFBOT_GITHUB_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Refuse self-review
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          author="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.user.login')"
+          if [[ "$author" == "${APP_SLUG}[bot]" || "$author" == "$APP_SLUG" ]]; then
+            echo "::error::refusing to review a pull request authored by the reviewing app"
+            exit 1
+          fi
+
+      - name: Submit review
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EVENT: ${{ inputs.event }}
+          BODY: ${{ inputs.body }}
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
+            -f event="$EVENT" \
+            -f body="$BODY" \
+            --jq '{id, state, user: .user.login, submitted_at}'
