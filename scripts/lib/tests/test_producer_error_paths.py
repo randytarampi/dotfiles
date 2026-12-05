@@ -195,7 +195,7 @@ def test_benchlm_probe_refusals(monkeypatch):
 
 def test_benchlm_store_refuses_invalid_sets(tmp_path):
     snapshots = bl.fetch_snapshots(
-        "placeholder", opener=StubOpener(), request_interval=0
+        "placeholder", opener=StubOpener(), request_interval=0, today=NOW.date()
     )
     with pytest.raises(bl.BenchlmError, match="partial BenchLM snapshot set"):
         bl.store_snapshots(snapshots[:2], tmp_path)
