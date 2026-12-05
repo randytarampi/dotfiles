@@ -187,4 +187,11 @@ Four issues closed on observed evidence, with no source change:
 
 Guest work (UTM cloud image) was **not** delivered: the VM boots but never reaches `sshd`, UTM's screen-capture API refuses QEMU guests and a plain capture is denied by TCC, so diagnosis is parked pending an owner observation. Nothing downstream of the guest — #272 B3, #280, #274 Linux row, #270 — was claimed.
 
+**Correction, same day:** the guest transport was subsequently solved. The NoCloud seed had been attached as a **USB** CD, which the cloud image initramfs never scanned, so cloud-init found no datasource and boot hung on `systemd-networkd-wait-online`; changing that drive to **SCSI** made SSH work immediately on `127.0.0.1:2222`. The guest then delivered:
+
+- **L0 two-pass** on the same instance (`smoke.sh` exit 0 twice) plus a collector `--inspect --environment-kind owner-vm` receipt.
+- **#272 B3 Ubuntu 24.04 arm64** (comment 7441771213): `dev=true` refused before Homebrew (5 blockers), opt-in cohort installed `chezmoi 2.74.2`, `jq 1.8.2`, `ripgrep 16.0.0` with no taps and no EULA, identical second pass, and gate-off with zero `brew` calls. #272 remains open for 26.04 and x86_64.
+- **#361-C partial** (comment 7441871981): all four client keys authorise on `/v1/models`, `.loaded-generation` and the projection exist, and an installed `codex-cli 0.174.0` invoked a disposable MCP tool over a local route. Two-pass/negative/rollback remain unclaimed.
+- **#280 closed** (comments 7441997243 and 7442513947): LiteLLM and Open WebUI managed user-unit lifecycles on → off → on in the same guest, with keys, `service.env` and Open WebUI data bytes preserved across teardown, and unit files removed then restored. Catalogue reconciliation could not run because minting an `OPENWEBUI_API_KEY` returned 403; the lifecycle itself completed. Traps recorded: rendered scripts source guest `~/.env` (one-shot gate env overrides are ignored), heredoc quoting mangles the gate value, `pkill -f` self-matches the SSH command line, and the install needs `python3-venv` plus roughly 8 GB.
+
 Reconciliation: opencode (litellm/ollama-cloud/deepseek-v4.1-flash), 5 December 2026; source authored and previously reviewed by ChatGPT (GPT-6.2); owner authorized the merge tranche, the receipt lanes and the UTM preparation.
