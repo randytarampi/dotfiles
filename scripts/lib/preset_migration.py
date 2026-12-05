@@ -1,5 +1,7 @@
 """Compatibility migrations for preset and tier names."""
 
+RETIRED_LOCAL_PRESETS = frozenset({"local-mini", "local-nano", "local-pro"})
+
 TIER_VALUE_MIGRATIONS = {
     "openai": "omo-slim-openai",
     "thirtydollars": "omo-slim-thirty-dollars",

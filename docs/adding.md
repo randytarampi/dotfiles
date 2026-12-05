@@ -21,7 +21,7 @@ Use the required `--preset <tier>` flag; positional tier arguments are not suppo
 2. Add `profile.name` to `_tiers`, then update policy hooks in `scripts/lib/tier_registry.py` and `scripts/lib/tier_resolve.py` as needed. Check every consumer of the tier family.
 3. Run `scripts/verify-slim-invariants.py` and the profile tests `test_tier_resolve_profiles.py` and `test_configure_opencode_tier.py`.
 
-The existing `DEPRECATED_TIER_ALIASES` map in `scripts/lib/tier_registry.py` maps `local-mini`, `local-nano` and `local-pro` to `local`. These are compatibility inputs, not separate profiles. Retain them until persisted selectors are qualified under [#380](https://github.com/randytarampi/dotfiles/issues/380); do not add or scatter aliases across consumers.
+The former `local-mini`, `local-nano` and `local-pro` aliases are retired runtime inputs under [#380](https://github.com/randytarampi/dotfiles/issues/380). The explicit migration mapping in `scripts/lib/preset_migration.py` retains their one-way conversion to `local`. Do not reintroduce runtime aliases. For project-local selectors, preview and explicitly update only the affected selector after taking a private backup; the global environment migration is not a project migration.
 
 ---
 
