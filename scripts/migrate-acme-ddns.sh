@@ -62,9 +62,9 @@ if [[ -f /Library/LaunchDaemons/com.crazy-max.ddns-route53.plist ]]; then
   # Use bootout (modern); fall back to unload for older macOS
   launchctl bootout system /Library/LaunchDaemons/com.crazy-max.ddns-route53.plist 2>/dev/null ||
     launchctl unload /Library/LaunchDaemons/com.crazy-max.ddns-route53.plist 2>/dev/null || {
-    warn "Failed to stop com.crazy-max.ddns-route53 launch daemon."
-    step_status=1
-  }
+      warn "Failed to stop com.crazy-max.ddns-route53 launch daemon."
+      step_status=1
+    }
   rm -f /Library/LaunchDaemons/com.crazy-max.ddns-route53.plist || {
     warn "Failed to remove /Library/LaunchDaemons/com.crazy-max.ddns-route53.plist."
     step_status=1

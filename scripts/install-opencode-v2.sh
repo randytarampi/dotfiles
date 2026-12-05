@@ -127,7 +127,7 @@ MINGW* | MSYS* | CYGWIN*)
     printf '[ERROR] OpenCode Windows CLI at %s failed its --version probe.\n' "$cli_path" >&2
     exit 1
   }
-  if ! printf '%s' "$windows_version" | grep -Eq '(^|[^0-9a-zA-Z.+-])v?2\.[0-9]+\.[0-9]+([^0-9a-zA-Z.+-]|$)'; then
+  if ! grep -Eq '(^|[^0-9a-zA-Z.+-])v?2\.[0-9]+\.[0-9]+([^0-9a-zA-Z.+-]|$)' <<<"$windows_version"; then
     printf '[ERROR] OpenCode Windows CLI probe did not report a stable v2 release: %s\n' "$windows_version" >&2
     exit 1
   fi
