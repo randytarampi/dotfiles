@@ -36,13 +36,20 @@ source "$LIB_DIR/systemd_managed_unit.sh"
 # scripts/lib/litellm_generation.py: {{ include "scripts/lib/litellm_generation.py" | sha256sum }}
 # scripts/lib/systemd_managed_unit.sh: {{ include "scripts/lib/systemd_managed_unit.sh" | sha256sum }}
 # env fingerprint: {{ env "DOTFILES_RUN_LITELLM_SETUP" | default "0" }}:{{ env "DOTFILES_USE_LITELLM_PROXY" | default "0" }}:{{ env "DOTFILES_LITELLM_OAUTH_PROVIDERS" | default "0" }}:{{ env "DOTFILES_RUN_JUNIE_CLI_SETUP" | default "0" }}:{{ env "DOTFILES_RUN_CURSOR_SETUP" | default "0" }}:{{ env "DOTFILES_LITELLM_VERSION" | default "1.108.11" }}:{{ env "LITELLM_PORT" | default "4000" }}
+# selected client gates: {{ env "DOTFILES_RUN_OPENCODE_SETUP" | default "0" }}:{{ env "DOTFILES_RUN_PI_SETUP" | default "0" }}
 # secret fingerprint: {{ env "LITELLM_MASTER_KEY" | sha256sum | trunc 12 }}
 # database fingerprint: {{ env "LITELLM_DATABASE_URL" | default (env "DATABASE_URL") | sha256sum | trunc 12 }}
 
 load_env || warn "\$HOME/.env not found, skipping env load"
 CONFIGURE_SCRIPT="{{ .chezmoi.sourceDir }}/scripts/configure-litellm.py"
 JUNIE_CONFIGURE="{{ .chezmoi.sourceDir }}/scripts/configure-jetbrains-ai.py"
-if [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" != "1" ]]; then
+if ! dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}"; then
+  if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" &&
+    { dotfiles_env_truthy "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}" ||
+      dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}" ||
+      dotfiles_env_truthy "${DOTFILES_RUN_PI_SETUP:-0}"; }; then
+    die "Selected gateway clients require DOTFILES_RUN_LITELLM_SETUP=1; refusing LiteLLM teardown"
+  fi
   managed_unit_owned=0
   if [[ "{{ .chezmoi.os }}" == "linux" ]]; then
     managed_unit="$HOME/.config/systemd/user/litellm.service"
@@ -66,7 +73,7 @@ if [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" != "1" ]]; then
     { [[ "{{ .chezmoi.os }}" != "linux" ]] || [[ "$managed_unit_owned" == "1" ]]; }; then
     pkill -f "$HOME/.local/share/litellm/venv/bin/litellm" 2>/dev/null || true
   fi
-  if [[ "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}" == "1" ]]; then
+  if dotfiles_env_truthy "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}"; then
     "$JUNIE_CONFIGURE" || die "Failed to regenerate Junie profiles after LiteLLM was disabled"
   fi
   info "DOTFILES_RUN_LITELLM_SETUP='${DOTFILES_RUN_LITELLM_SETUP:-0}' — skipping LiteLLM; preserved venv/data"
@@ -116,7 +123,7 @@ litellm_service_env_sync "$SERVICE_ENV" || die "Failed to reconcile LiteLLM serv
 "$CONFIGURE_SCRIPT" || die "Failed to generate LiteLLM config"
 litellm_service_env_sync "$SERVICE_ENV" || die "Failed to align LiteLLM provider environment"
 if ! "{{ .chezmoi.sourceDir }}/scripts/configure-litellm-venv.py"; then
-  if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then die "LiteLLM listing/rates patch failed; refusing gateway-only clients"; fi
+  if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM listing/rates patch failed; refusing gateway-only clients"; fi
   warn "LiteLLM listing/rates patch failed"
 fi
 
@@ -149,7 +156,7 @@ EOF
       sleep 2
     done
     if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
-      if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then die "LiteLLM readiness failed; refusing gateway-only clients"; fi
+      if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM readiness failed; refusing gateway-only clients"; fi
       warn "LiteLLM is still starting; configuration will retry on a later deploy"
     fi
   else
@@ -177,16 +184,16 @@ PLIST_EOF
     sleep 2
   done
   if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
-    if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then die "LiteLLM readiness failed; refusing gateway-only clients"; fi
+    if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM readiness failed; refusing gateway-only clients"; fi
     warn "LiteLLM is still starting; configuration will retry on a later deploy"
   fi
 fi
 
-if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then
+if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then
   "$CONFIGURE_SCRIPT" --require-ready || die "LiteLLM key provisioning/readiness failed; refusing gateway-only clients"
 else
   "$CONFIGURE_SCRIPT" || warn "LiteLLM post-start config reconciliation failed"
 fi
-if [[ "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}" == "1" ]]; then
+if dotfiles_env_truthy "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}"; then
   "$JUNIE_CONFIGURE" || die "Failed to regenerate Junie profiles after LiteLLM key provisioning"
 fi

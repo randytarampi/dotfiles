@@ -352,18 +352,37 @@ else
   info "DOTFILES_RUN_MCP_SETUP not set — skipping MCP configuration"
 fi
 
+# Determine selected gateway consumers before the producer can tear down its service.
+_gateway_clients=()
+if ! step_skipped junie && dotfiles_env_truthy "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}"; then
+  _gateway_clients+=(junie)
+fi
+if ! step_skipped opencode && dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}"; then
+  _gateway_clients+=(opencode)
+fi
+if ! step_skipped pi && dotfiles_env_truthy "${DOTFILES_RUN_PI_SETUP:-0}"; then
+  _gateway_clients+=(pi)
+fi
+
+if [[ "$COMMON_DRY_RUN" != "1" ]] && ! step_skipped litellm &&
+  dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" &&
+  [[ ${#_gateway_clients[@]} -gt 0 ]] &&
+  ! dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}"; then
+  die "Selected gateway clients require DOTFILES_RUN_LITELLM_SETUP=1; refusing LiteLLM teardown"
+fi
+
 # 2.5. Start and provision LiteLLM before gateway-only clients are emitted.
 # Keep bounded readiness consistent with the service template's 30 x 2 s boot window.
 if ! step_skipped litellm; then
   if [[ "$COMMON_DRY_RUN" == "1" ]]; then
     info "Skipping LiteLLM configuration (dry-run mode)"
-  elif [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" == "1" ]]; then
+  elif dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}"; then
     litellm_require_database_url
     litellm_service_env_sync "$HOME/.local/share/litellm/service.env" || die "LiteLLM service environment failed"
     python3 "$SCRIPT_DIR/configure-litellm.py" || die "LiteLLM configuration failed"
     litellm_service_env_sync "$HOME/.local/share/litellm/service.env" || die "LiteLLM provider environment failed"
     if ! python3 "$SCRIPT_DIR/configure-litellm-venv.py"; then
-      if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then die "LiteLLM listing/rates patch failed; refusing gateway-only client configuration"; fi
+      if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM listing/rates patch failed; refusing gateway-only client configuration"; fi
       warn "LiteLLM listing/rates patch failed"
     fi
     if [[ "$(uname)" == "Darwin" ]]; then
@@ -373,7 +392,7 @@ if ! step_skipped litellm; then
         sleep 2
       done
       if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
-        if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then
+        if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then
           die "LiteLLM readiness failed; refusing gateway-only client configuration"
         fi
         warn "LiteLLM is still starting; configuration will retry on a later deploy"
@@ -385,10 +404,10 @@ if ! step_skipped litellm; then
         sleep 2
       done
       if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
-        if [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then die "LiteLLM readiness failed; refusing gateway-only client configuration"; fi
+        if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM readiness failed; refusing gateway-only client configuration"; fi
         warn "LiteLLM is still starting; configuration will retry on a later deploy"
       fi
-    elif [[ "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" ]]; then
+    elif dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then
       die "LiteLLM readiness check requires a supported service supervisor"
     fi
   else
@@ -403,7 +422,9 @@ else
   info "Skipping LiteLLM configuration (--skip litellm)"
 fi
 
-if [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" == "1" && "${DOTFILES_USE_LITELLM_PROXY:-0}" == "1" && "$COMMON_DRY_RUN" != "1" ]] && ! step_skipped litellm; then
+if dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}" &&
+  dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" &&
+  [[ "$COMMON_DRY_RUN" != "1" ]] && ! step_skipped litellm; then
   python3 "$SCRIPT_DIR/configure-litellm.py" --require-ready || die "LiteLLM key provisioning/readiness failed; refusing gateway-only client configuration"
 fi
 
@@ -411,17 +432,6 @@ fi
 # OpenCode and Pi steps below decide to run on their own, so a skipped LiteLLM
 # service step must not skip the proof that the clients it would write are
 # safe. This is read-only: it never generates, reloads or restarts.
-_gateway_clients=()
-if ! step_skipped junie && dotfiles_env_truthy "${DOTFILES_RUN_JUNIE_CLI_SETUP:-0}"; then
-  _gateway_clients+=(junie)
-fi
-if ! step_skipped opencode && dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}"; then
-  _gateway_clients+=(opencode)
-fi
-if ! step_skipped pi && dotfiles_env_truthy "${DOTFILES_RUN_PI_SETUP:-0}"; then
-  _gateway_clients+=(pi)
-fi
-
 if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" && [[ "$COMMON_DRY_RUN" != "1" ]] &&
   [[ ${#_gateway_clients[@]} -gt 0 ]]; then
   # Every selected client must authorise with its own scoped key before any of
@@ -432,7 +442,7 @@ if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" && [[ "$COMMON_DRY_RUN
     _gateway_client_args+=(--client "$_gateway_client")
   done
   if ! route_reason="$(python3 "$SCRIPT_DIR/reconcile-litellm-routes.py" ${_gateway_client_args[@]+"${_gateway_client_args[@]}"} 2>&1)"; then
-    die "Gateway route preflight failed ($route_reason); refusing to generate gateway-only client configuration. Repair with 'make deploy' or 'make litellm-restart', and keep DOTFILES_RUN_LITELLM_SETUP=1 so a projection exists, then re-run."
+    die "Gateway route preflight failed ($route_reason); refusing to generate gateway-only client configuration. For an installed managed launcher, regenerate with 'make configure' after correcting the gates/report. If the launcher is missing, install it with 'make deploy'. Restart alone does not regenerate the projection."
   fi
 fi
 
