@@ -430,28 +430,35 @@ def test_preflight_omits_a_deselected_client(tmp_path):
     assert "--client pi" not in args
     assert "--client opencode" in args
 
+
 @pytest.mark.parametrize("truthy", ["true", "yes", "on"])
-def test_wrapper_truthy_gates_provision_before_clients(tmp_path, truthy):
+def test_wrapper_refuses_textual_producer_gate_before_mutation(tmp_path, truthy):
     _, wrapper, env, trace = _sandbox(tmp_path, "Darwin")
+    env["DOTFILES_RUN_LITELLM_SETUP"] = truthy
+    # Disable all selected clients to exercise the producer's own boundary.
     for gate in (
-        "DOTFILES_RUN_LITELLM_SETUP",
-        "DOTFILES_USE_LITELLM_PROXY",
         "DOTFILES_RUN_JUNIE_CLI_SETUP",
         "DOTFILES_RUN_OPENCODE_SETUP",
         "DOTFILES_RUN_PI_SETUP",
     ):
-        env[gate] = truthy
+        env[gate] = "0"
     result = _run(wrapper, env, SKIPS)
-    assert result.returncode == 0, result.stderr
+    assert result.returncode != 0
+    assert "must be 1 for provisioning" in result.stderr
+    assert not set(_events(trace)) & {"stop", "pkill", "generate", "restart"}
+
+
+@pytest.mark.parametrize("truthy", ["true", "yes", "on"])
+def test_truthy_proxy_readiness_failure_refuses_before_writers(tmp_path, truthy):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Darwin")
+    env["DOTFILES_USE_LITELLM_PROXY"] = truthy
+    env["FAILURE"] = "readiness"
+    result = _run(wrapper, env, SKIPS)
+    assert result.returncode != 0
+    assert "LiteLLM readiness failed" in result.stderr
     events = _events(trace)
-    assert (
-        events.index("generate")
-        < events.index("restart")
-        < events.index("provision")
-        < events.index("preflight")
-        < events.index("configure-opencode.py")
-    )
-    assert "stop" not in events and "pkill" not in events
+    assert "provision" not in events
+    assert not any(item.startswith("configure-") for item in events)
 
 
 @pytest.mark.parametrize("platform", ["Darwin", "Linux"])
