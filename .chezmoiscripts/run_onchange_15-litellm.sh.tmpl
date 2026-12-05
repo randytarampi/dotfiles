@@ -36,6 +36,7 @@ source "$LIB_DIR/systemd_managed_unit.sh"
 # scripts/lib/litellm_generation.py: {{ include "scripts/lib/litellm_generation.py" | sha256sum }}
 # scripts/lib/systemd_managed_unit.sh: {{ include "scripts/lib/systemd_managed_unit.sh" | sha256sum }}
 # env fingerprint: {{ env "DOTFILES_RUN_LITELLM_SETUP" | default "0" }}:{{ env "DOTFILES_USE_LITELLM_PROXY" | default "0" }}:{{ env "DOTFILES_LITELLM_OAUTH_PROVIDERS" | default "0" }}:{{ env "DOTFILES_RUN_JUNIE_CLI_SETUP" | default "0" }}:{{ env "DOTFILES_RUN_CURSOR_SETUP" | default "0" }}:{{ env "DOTFILES_LITELLM_VERSION" | default "1.108.11" }}:{{ env "LITELLM_PORT" | default "4000" }}
+# selected client gates (teardown only): {{ if ne (env "DOTFILES_RUN_LITELLM_SETUP" | default "0") "1" }}{{ env "DOTFILES_RUN_OPENCODE_SETUP" | default "0" }}:{{ env "DOTFILES_RUN_PI_SETUP" | default "0" }}{{ else }}not-applicable{{ end }}
 # secret fingerprint: {{ env "LITELLM_MASTER_KEY" | sha256sum | trunc 12 }}
 # database fingerprint: {{ env "LITELLM_DATABASE_URL" | default (env "DATABASE_URL") | sha256sum | trunc 12 }}
 
