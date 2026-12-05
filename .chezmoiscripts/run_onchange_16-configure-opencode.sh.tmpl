@@ -77,7 +77,7 @@ source "${LIB_DIR}/tier_args.sh"
 load_env || warn "\$HOME/.env not found, skipping env load"
 
 # Gate on DOTFILES_RUN_OPENCODE_SETUP env var (set in ~/.env)
-if ! dotfiles_env_truthy "${DOTFILES_RUN_OPENCODE_SETUP:-0}"; then
+if [[ "${DOTFILES_RUN_OPENCODE_SETUP:-0}" != "1" ]]; then
   info "DOTFILES_RUN_OPENCODE_SETUP='${DOTFILES_RUN_OPENCODE_SETUP:-0}' — skipping opencode tier configuration"
   exit 0
 fi

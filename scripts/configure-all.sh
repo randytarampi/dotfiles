@@ -367,8 +367,16 @@ fi
 if [[ "$COMMON_DRY_RUN" != "1" ]] && ! step_skipped litellm &&
   dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" &&
   [[ ${#_gateway_clients[@]} -gt 0 ]] &&
-  ! dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}"; then
+  [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" != "1" ]]; then
   die "Selected gateway clients require DOTFILES_RUN_LITELLM_SETUP=1; refusing LiteLLM teardown"
+fi
+
+# The Python producer still requires literal 1. Do not start or tear down
+# a service for a textual true spelling which its generator would skip.
+if [[ "$COMMON_DRY_RUN" != "1" ]] && ! step_skipped litellm &&
+  dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}" &&
+  [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" != "1" ]]; then
+  die "DOTFILES_RUN_LITELLM_SETUP must be 1 for provisioning; refusing service mutation"
 fi
 
 # 2.5. Start and provision LiteLLM before gateway-only clients are emitted.
@@ -376,7 +384,7 @@ fi
 if ! step_skipped litellm; then
   if [[ "$COMMON_DRY_RUN" == "1" ]]; then
     info "Skipping LiteLLM configuration (dry-run mode)"
-  elif dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}"; then
+  elif [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" == "1" ]]; then
     litellm_require_database_url
     litellm_service_env_sync "$HOME/.local/share/litellm/service.env" || die "LiteLLM service environment failed"
     python3 "$SCRIPT_DIR/configure-litellm.py" || die "LiteLLM configuration failed"
@@ -422,7 +430,7 @@ else
   info "Skipping LiteLLM configuration (--skip litellm)"
 fi
 
-if dotfiles_env_truthy "${DOTFILES_RUN_LITELLM_SETUP:-0}" &&
+if [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" == "1" ]] &&
   dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" &&
   [[ "$COMMON_DRY_RUN" != "1" ]] && ! step_skipped litellm; then
   python3 "$SCRIPT_DIR/configure-litellm.py" --require-ready || die "LiteLLM key provisioning/readiness failed; refusing gateway-only client configuration"
