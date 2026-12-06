@@ -3687,6 +3687,41 @@ def test_native_context_and_output_alias_reach_pi_and_opencode(monkeypatch):
     assert pi_entry["maxTokens"] == open_limit["output"] == 512
 
 
+def test_explicit_denial_removes_cached_tools_in_generic_metadata(
+    tmp_path, monkeypatch
+):
+    status = {
+        "id": "Qwen4-35B-A3B-oQ4e-mtp",
+        "engine_type": "vlm",
+        "model_type": "vlm",
+        "config_model_type": "qwen4_moe",
+        "estimated_size": 36976251365,
+        "resident_estimated_size": 36976251365,
+        "model_context_length": 1048576,
+        "max_context_window": 1048576,
+        "max_tokens": 262144,
+        "thinking_default": None,
+        "supports_tools": False,
+        "tool_support": None,
+    }
+    monkeypatch.setattr(
+        local_capabilities, "CACHE_PATH", tmp_path / "capabilities.json"
+    )
+    monkeypatch.setattr(
+        local_engines, "local_endpoint_for", lambda *_: ("http://omlx", None)
+    )
+    local_capabilities.record_result(
+        "omlx",
+        status,
+        True,
+        ["completion", "tools", "thinking"],
+        endpoint="http://omlx",
+    )
+    capabilities = set(local_engines._omlx_capabilities(status))
+    assert "tools" not in capabilities
+    assert {"completion", "thinking"} <= capabilities
+
+
 def test_qualified_capability_cache_unions_for_exact_fingerprint(tmp_path, monkeypatch):
     status = {
         "id": "Qwen4-35B-A3B-oQ4e-mtp",

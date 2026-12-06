@@ -14,6 +14,7 @@ performs local inference and writes the cache.
 
 import argparse
 import importlib.util
+import ipaddress
 import json
 import os
 import secrets
@@ -71,10 +72,24 @@ def _endpoint_or_error():
         raise RuntimeError(f"oMLX endpoint unavailable: {error}") from error
 
 
-def _post_json(url, payload, api_key, timeout):
-    scheme = urllib.parse.urlsplit(url).scheme.lower()
+def _validate_url(url):
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
     if scheme not in {"http", "https"}:
         raise ValueError(f"unsupported probe scheme: {scheme or 'missing'}")
+    host = parts.hostname
+    if host == "localhost":
+        return
+    try:
+        loopback = bool(host and ipaddress.ip_address(host).is_loopback)
+    except ValueError:
+        loopback = False
+    if not loopback:
+        raise ValueError("probe endpoint must be loopback")
+
+
+def _post_json(url, payload, api_key, timeout):
+    _validate_url(url)
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
