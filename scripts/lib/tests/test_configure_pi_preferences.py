@@ -530,6 +530,32 @@ def test_model_entry_max_tokens_reserve(window, expected, monkeypatch):
     assert configure_pi.model_entry("model")["maxTokens"] == expected
 
 
+def test_explicit_client_ceiling_raises_omlx_window(monkeypatch):
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "262144")
+    assert configure_pi.resolve_effective_context_window(1048576, "omlx") == 262144
+    assert configure_pi.resolve_effective_context_window(131072, "omlx") == 131072
+    assert configure_pi.resolve_effective_context_window(None, "omlx") == 32768
+
+
+def test_explicit_client_ceiling_wins_over_ollama_context_length(monkeypatch):
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "262144")
+    assert configure_pi.resolve_effective_context_window(262144, "ollama") == 262144
+
+
+def test_compaction_uses_tightest_effective_window(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
+    with patch.object(configure_pi, "_native_context", return_value=1048576):
+        # The Ollama model is capped by OLLAMA_CONTEXT_LENGTH even though its
+        # native window is larger; Pi's single compaction block follows the
+        # tightest advertised model.
+        assert configure_pi._compaction_tokens(["omlx/Qwen4", "ollama/qwen"]) == round(
+            0.33 * 32768
+        )
+        assert configure_pi._compaction_tokens(["omlx/Qwen4"]) == round(0.33 * 131072)
+
+
 def codified_settings():
     """Fresh-install settings matching the codified defaults in configure-pi.py."""
     return {

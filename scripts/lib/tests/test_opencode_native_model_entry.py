@@ -11,6 +11,7 @@ or ``xhigh`` role variant raises ``VariantUnavailableError`` at resolution.
 import importlib.util
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location(
@@ -56,6 +57,63 @@ def test_effort_without_an_explicit_supported_flag_infers_support():
     assert native["capabilities"]["reasoning"] == {
         "supported": True,
         "effort": ["low", "high"],
+    }
+
+
+def test_local_model_limits_use_native_window_and_ceiling(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    status = {"model_context_length": 1048576, "max_tokens": 262144}
+    assert configure.local_model_limits(status) == {
+        "context": 131072,
+        "output": 32768,
+    }
+    assert configure.local_model_limits(status, ceiling=262144) == {
+        "context": 262144,
+        "output": 32768,
+    }
+    assert configure.local_model_limits({"max_context_window": 65536}) == {
+        "context": 65536,
+        "output": 32768,
+    }
+    assert configure.local_model_limits({"context_length": 16384}) == {
+        "context": 16384,
+        "output": 8192,
+    }
+    assert configure.local_model_limits({}) == {
+        "context": 32768,
+        "output": 24576,
+    }
+
+
+def test_build_local_provider_adds_effective_limits(monkeypatch):
+    engine = {
+        "chat_model_types": None,
+        "metadata_lookup": lambda name: {
+            "model_context_length": 1048576,
+            "max_tokens": 262144,
+        },
+        "metadata_capabilities": lambda status: ["completion", "tools", "vision"],
+    }
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    with (
+        patch.object(configure, "engine_gate_active", return_value=True),
+        patch.object(configure, "resolve_engine", return_value=engine),
+        patch.object(
+            configure,
+            "local_provider_block",
+            side_effect=lambda provider, models: {"models": models},
+        ),
+    ):
+        block = configure.build_local_provider(
+            "omlx", [{"name": "Qwen4", "model_type": "vlm"}]
+        )
+    assert block["models"]["Qwen4"]["limit"] == {
+        "context": 131072,
+        "output": 32768,
+    }
+    assert block["models"]["Qwen4"]["modalities"] == {
+        "input": ["text", "image"],
+        "output": ["text"],
     }
 
 
