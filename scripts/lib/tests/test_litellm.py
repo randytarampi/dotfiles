@@ -4280,6 +4280,66 @@ def test_builtin_rates_price_claude_wires_from_bare_map_keys(monkeypatch):
     }
 
 
+def test_fable_official_rates_override_installed_namespaced_map(monkeypatch, tmp_path):
+    root = tmp_path / "managed-litellm"
+    cost_file = (
+        root
+        / "venv/lib/python3.12/site-packages/litellm"
+        / "model_prices_and_context_window_backup.json"
+    )
+    cost_file.parent.mkdir(parents=True)
+    stale = {
+        "input_cost_per_token": 1e-4,
+        "output_cost_per_token": 5e-4,
+        "cache_creation_input_token_cost": 1e-4,
+    }
+    cost_file.write_text(
+        json.dumps(
+            {
+                "anthropic/claude-fable-5-2": stale,
+                "meridian/claude-fable-5-2": stale,
+                "gemini/example": {
+                    "input_cost_per_token": 3e-7,
+                    "output_cost_per_token": 8e-7,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LITELLM_ROOT", str(root))
+    monkeypatch.setattr(litellm_config, "_BUILTIN_COST_MAP_LOADED", False)
+    monkeypatch.setattr(litellm_config, "BUILTIN_COST_MAP", {})
+    official = litellm_config._builtin_cost_map()["claude-fable-5-2"]
+    for provider, wire in (
+        ("anthropic", "anthropic/claude-fable-5-2"),
+        ("meridian", "anthropic/claude-fable-5-2"),
+        ("meridian", "meridian/claude-fable-5-2"),
+    ):
+        info = litellm_config.model_rates(provider, "claude-fable-5-2", wire)
+        for key in (
+            "input_cost_per_token",
+            "output_cost_per_token",
+            "cache_read_input_token_cost",
+            "cache_creation_input_token_cost",
+            "cache_creation_input_token_cost_above_1hr",
+        ):
+            assert info[key] == pytest.approx(official[key])
+    assert litellm_config.builtin_rates("gemini/example") == {
+        "input_cost_per_token": 3e-7,
+        "output_cost_per_token": 8e-7,
+    }
+    # Snapshot emission must not reintroduce stale installed 1h rates.
+    snapshot = litellm_config.build_rates_snapshot({})
+    for key in (
+        "claude-fable-5-2",
+        "anthropic/claude-fable-5-2",
+        "meridian/claude-fable-5-2",
+    ):
+        assert snapshot["models"][key][
+            "cache_creation_input_token_cost_above_1hr"
+        ] == pytest.approx(1.6e-5)
+
+
 def test_builtin_rates_prices_gemini_via_namespaced_key(monkeypatch):
     _seed_builtin_cost_map(
         monkeypatch,

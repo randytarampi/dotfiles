@@ -218,7 +218,16 @@ def builtin_rates(wire_model):
         return None
     provider, model_id = wire_model.split("/", 1)
     cost_map = _builtin_cost_map()
-    entry = cost_map.get(wire_model) or cost_map.get(model_id)
+    # The reviewed Fable rate snapshot is authoritative over an installed
+    # namespaced cost-map entry that can be older or omit one-hour cache writes.
+    # Other model families keep the established namespaced-first behaviour.
+    if (
+        provider in {"anthropic", "meridian"}
+        and model_id in ANTHROPIC_OFFICIAL_PRICE_BASES
+    ):
+        entry = cost_map.get(model_id)
+    else:
+        entry = cost_map.get(wire_model) or cost_map.get(model_id)
     if not isinstance(entry, dict):
         return None
     input_rate = entry.get("input_cost_per_token")
