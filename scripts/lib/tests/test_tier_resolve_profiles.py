@@ -559,8 +559,10 @@ def test_curated_local_family_supports_namespaced_discovery(model_id, model_type
     assert selected["code-gen"] == "omlx/" + model_id
     if model_type == "vlm":
         assert [m["name"] for m in seen[0]["solo"]] == [model_id]
+        assert selected["vision"] == "omlx/" + model_id
     else:
         assert not seen[0]["solo"]
+        assert not selected.get("vision")
 
 
 @pytest.mark.parametrize(
@@ -611,3 +613,35 @@ def test_omlx_metadata_lookup_preserves_huggingface_namespaced_ids(wire_id):
     expected = wire_id.removeprefix("omlx/")
     assert seen == [expected]
     assert {"vision", "thinking", "tools", "completion"} <= set(details["capabilities"])
+
+
+def test_curated_visual_model_without_thinking_is_observer_only():
+    model_id = "mlx-community/Inkling-2-Mini-oQ4e-mtp"
+    details = {
+        "param_count": 20,
+        "is_moe": False,
+        "capabilities": ["completion", "tools", "vision"],
+    }
+    categories = []
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": "vlm"}],
+            category_observer=categories.append,
+        )
+    assert selected.get("code-gen") != "omlx/" + model_id
+    assert selected["vision"] == "omlx/" + model_id
+    assert not categories[0]["solo"]
+
+
+def test_curated_model_without_vision_never_fills_observer():
+    model_id = "Jundot/Hy4-flash-oQ4h-mtp"
+    details = {
+        "param_count": 20,
+        "is_moe": False,
+        "capabilities": ["completion", "thinking", "tools"],
+    }
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": "llm"}]
+        )
+    assert selected.get("vision") != "omlx/" + model_id
