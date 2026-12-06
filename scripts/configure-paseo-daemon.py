@@ -166,22 +166,35 @@ def supervisor_unit(directory, suffix, needles):
 
 
 def launchd_label(home):
-    unit = supervisor_unit(
-        Path(home) / "Library/LaunchAgents",
-        ".plist",
-        (".paseo/launchd-daemon.sh", "paseo daemon run"),
-    )
-    if unit is None:
+    """Match the actual command in each plist; use its Label, not its filename."""
+    directory = Path(home) / "Library/LaunchAgents"
+    if not directory.is_dir():
         return None
-    try:
-        payload = plistlib.loads(unit.read_bytes())
-    except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
-        raise ValueError("Paseo LaunchAgent cannot be parsed; refusing guessed label")
-    label = payload.get("Label") if isinstance(payload, dict) else None
-    if not isinstance(label, str) or not label.strip():
-        raise ValueError("Paseo LaunchAgent is missing its Label")
-    return label
-
+    matches = []
+    for unit in sorted(directory.glob("*.plist")):
+        try:
+            payload = plistlib.loads(unit.read_bytes())
+        except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        arguments = payload.get("ProgramArguments") or [payload.get("Program")]
+        if not isinstance(arguments, list) or not all(
+            isinstance(argument, str) for argument in arguments
+        ):
+            continue
+        command = " ".join(arguments)
+        if ".paseo/launchd-daemon.sh" not in command and not re.search(
+            r"\bpaseo\s+daemon\s+run\b", command
+        ):
+            continue
+        label = payload.get("Label")
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError("Paseo LaunchAgent is missing its Label")
+        matches.append(label)
+    if len(matches) > 1:
+        raise ValueError("multiple possible Paseo LaunchAgents; inspect manually")
+    return matches[0] if matches else None
 
 def systemd_unit(home):
     unit = supervisor_unit(
