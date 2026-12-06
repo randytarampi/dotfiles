@@ -412,14 +412,55 @@ def test_main_uses_os_home_for_supervisor_not_paseo_data(cli, monkeypatch, tmp_p
     assert observed == [tmp_path]
 
 
-def test_wait_requires_a_fresh_identity_even_when_versions_match():
+def test_wait_requires_a_fresh_identity_even_when_versions_match(monkeypatch):
     before = healthy_state()
-    observations = iter([before, before | {"pid": 101}])
-    result = module.wait_for_current(
-        "/bin/paseo", node=CURRENT_NODE, cli=(0, 19, 2),
-        before=before, attempts=2, interval=0,
-        run=lambda *a, **k: None,
-        sleep=lambda _: None,
+    monkeypatch.setattr(module, "daemon_state", lambda *a, **k: before)
+    assert (
+        module.wait_for_current(
+            "/bin/paseo",
+            node=CURRENT_NODE,
+            cli=(0, 19, 2),
+            before=before,
+            attempts=1,
+            interval=0,
+            sleep=lambda _: None,
+        )
+        is None
     )
-    # A missing readback must never report success.
-    assert result is None
+    changed = before | {"pid": 101}
+    monkeypatch.setattr(module, "daemon_state", lambda *a, **k: changed)
+    assert (
+        module.wait_for_current(
+            "/bin/paseo",
+            node=CURRENT_NODE,
+            cli=(0, 19, 2),
+            before=before,
+            attempts=1,
+            interval=0,
+            sleep=lambda _: None,
+        )["pid"]
+        == 101
+    )
+
+
+def test_failed_restart_cannot_report_applied(cli, monkeypatch):
+    monkeypatch.setenv(module.GATE, "1")
+
+    def fail_restart(*args, **kwargs):
+        raise ValueError("restart command returned exit 1")
+
+    monkeypatch.setattr(module, "restart", fail_restart)
+    monkeypatch.setattr(
+        module, "wait_for_current", lambda *a, **k: pytest.fail("must not poll")
+    )
+    assert run_main(monkeypatch, ["--apply"], state=healthy_state()) == 1
+
+
+def test_status_declares_cli_node_without_guessing_another_install(tmp_path):
+    cli_node = tmp_path / "node"
+    cli_node.write_text("")
+    assert (
+        module.current_node(state={"cliNode": str(cli_node)})
+        == cli_node.resolve()
+    )
+    assert module.current_node(state={"cliNode": str(tmp_path / "absent")}) is None
