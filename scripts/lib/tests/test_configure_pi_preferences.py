@@ -537,10 +537,18 @@ def test_explicit_client_ceiling_raises_omlx_window(monkeypatch):
     assert configure_pi.resolve_effective_context_window(None, "omlx") == 32768
 
 
-def test_explicit_client_ceiling_wins_over_ollama_context_length(monkeypatch):
+def test_ollama_server_cap_wins_over_larger_client_ceiling(monkeypatch):
     monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "262144")
-    assert configure_pi.resolve_effective_context_window(262144, "ollama") == 262144
+    assert configure_pi.resolve_effective_context_window(262144, "ollama") == 32768
+
+
+@pytest.mark.parametrize("ceiling", ["8192", "16384"])
+def test_small_host_ceiling_is_honoured(monkeypatch, ceiling):
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", ceiling)
+    assert configure_pi.resolve_effective_context_window(1048576, "omlx") == int(
+        ceiling
+    )
 
 
 def test_compaction_uses_tightest_effective_window(monkeypatch):
@@ -554,6 +562,29 @@ def test_compaction_uses_tightest_effective_window(monkeypatch):
             0.33 * 32768
         )
         assert configure_pi._compaction_tokens(["omlx/Qwen4"]) == round(0.33 * 131072)
+
+
+def test_compaction_includes_unknown_native_models(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+
+    def native(model, provider="ollama"):
+        return 1048576 if model == "large" else None
+
+    with patch.object(configure_pi, "_native_context", side_effect=native):
+        assert configure_pi._compaction_tokens(["omlx/large", "omlx/unknown"]) == round(
+            0.33 * 32768
+        )
+
+
+@pytest.mark.parametrize(
+    ("ceiling", "expected"),
+    [("16384", round(0.33 * 16384)), ("8192", round(0.33 * 8192))],
+)
+def test_small_host_compaction_does_not_force_eight_k(monkeypatch, ceiling, expected):
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", ceiling)
+    with patch.object(configure_pi, "_native_context", return_value=1048576):
+        assert configure_pi._compaction_tokens(["omlx/Qwen4"]) == expected
 
 
 def codified_settings():

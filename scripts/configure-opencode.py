@@ -100,7 +100,9 @@ from free_preset_registry import PRESETS as DYNAMIC_FREE_PRESETS  # noqa: E402
 from free_preset_runtime import prepare_dynamic_free_registry  # noqa: E402
 from context_window import (  # noqa: E402 -- local import follows bootstrap.
     configured_client_ceiling,
+    ollama_server_cap,
     resolve_context_window,
+    resolve_local_context,
     resolve_output_tokens,
 )
 
@@ -128,6 +130,7 @@ def local_model_limits(status, ceiling=None):
         status.get("model_context_length")
         or status.get("max_context_window")
         or status.get("context_length")
+        or status.get("max_model_len")
     )
     context = resolve_context_window(
         native,
@@ -137,6 +140,15 @@ def local_model_limits(status, ceiling=None):
         "context": context,
         "output": resolve_output_tokens(context, status.get("max_tokens")),
     }
+
+
+def local_ollama_context(native):
+    """Effective context for a local Ollama model, including unknown native."""
+    return resolve_local_context(
+        native,
+        client_ceiling=configured_client_ceiling(default=None),
+        server_cap=ollama_server_cap(),
+    )
 
 
 def build_local_provider(provider: str, models: list[dict]) -> dict[str, object] | None:
@@ -1851,10 +1863,8 @@ def main():
         # models are free, so no cost field.
         models_obj = {}
         for name in model_names:
-            ctx = get_ollama_context_length(name)
-            ceiling = configured_client_ceiling(default=None)
-            if ctx and ceiling:
-                ctx = min(ctx, ceiling)
+            native = get_ollama_context_length(name)
+            ctx = local_ollama_context(native)
             models_obj[name] = build_model_entry(
                 name,
                 models_dev_data,
