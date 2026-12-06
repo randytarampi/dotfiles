@@ -253,11 +253,11 @@ class TierRegistryTests(unittest.TestCase):
         )
         self.assertEqual(
             data["_tiers"]["pro-plus-anthropic"]["fallback"]["orchestrator"],
-            ["openai/gpt-6.2-sol", "ollama-cloud/glm-5.3-flash"],
+            ["openai/gpt-6.2-sol", "ollama-cloud/glm-5.4"],
         )
         self.assertEqual(
             data["_tiers"]["pro-plus-anthropic"]["fallback"]["designer"],
-            ["openai/gpt-6-luna", "ollama-cloud/glm-5.3-flash"],
+            ["openai/gpt-6-luna", "ollama-cloud/glm-5.4"],
         )
         self.assertEqual(
             data["_tiers"]["plus-anthropic"]["fallback"]["designer"],
