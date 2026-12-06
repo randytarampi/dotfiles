@@ -45,7 +45,7 @@ from local_engines import (
 
 PROFILES_START = "# BEGIN DOTFILES MANAGED PROFILES"
 PROFILES_END = "# END DOTFILES MANAGED PROFILES"
-DEFAULT_OLLAMA_CLOUD_MODEL = "glm-5.3-flash"
+DEFAULT_OLLAMA_CLOUD_MODEL = "glm-5.4"
 V2_MANIFEST = ".dotfiles-codex-profiles.json"
 
 BASE_PROVIDER_CONFIG = """[model_providers.meridian]
