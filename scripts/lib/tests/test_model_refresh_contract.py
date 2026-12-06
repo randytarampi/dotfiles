@@ -165,6 +165,8 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
     assert groups["ollama-cloud-glm"] == {
         "provider": "ollama-cloud",
         "primaryModel": "glm-5.4",
+        "fasterModel": "glm-5.3-flash",
+        "fasterProvider": "ollama-cloud",
     }
     assert "ollama-cloud-glm54" not in groups
     assert groups["ollama-cloud-ergo"]["primaryModel"] == "ergo"
