@@ -629,6 +629,8 @@ def test_curated_visual_model_without_thinking_is_observer_only():
             category_observer=categories.append,
         )
     assert selected.get("code-gen") != "omlx/" + model_id
+    assert selected.get("reasoning") != "omlx/" + model_id
+    assert selected.get("solo") != "omlx/" + model_id
     assert selected["vision"] == "omlx/" + model_id
     assert not categories[0]["solo"]
 
