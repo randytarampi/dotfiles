@@ -138,6 +138,17 @@ Four different numbers are involved in long-context support: the model's archite
 
 On 6 December 2026 a 128 GB M3 Max admitted a 262,167-token prompt to `Qwen4-35B-A3B-oQ4e-mtp` (1 output token, 178 s, about 643 prompt tokens/s, no swap), while the oMLX global sampling setting remained at 32,768. That is dated evidence for one model on one host, not a fleet guarantee or a reason to raise a default.
 
+### Owner-qualified tool and thinking capabilities
+
+oMLX 0.8.5 can report `thinking_default: null` and no tool fields even when a model does call tools and emit reasoning. Strict admission treats that as unknown rather than inferring support from the model type. An owner can bridge the gap with the on-demand probe:
+
+```bash
+scripts/verify-local-capabilities.py --model <exact-omlx-id> --apply
+scripts/verify-local-capabilities.py --all --apply
+```
+
+The probe performs a two-turn tool call and a reasoning check, then writes a private, expiring cache at `~/.local/share/dotfiles/local-capabilities/cache.json` (mode 0600). An entry is consumed only for the exact provider, model id and status fingerprint that was probed; negative results are retained for diagnosis but never admitted, and entries expire after seven days by default. Remove the cache to return every consumer to metadata-only admission. The probe never runs during deployment, and the cache is not committed. Prefer this evidence-based path over a static capability override.
+
 ## oMLX and Ollama parity
 
 | Capability | oMLX | Ollama |

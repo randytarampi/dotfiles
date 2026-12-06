@@ -18,6 +18,7 @@ import re
 import subprocess
 
 import logger
+import local_capabilities
 from ai_models import is_ollama_decision_model_name, is_specialized_model_name
 from discover_models import find_ollama, list_local_ollama_models
 from local_engines import resolve_engine
@@ -123,11 +124,22 @@ def get_model_details(model_name: str, provider: str = "ollama") -> dict:
         # the derived category sets.
         status_caps = list(status.get("capabilities") or []) if status else []
         derived_caps = list(engine["metadata_capabilities"](status)) if status else []
-        capabilities = list(dict.fromkeys([*status_caps, *derived_caps]))
+        qualified_caps = (
+            local_capabilities.qualified_capabilities(provider, status)
+            if provider == "omlx"
+            else set()
+        )
+        capabilities = list(
+            dict.fromkeys([*status_caps, *derived_caps, *sorted(qualified_caps)])
+        )
         if provider == "omlx":
             flags = (status.get("supports_tools"), status.get("tool_support"))
             denied = any(flag is False for flag in flags)
-            reported = "tools" in status_caps or any(flag is True for flag in flags)
+            reported = (
+                "tools" in status_caps
+                or any(flag is True for flag in flags)
+                or "tools" in qualified_caps
+            )
             if denied or (_code_family_policy(bare_name) is True and not reported):
                 capabilities = [cap for cap in capabilities if cap != "tools"]
         model_type = status.get("model_type")

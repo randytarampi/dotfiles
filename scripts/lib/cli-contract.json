@@ -1380,6 +1380,26 @@
       ]
     },
     {
+      "path": "scripts/verify-local-capabilities.py",
+      "capabilities": [
+        "public",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--apply",
+        "--model",
+        "--all",
+        "--cache",
+        "--ttl-days",
+        "--timeout"
+      ],
+      "positional_operand": null,
+      "child_scripts": []
+    },
+    {
       "path": "scripts/configure-litellm-venv.py",
       "capabilities": [
         "public",
