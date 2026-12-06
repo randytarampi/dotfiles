@@ -17,7 +17,6 @@ import context_window
         ({"DOTFILES_LOCAL_CONTEXT_CEILING": "8192"}, None, 8192),
         ({"DOTFILES_LOCAL_CONTEXT_CEILING": "16384"}, None, 16384),
         ({"DOTFILES_LOCAL_CONTEXT_CEILING": "2048"}, None, 2048),
-        ({"DOTFILES_LOCAL_CONTEXT_CEILING": "1024"}, None, 32768),
     ],
 )
 def test_configured_client_ceiling(environ, default, expected):
@@ -94,3 +93,10 @@ def test_resolve_local_context(native, client_ceiling, server_cap, expected):
 )
 def test_resolve_output_tokens(context, native_output, expected):
     assert context_window.resolve_output_tokens(context, native_output) == expected
+
+@pytest.mark.parametrize("ceiling", ["1", "1024", "2047"])
+def test_explicit_ceiling_below_usable_floor_fails_closed(ceiling):
+    with pytest.raises(ValueError, match="below the usable"):
+        context_window.configured_client_ceiling(
+            default=None, environ={"DOTFILES_LOCAL_CONTEXT_CEILING": ceiling}
+        )
