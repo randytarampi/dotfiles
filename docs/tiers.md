@@ -251,7 +251,7 @@ Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`
 | observer | `claude-haiku-5-5` | low |
 | council | `glm-5.4` | max |
 
-Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `anthropic/claude-sonnet-5-5` (model-default variants). Fallbacks follow the configured cross-provider chains: `gpt-6.2-sol` then Flash for orchestrator; Sol then `ollama-cloud/glm-5.4` for oracle; Haiku 5.5 then `ollama-cloud/deepseek-v4.1-flash` for librarian; Luna then `ollama-cloud/deepseek-v4.1-flash` for explorer; Haiku 5.5 then `ollama-cloud/kimi-k2.7-code` for fixer; Luna then Flash for designer; and Luna then Flash for observer.
+Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `anthropic/claude-sonnet-5-5` (model-default variants). Fallbacks follow the configured cross-provider chains: `gpt-6.2-sol` then `ollama-cloud/glm-5.4` for orchestrator; Sol then `ollama-cloud/glm-5.4` for oracle; Haiku 5.5 then `ollama-cloud/deepseek-v4.1-flash` for librarian; Luna then `ollama-cloud/deepseek-v4.1-flash` for explorer; Haiku 5.5 then `ollama-cloud/kimi-k2.7-code` for fixer; Luna then `ollama-cloud/glm-5.4` for designer; and Luna then `ollama-cloud/glm-5.4` for observer.
 
 ### Anthropic Tier (`anthropic`)
 
@@ -268,6 +268,8 @@ Anthropic-only preset with no OpenAI or Ollama Cloud providers:
 | observer | `claude-haiku-5-5` | low |
 
 Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `claude-sonnet-5-5`, gamma `claude-opus-5-5`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Orchestrator now uses `claude-sonnet-5-5` (swapped from opus-5 for cost optimization). Empty fallback chains by default — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
+
+Fable 5.2 migration acceptance is separate from catalogue and configuration checks. Follow the [migration guide](https://platform.claude.com/docs/en/models/fable-5-2/migration-guide): use adaptive thinking, supported effort and automatic or disabled tool selection; do not send sampling overrides, manual/disabled thinking or assistant prefills. On the exact installed client and authenticated route, exercise an unchanged-history tool continuation, changed earlier messages/system/tools, compaction, interrupted streams and model/account switches. Distinguish invalid requests from entitlement and transport failures; do not repeatedly retry a permanent 400. Qualify Junie through Meridian's translated Messages request, not just its profile field, and check LiteLLM accounting and the account's required retention policy. The 5.1 manual rollback may require a fresh session or supported history reconstruction. No live acceptance is implied by these selectors.
 
 ### Plus-Anthropic Tier (`plus-anthropic`)
 

@@ -429,3 +429,78 @@ def test_cleanup_removes_only_owned_stale_profile_and_rejects_symlink(tmp_path):
     with pytest.raises(OSError, match="unsafe stale"):
         PROFILES.cleanup_profiles(target, owned, set(), set(), False)
     assert outside.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize(
+    ("available", "primary", "faster"),
+    [
+        ({"ollama-cloud/glm-5.4", "ollama-cloud/glm-5.3-flash"}, True, True),
+        ({"ollama-cloud/glm-5.4"}, True, False),
+        ({"ollama-cloud/glm-5.3-flash"}, False, False),
+        (set(), False, False),
+        (None, False, False),
+    ],
+)
+def test_glm_gateway_twin_uses_exact_catalogue(monkeypatch, available, primary, faster):
+    cfg = json.loads(
+        (SCRIPT.parent.parent / "configs/junie/model-groups.json").read_text()
+    )
+    names = ("ollama-cloud-glm", "ollama-cloud-ergo", "ollama-cloud-hy4")
+    groups = {name: cfg["groups"][name] for name in names}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps({"data": [{"id": model} for model in available]}).encode()
+
+    def open_same_origin(request, timeout):
+        assert request.full_url == "http://127.0.0.1:4000/v1/models"
+        assert request.get_header("Authorization") == "Bearer fixture-key"
+        if available is None:
+            raise URLError("fixture catalogue unavailable")
+        return Response()
+
+    monkeypatch.setattr(PROFILES, "open_same_origin", open_same_origin)
+    catalogue = PROFILES.litellm_catalogue_models(
+        "http://127.0.0.1:4000/v1", "fixture-key"
+    )
+    assert catalogue == available
+    assert PROFILES.select_model_groups(groups, False) == groups
+    routed = PROFILES.select_model_groups(groups, True)
+    filtered = PROFILES.filter_litellm_groups(routed, catalogue)
+    assert not set(names) & set(filtered)
+    twin = filtered.get("litellm-ollama-cloud-glm")
+    if not primary:
+        assert twin is None
+    else:
+        expected = {"provider": "litellm", "primaryModel": "ollama-cloud/glm-5.4"}
+        if faster:
+            expected.update(
+                fasterModel="ollama-cloud/glm-5.3-flash", fasterProvider="litellm"
+            )
+        assert twin == expected
+    for name in names[1:]:
+        assert f"litellm-{name}" not in filtered
+
+
+def test_optional_ollama_cloud_twins_are_independently_available():
+    cfg = json.loads(
+        (SCRIPT.parent.parent / "configs/junie/model-groups.json").read_text()
+    )
+    groups = {
+        name: cfg["groups"][name] for name in ("ollama-cloud-ergo", "ollama-cloud-hy4")
+    }
+    derived = PROFILES.derive_litellm_groups(groups)
+    for model in ("ergo", "hy4"):
+        filtered = PROFILES.filter_litellm_groups(derived, {f"ollama-cloud/{model}"})
+        assert filtered[f"litellm-ollama-cloud-{model}"] == {
+            "provider": "litellm",
+            "primaryModel": f"ollama-cloud/{model}",
+        }
+        other = "hy4" if model == "ergo" else "ergo"
+        assert f"litellm-ollama-cloud-{other}" not in filtered
