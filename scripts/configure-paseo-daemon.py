@@ -196,6 +196,7 @@ def launchd_label(home):
         raise ValueError("multiple possible Paseo LaunchAgents; inspect manually")
     return matches[0] if matches else None
 
+
 def systemd_unit(home):
     unit = supervisor_unit(
         Path(home) / ".config/systemd/user",
