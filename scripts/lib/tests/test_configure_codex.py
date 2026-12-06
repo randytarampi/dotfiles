@@ -1032,3 +1032,49 @@ def test_gate_off_refuses_to_orphan_managed_litellm_profile(
         after.st_mtime_ns,
     )
     assert not list(config_dir.glob("*.bak*"))
+
+
+@pytest.mark.parametrize(
+    ("tier", "expected"),
+    [
+        ("pro", "deepseek-v4.1-flash"),
+        ("plus", "glm-5.4"),
+        ("missing-tier", "glm-5.4"),
+    ],
+)
+def test_ollama_cloud_model_resolution_and_responses_profiles(
+    monkeypatch, tier, expected
+):
+    monkeypatch.setenv("DOTFILES_OPENCODE_TIER", tier)
+    model, note = configure_codex.resolve_ollama_cloud_model()
+    assert model == expected
+    assert note
+    provider = tomllib.loads(configure_codex.BASE_PROVIDER_CONFIG)["model_providers"][
+        "ollama-cloud"
+    ]
+    assert provider["wire_api"] == "responses"
+    assert provider["base_url"] == "https://ollama.com/v1"
+    assert provider["env_key"] == "OLLAMA_API_KEY"
+    monkeypatch.setattr(configure_codex, "selected_litellm_profile_model", lambda: "")
+    legacy = tomllib.loads(configure_codex.build_profiles_config(model))["profiles"][
+        "ollama-cloud"
+    ]
+    sidecar = tomllib.loads(configure_codex.build_v2_profiles(model)["ollama-cloud"])
+    assert (
+        legacy
+        == sidecar
+        == {
+            "model": f"ollama-cloud/{expected}",
+            "model_provider": "ollama-cloud",
+        }
+    )
+
+
+def test_ollama_cloud_resolution_failure_uses_glm54(monkeypatch):
+    def unavailable(*_args, **_kwargs):
+        raise OSError("fixture registry unavailable")
+
+    monkeypatch.setattr(configure_codex.tier_registry, "load_registry", unavailable)
+    model, note = configure_codex.resolve_ollama_cloud_model()
+    assert model == "glm-5.4"
+    assert "fixture registry unavailable" in note
