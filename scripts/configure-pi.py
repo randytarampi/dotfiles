@@ -87,6 +87,12 @@ from litellm_route_preflight import (  # noqa: E402 -- scripts/lib bootstrap.
     authorize_gateway_client,
 )
 from ai_models import is_specialized_model_name  # noqa: E402
+from context_window import (  # noqa: E402 -- local import follows bootstrap.
+    DEFAULT_CLIENT_CONTEXT_CEILING,
+    configured_client_ceiling,
+    resolve_context_window,
+    resolve_output_tokens,
+)
 import tier_registry  # noqa: E402 -- local import follows bootstrap.
 import pi_profiles  # noqa: E402
 from free_preset_registry import PRESETS as DYNAMIC_FREE_PRESETS  # noqa: E402
@@ -121,8 +127,7 @@ ROLE_TO_BUILTIN = {
 _model_details_cache = {}
 
 
-DEFAULT_CLIENT_CONTEXT_CAP = 131072
-UNKNOWN_CONTEXT_FALLBACK = 32768
+DEFAULT_CLIENT_CONTEXT_CAP = DEFAULT_CLIENT_CONTEXT_CEILING
 
 
 def _ollama_context_cap():
@@ -134,19 +139,24 @@ def _ollama_context_cap():
 def resolve_effective_context_window(native, backend, client_policy=None):
     """Resolve the advertised client window for any local backend.
 
-    131072 is the qualified long-context target on big-memory hosts; 32768 is
-    the floor when native context is unknown. ``client_policy`` can override
-    the backend-aware default for an individual client without changing server
-    allocation: this cap only controls Pi's reported context window.
+    The explicit per-host ceiling wins; otherwise Ollama keeps its configured
+    ``OLLAMA_CONTEXT_LENGTH`` cap and other local engines keep the qualified
+    131072 target. Unknown native context falls back to 32768, and the result is
+    never larger than the model's own reported window.
     """
-    cap = (
-        client_policy
-        if client_policy is not None
-        else (
-            _ollama_context_cap() if backend == "ollama" else DEFAULT_CLIENT_CONTEXT_CAP
-        )
-    )
-    return min(native if native is not None else UNKNOWN_CONTEXT_FALLBACK, cap)
+    if client_policy is not None:
+        cap = client_policy
+    else:
+        configured = configured_client_ceiling(default=None)
+        if configured is not None:
+            cap = configured
+        else:
+            cap = (
+                _ollama_context_cap()
+                if backend == "ollama"
+                else DEFAULT_CLIENT_CONTEXT_CAP
+            )
+    return resolve_context_window(native, cap)
 
 
 def _native_context(model_id, provider="ollama"):
@@ -190,12 +200,12 @@ def _compaction_tokens(local_refs):
     Pi's compaction is a single global block, so one reserve value yields
     different per-model *trigger fractions* (auto-compaction fires when
     contextTokens > contextWindow - reserveTokens). Basing 33% on the smallest
-    native window (capped at OLLAMA_CONTEXT_LENGTH) guarantees the tightest model
-    triggers at ~67% (the DCP strong threshold) while larger windows get gentler,
-    later triggers -- the safe direction. Falls back to the OLLAMA cap when no
-    local model exposes a native context.
+    effective window guarantees the tightest model triggers at ~67% (the DCP
+    strong threshold) while larger windows get gentler, later triggers -- the
+    safe direction. Falls back to the client ceiling when no local model
+    exposes a native context.
     """
-    cap = _ollama_context_cap()
+    ceiling = configured_client_ceiling(default=None) or DEFAULT_CLIENT_CONTEXT_CAP
     natives = []
     for ref in local_refs:
         if "/" in ref:
@@ -204,8 +214,8 @@ def _compaction_tokens(local_refs):
             provider, model = "ollama", ref
         native = _native_context(model, provider)
         if native:
-            natives.append(native)
-    base = min(natives + [cap])  # tightest window; never above the OLLAMA cap
+            natives.append(resolve_effective_context_window(native, provider))
+    base = min(natives + [ceiling])  # tightest advertised window
     return max(8192, round(0.33 * base))
 
 
@@ -234,7 +244,7 @@ def model_entry(model_id, name=None, local=False, provider="ollama"):
         **(
             {
                 "contextWindow": resolved_window,
-                "maxTokens": max(4096, min(32768, resolved_window - 8192)),
+                "maxTokens": resolve_output_tokens(resolved_window),
             }
             if resolved_window is not None
             else {}

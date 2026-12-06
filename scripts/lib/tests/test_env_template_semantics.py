@@ -25,7 +25,7 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # 2026-11-27: retire the redundant Linux package sub-gate; the environment
 # template is byte-identical to the pre-#406 version at 440e04d9.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "0e0b02c6ad9bb7350a017cc7d69c8351f3a2a2f87c46325864dcdb411bda4df1"
+    "95114d75af380fb16c2cd710baee2055d9a9e3036b8a684b19a6a56daf404b45"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 

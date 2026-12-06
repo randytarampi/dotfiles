@@ -672,7 +672,12 @@ def test_configure_opencode_omlx_provider_requires_reachable_daemon():
     ):
         provider = configure_opencode.build_local_provider("omlx", models)
     assert provider["settings"]["baseURL"] == "http://omlx:8000/v1"
-    assert provider["models"] == {"qwen": {"name": "qwen"}}
+    assert provider["models"] == {
+        "qwen": {
+            "name": "qwen",
+            "limit": {"context": 32768, "output": 24576},
+        }
+    }
 
     with (patch.dict(os.environ, {"DOTFILES_RUN_OMLX_SETUP": "0"}, clear=False),):
         assert configure_opencode.build_local_provider("omlx", models) is None
