@@ -132,7 +132,7 @@ def probe_model(model_id, *, request_fn=None, timeout=120):
         and function.get("name") == TOOL["function"]["name"]
         and arguments.get("city") == "Paris"
     )
-    reasoning_ok = _reasoning_observed(message, first.get("usage"))
+    first_reasoning = _reasoning_observed(message, first.get("usage"))
     if not tool_ok:
         return False, [], "tool call not observed"
     messages.append(message)
@@ -161,6 +161,9 @@ def probe_model(model_id, *, request_fn=None, timeout=120):
     )
     if not replay_ok:
         return False, ["completion"], "tool replay did not produce a final answer"
+    reasoning_ok = first_reasoning or _reasoning_observed(
+        replay_message, second.get("usage")
+    )
     capabilities = ["completion", "tools"]
     if reasoning_ok:
         capabilities.append("thinking")
