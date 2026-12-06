@@ -24,17 +24,29 @@ from local_engines import resolve_engine
 
 _WARNED_MESSAGES = set()
 
-# New local chat families need affirmative completion, thinking and tools.
-# Names alone do not prove endpoint capability or establish model priority.
-LOCAL_QUALIFIED_CODE_FAMILIES = (
-    "qwen4",
-    "flint",
-    "inkling",
-    "ernie-5.5-flash",
-    "deepseek-v4.1-flash",
-    "hy4",
-    "glm-5.3-flash",
-    "qwen3.8-flash-next",
+# A single family classifier: new candidates require positive chat capability
+# metadata; established patterns retain their previous permissive contract.
+CODE_GEN_FAMILIES = (
+    ("qwen4", True),
+    ("flint", True),
+    ("inkling", True),
+    ("ernie", True),
+    ("deepseek", True),
+    ("hy4", True),
+    ("glm", True),
+    ("qwen3", True),
+    ("agents", True),
+    ("glimmer", True),
+    ("hy3", True),
+    ("north", True),
+    ("coder", False),
+    ("code", False),
+    ("coding", False),
+    ("devstral", False),
+    ("codestral", False),
+    ("laguna", False),
+    ("ornith", False),
+    ("mellum", False),
 )
 
 
@@ -305,7 +317,6 @@ def resolve_roles_from_list(
     classified = {
         "reasoning": [],
         "code-gen": [],
-        "_name_qualified_code_gen": [],
         "lightweight": [],
         "vision": [],
         "audio": [],
@@ -406,29 +417,25 @@ def resolve_roles_from_list(
         else:
             category = None
 
-        if category is None and any(
-            p in name_lower
-            for p in ["r1", "reasoning", "deep-think", "think", "qwq", "reflection"]
+        code_family = next(
+            (
+                strict
+                for family, strict in CODE_GEN_FAMILIES
+                if family in model_name.rsplit("/", 1)[-1].lower()
+            ),
+            None,
+        )
+        if (
+            category is None
+            and code_family is not True
+            and any(
+                p in name_lower
+                for p in ["r1", "reasoning", "deep-think", "think", "qwq", "reflection"]
+            )
         ):
             category = "reasoning"
-        elif category is None and any(
-            p in name_lower
-            for p in [
-                "coder",
-                "code",
-                "coding",
-                "devstral",
-                "codestral",
-                "laguna",
-                "ornith",
-                "mellum",
-                *LOCAL_QUALIFIED_CODE_FAMILIES,
-            ]
-        ):
+        elif category is None and code_family is not None:
             category = "code-gen"
-            classified["_name_qualified_code_gen"].append(
-                {"name": model_name, "size_gb": size_gb, "provider": provider}
-            )
         elif category is None and any(
             p in name_lower for p in ["mini", "small", "tiny", "phi", "smol", "gemma4"]
         ):
@@ -451,6 +458,8 @@ def resolve_roles_from_list(
                 "size_gb": size_gb,
                 "primary_category": category,
                 "provider": provider,
+                "code_name_qualified": category == "code-gen" and code_family is not None,
+                "strict_code_caps": category == "code-gen" and code_family is True,
                 **(
                     {"equivalent_ollama_names": list(model["equivalent_ollama_names"])}
                     if isinstance(model, dict) and model.get("equivalent_ollama_names")
@@ -481,24 +490,10 @@ def resolve_roles_from_list(
             model["name"], model.get("provider", "ollama")
         )
         caps = set(details.get("capabilities", []))
-        is_curated_family = any(
-            family in model["name"].lower() for family in LOCAL_QUALIFIED_CODE_FAMILIES
-        )
         if {"thinking", "tools"}.issubset(caps) and (
-            not is_curated_family or "completion" in caps
+            not model["strict_code_caps"] or "completion" in caps
         ):
-            promoted = {
-                "name": model["name"],
-                "size_gb": model.get("size_gb", 0.0),
-                "primary_category": "code-gen",
-                "provider": model.get("provider", "ollama"),
-                **(
-                    {"equivalent_ollama_names": list(model["equivalent_ollama_names"])}
-                    if model.get("equivalent_ollama_names")
-                    else {}
-                ),
-                **({"is_moe": model["is_moe"]} if model.get("is_moe") else {}),
-            }
+            promoted = dict(model)
             classified["reasoning"].append(promoted)
             existing_reasoning_names.add(model["name"])
 
@@ -631,33 +626,18 @@ def resolve_roles_from_list(
 
     # Density-aware sort: dense > MoE, then higher embedding, then larger params
     classified["reasoning"].sort(key=_density_sort_key, reverse=True)
-    _code_gen_name_qualified = set()
-    for m in classified.get("_name_qualified_code_gen", []):
-        _code_gen_name_qualified.add(m["name"])
-
     def codegen_capable(model):
         caps = set(model.get("capabilities") or [])
-        if model["name"] not in _code_gen_name_qualified:
-            return _has_required_capabilities(model, ["thinking", "completion"])
-        # New families need reported reasoning, tool and completion flags.
-        # oMLX currently infers some capabilities from llm/vlm model_type,
-        # so live protocol acceptance is still a separate prerequisite.
-        # Existing name-qualified families retain their established contract.
-        if any(
-            family in model["name"].lower() for family in LOCAL_QUALIFIED_CODE_FAMILIES
-        ):
+        if model["strict_code_caps"]:
             return {"completion", "thinking", "tools"}.issubset(caps)
-        return not caps or _has_required_capabilities(model, ["completion"])
+        if model["code_name_qualified"]:
+            return not caps or "completion" in caps
+        return _has_required_capabilities(model, ["thinking", "completion"])
 
-    # A curated VLM may be a valid visual observer even when optional
-    # reasoning is disabled. Preserve that narrower capability without
-    # advertising it as a thinking/code-gen or four-capability solo model.
     curated_visuals = [
         model
         for model in classified["code-gen"]
-        if any(
-            family in model["name"].lower() for family in LOCAL_QUALIFIED_CODE_FAMILIES
-        )
+        if model["strict_code_caps"]
         and {"completion", "tools", "vision"}.issubset(
             set(model.get("capabilities") or [])
         )
@@ -804,14 +784,6 @@ def resolve_roles_from_list(
             "local-solo tier will fall back to code-gen+vision pattern"
         )
 
-    def curated_without_thinking(model):
-        name = model["name"].lower()
-        if not any(family in name for family in LOCAL_QUALIFIED_CODE_FAMILIES):
-            return False
-        return not {"completion", "thinking", "tools"}.issubset(
-            set(model.get("capabilities") or [])
-        )
-
     def pick(category, fallback_category=None, index=0):
         """Pick the Nth model (0-based) from a category, with fallback."""
         src = classified.get(category, [])
@@ -836,12 +808,11 @@ def resolve_roles_from_list(
         all_models = []
         for c in ["reasoning", "code-gen", "lightweight", "vision"]:
             all_models.extend(classified.get(c, []))
-        # Do not bypass the new coding qualification through the old
-        # cross-category fallback when only a visual, non-thinking model
-        # is available. Legacy families retain their existing policy.
         if category in {"reasoning", "code-gen", "solo"}:
             all_models = [
-                model for model in all_models if not curated_without_thinking(model)
+                model
+                for model in all_models
+                if not model["strict_code_caps"] or codegen_capable(model)
             ]
         if index < len(all_models):
             return all_models[index]["name"]

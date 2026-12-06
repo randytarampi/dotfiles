@@ -524,24 +524,27 @@ def test_solo_only_model_keeps_its_engine_route(duplicate_position):
     assert resolved["solo"] == f"omlx/{qwen}"
 
 
-# Exact IDs seen in owner-selected oMLX checkpoints. Qualification is metadata-
-# based; these fixture tests cannot prove a real inference/tool/image round trip.
-LOCAL_DECEMBER_CHECKPOINTS = (
-    ("mlx-community/Qwen4-35B-A3B-oQ4e-mtp", "vlm"),
-    ("mlx-community/Inkling-2-Mini-oQ4e-mtp", "vlm"),
-    ("RecursiveSI/flint-v1.1-int4", "llm"),
-    ("mlx-community/flint-mixed-3-4bit", "llm"),
-    ("Jundot/ERNIE-5.5-Flash-Preview-oQ2h-mtp", "llm"),
-    ("Jundot/DeepSeek-V4.1-Flash-1017-oQ2.9h-mtp", "vlm"),
-    ("Jundot/Hy4-oQ4h-mtp", "vlm"),
-    ("Jundot/Hy4-flash-oQ4h-mtp", "vlm"),
-    ("Jundot/GLM-5.3-Flash-oQ2.5e-mtp", "vlm"),
-    ("Jundot/Qwen3.8-Flash-Next-oQ2.5e-fp16-mtp", "vlm"),
+@pytest.mark.parametrize(
+    "family,model_type",
+    (
+        ("Qwen4", "vlm"),
+        ("Flint", "llm"),
+        ("Flint-v1.1", "llm"),
+        ("Inkling", "vlm"),
+        ("ERNIE", "llm"),
+        ("DeepSeek", "vlm"),
+        ("Hy4", "vlm"),
+        ("Hy4-flash", "vlm"),
+        ("GLM", "vlm"),
+        ("Qwen3", "vlm"),
+        ("Agents", "llm"),
+        ("Glimmer", "llm"),
+        ("Hy3", "vlm"),
+        ("North", "llm"),
+    ),
 )
-
-
-@pytest.mark.parametrize("model_id,model_type", LOCAL_DECEMBER_CHECKPOINTS)
-def test_curated_local_family_supports_namespaced_discovery(model_id, model_type):
+def test_curated_local_family_supports_namespaced_discovery(family, model_type):
+    model_id = f"example-org/{family}-sample"
     details = {
         "param_count": 35,
         "is_moe": True,
@@ -564,7 +567,6 @@ def test_curated_local_family_supports_namespaced_discovery(model_id, model_type
         assert not seen[0]["solo"]
         assert not selected.get("vision")
 
-
 @pytest.mark.parametrize(
     "capabilities",
     (
@@ -575,7 +577,7 @@ def test_curated_local_family_supports_namespaced_discovery(model_id, model_type
     ),
 )
 def test_curated_local_models_need_all_reported_chat_capabilities(capabilities):
-    model_id = "mlx-community/Inkling-2-Mini-oQ4e-mtp"
+    model_id = "example-org/Inkling-sample"
     seen = []
     details = {"param_count": 20, "capabilities": capabilities, "is_moe": False}
     with patch.object(tier_resolve, "get_model_details", return_value=details):
@@ -591,8 +593,8 @@ def test_curated_local_models_need_all_reported_chat_capabilities(capabilities):
 @pytest.mark.parametrize(
     "wire_id",
     (
-        "mlx-community/Inkling-2-Mini-oQ4e-mtp",
-        "omlx/Jundot/Hy4-oQ4h-mtp",
+        "example-org/Inkling-sample",
+        "omlx/example-org/Hy4-sample",
     ),
 )
 def test_omlx_metadata_lookup_preserves_huggingface_namespaced_ids(wire_id):
@@ -616,7 +618,7 @@ def test_omlx_metadata_lookup_preserves_huggingface_namespaced_ids(wire_id):
 
 
 def test_curated_visual_model_without_thinking_is_observer_only():
-    model_id = "mlx-community/Inkling-2-Mini-oQ4e-mtp"
+    model_id = "example-org/Inkling-sample"
     details = {
         "param_count": 20,
         "is_moe": False,
@@ -636,7 +638,7 @@ def test_curated_visual_model_without_thinking_is_observer_only():
 
 
 def test_curated_model_without_vision_never_fills_observer():
-    model_id = "Jundot/Hy4-flash-oQ4h-mtp"
+    model_id = "example-org/Hy4-flash-sample"
     details = {
         "param_count": 20,
         "is_moe": False,

@@ -355,7 +355,7 @@ The optional `--min-reasoning-embedding N` filter is forwarded consistently to O
 
 Placeholders are resolved by `scripts/lib/tier_registry.py` (consuming `oh-my-opencode-slim.json` presets) using model name heuristics, size rules, `ollama show` parameter counts, capability-aware classification, and density-aware sorting:
 - **reasoning**: models containing `r1`, `reasoning`, `deep-think`, `think`, `qwq`, `reflection`
-- **code-gen**: name-qualified families include `coder`, `code`, `devstral`, `codestral`, `laguna`, `ornith`, `mellum` and qualified Qwen4, Flint (original/1.1), Inkling, ERNIE Flash, DeepSeek V4.1 Flash, Hy4, GLM 5.3 Flash and Qwen3.8 Flash-Next. Newly curated families require advertised completion, thinking and tools; actual inference still needs host tests.
+- **code-gen**: name-qualified families include legacy `coder`, `code`, `devstral`, `codestral`, `laguna`, `ornith`, `mellum` plus Qwen4, Flint, Inkling, ERNIE, DeepSeek, Hy4, GLM, Qwen3, Agents, Glimmer, Hy3 and North. Newly included families require completion, thinking and tools metadata; actual inference still needs host tests.
 - **lightweight**: models containing `mini`, `small`, `tiny`, `phi`, `gemma:2`, `gemma3`, `smol`
 - **vision**: subset of `lightweight` models that also have the `vision` capability (from `ollama show`)
 - **audio**: subset of `lightweight` models that also have the `audio` capability (from `ollama show`)
