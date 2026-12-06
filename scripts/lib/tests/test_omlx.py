@@ -13,6 +13,7 @@ from litellm_aliases import canonical_allowlist_key
 from provider_endpoints import POOLSIDE_ROUTED_CONTEXT, POOLSIDE_ROUTED_OUTPUT
 
 import discover_models
+import local_capabilities
 import local_engines
 import omlx
 import opencode_config
@@ -3684,3 +3685,76 @@ def test_native_context_and_output_alias_reach_pi_and_opencode(monkeypatch):
     open_limit = open_provider["models"]["Qwen4"]["limit"]
     assert pi_entry["contextWindow"] == open_limit["context"] == 131072
     assert pi_entry["maxTokens"] == open_limit["output"] == 512
+
+
+def test_qualified_capability_cache_unions_for_exact_fingerprint(tmp_path, monkeypatch):
+    status = {
+        "id": "Qwen4-35B-A3B-oQ4e-mtp",
+        "engine_type": "vlm",
+        "model_type": "vlm",
+        "config_model_type": "qwen4_moe",
+        "estimated_size": 36976251365,
+        "resident_estimated_size": 36976251365,
+        "model_context_length": 1048576,
+        "max_context_window": 1048576,
+        "max_tokens": 262144,
+        "thinking_default": None,
+        "supports_tools": None,
+        "tool_support": None,
+    }
+    monkeypatch.setattr(
+        local_capabilities, "CACHE_PATH", tmp_path / "capabilities.json"
+    )
+    local_capabilities.record_result(
+        "omlx",
+        status,
+        True,
+        ["completion", "tools", "thinking"],
+    )
+    assert {"completion", "tools", "thinking"} <= set(
+        local_engines._omlx_capabilities(status)
+    )
+    changed = dict(status, estimated_size=1)
+    assert "thinking" not in set(local_engines._omlx_capabilities(changed))
+
+
+def test_qualified_cache_preserves_tools_for_strict_family(tmp_path, monkeypatch):
+    status = {
+        "id": "Qwen4-35B-A3B-oQ4e-mtp",
+        "engine_type": "vlm",
+        "model_type": "vlm",
+        "config_model_type": "qwen4_moe",
+        "estimated_size": 36976251365,
+        "resident_estimated_size": 36976251365,
+        "model_context_length": 1048576,
+        "max_context_window": 1048576,
+        "max_tokens": 262144,
+        "thinking_default": None,
+        "supports_tools": None,
+        "tool_support": None,
+    }
+    monkeypatch.setattr(
+        local_capabilities, "CACHE_PATH", tmp_path / "capabilities.json"
+    )
+    local_capabilities.record_result(
+        "omlx", status, True, ["completion", "tools", "thinking"]
+    )
+    with patch.dict(
+        local_engines.LOCAL_ENGINES["omlx"],
+        {
+            "metadata_lookup": lambda name: status,
+            "metadata_capabilities": omlx.map_omlx_capabilities,
+        },
+    ):
+        details = tier_resolve.get_model_details("Qwen4-35B-A3B-oQ4e-mtp", "omlx")
+        assert {"completion", "thinking", "tools"} <= set(details["capabilities"])
+        changed = dict(status, estimated_size=1)
+        with patch.dict(
+            local_engines.LOCAL_ENGINES["omlx"],
+            {
+                "metadata_lookup": lambda name: changed,
+                "metadata_capabilities": omlx.map_omlx_capabilities,
+            },
+        ):
+            stale = tier_resolve.get_model_details("Qwen4-35B-A3B-oQ4e-mtp", "omlx")
+    assert "tools" not in set(stale["capabilities"])

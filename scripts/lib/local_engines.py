@@ -4,6 +4,7 @@ import os
 import re
 from dataclasses import dataclass
 
+import local_capabilities
 import logger
 from constants import (
     OPENCODE_V2_COMPATIBLE_PROVIDER_PACKAGE,
@@ -137,7 +138,16 @@ def _audio_models(provider):
 def _omlx_capabilities(metadata):
     from omlx import map_omlx_capabilities
 
-    return map_omlx_capabilities(metadata)
+    capabilities = set(map_omlx_capabilities(metadata) or [])
+    cached = local_capabilities.qualified_capabilities("omlx", metadata)
+    if cached:
+        logger.debug(
+            "Applied owner-qualified local capabilities for %s: %s",
+            local_capabilities.model_identity(metadata),
+            sorted(cached),
+        )
+        capabilities |= cached
+    return sorted(capabilities)
 
 
 def _ollama_capabilities(metadata):
