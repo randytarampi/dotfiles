@@ -75,12 +75,15 @@ def test_missing_new_model_capabilities_do_not_create_chat_or_solo_routes(
             "capabilities": capabilities,
         }
     }
-    selected = resolve(models, details)
+    categories = []
+    selected = resolve(models, details, observer=categories.append)
     if {"completion", "tools"}.issubset(set(capabilities)):
         assert selected["code-gen"] == "omlx/" + QWEN
     else:
         assert selected.get("code-gen") != "omlx/" + QWEN
-    assert selected.get("solo") != "omlx/" + QWEN
+    # The legacy resolver may degrade _local:solo to code-gen, but it
+    # cannot advertise this candidate as a four-capability solo model.
+    assert categories[0]["solo"] == []
 
 
 def test_flint11_never_inherits_qwen4_vision_or_a_stale_older_model():
@@ -92,9 +95,10 @@ def test_flint11_never_inherits_qwen4_vision_or_a_stale_older_model():
             "capabilities": ["completion", "thinking", "tools"],
         }
     }
-    selected = resolve(models, details)
+    categories = []
+    selected = resolve(models, details, observer=categories.append)
     assert selected["code-gen"] == "omlx/" + FLINT
-    assert selected.get("solo") != "omlx/" + FLINT
+    assert categories[0]["solo"] == []
     assert all(
         "ornith" not in name.lower() and "qwen3" not in name.lower()
         for name in selected.values()
