@@ -597,7 +597,8 @@ def test_omlx_metadata_lookup_preserves_huggingface_namespaced_ids(wire_id):
     seen = []
     engine = {
         "metadata_lookup": lambda model: (
-            seen.append(model) or {
+            seen.append(model)
+            or {
                 "model_type": "vlm",
                 "param_count": 35,
                 "capabilities": ["vision", "thinking"],
@@ -609,6 +610,4 @@ def test_omlx_metadata_lookup_preserves_huggingface_namespaced_ids(wire_id):
         details = tier_resolve.get_model_details(wire_id, provider="omlx")
     expected = wire_id.removeprefix("omlx/")
     assert seen == [expected]
-    assert {"vision", "thinking", "tools", "completion"} <= set(
-        details["capabilities"]
-    )
+    assert {"vision", "thinking", "tools", "completion"} <= set(details["capabilities"])
