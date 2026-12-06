@@ -100,9 +100,9 @@ The script preflights edits in a private home and does not automatically install
 
 The daemon keeps the Node binary and Paseo version it launched with. A Homebrew Node upgrade deletes the previous Cellar path, so plugin installs spawn a missing executable; an upgraded CLI leaves the daemon behind the version plugin floors are evaluated against.
 
-`make paseo-daemon-check` compares `daemonNode`/`daemonVersion` from `paseo daemon status --json` with the installed Node and CLI. It returns nonzero when a restart is needed or the state cannot be verified, and never restarts anything.
+`make paseo-daemon-check` compares `daemonNode`/`daemonVersion` from `paseo daemon status --json` with the Node executable selected by the CLI and its version (verified via the CLI shebang or status `cliNode`, not a guessed Homebrew prefix). It exits 0 for current, 2 for proven drift, and 1 for UNKNOWN or unreadable status. All check paths are read-only; UNKNOWN never triggers automatic repair.
 
-`make paseo-daemon-restart` requires `DOTFILES_RUN_PASEO_DAEMON_SETUP=1`, restarts a running daemon through its supervisor (`launchctl kickstart` on the Paseo LaunchAgent, a `systemctl --user` unit on Linux, or `paseo daemon restart`), and verifies that the daemon reports the installed Node and CLI before claiming success. A stopped daemon is never started; the explicit restart reports that instead. A desktop-managed daemon is refused. `make update-system` checks every run and restarts only with the gate on.
+`make paseo-daemon-restart` requires `DOTFILES_RUN_PASEO_DAEMON_SETUP=1`, restarts a running daemon through its supervisor (`launchctl kickstart` on the Paseo LaunchAgent, a `systemctl --user` unit on Linux, or `paseo daemon restart`), and verifies that a fresh daemon instance reports the installed Node and CLI before claiming success. A failed supervisor restart is never silently replaced by another restart path. A stopped daemon is never started; the explicit restart reports that instead. A desktop-managed daemon is refused. `make update-system` checks every run and restarts only with the gate on.
 
 ## ACP providers
 
