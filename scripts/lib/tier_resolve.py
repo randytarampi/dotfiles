@@ -649,6 +649,19 @@ def resolve_roles_from_list(
             return {"completion", "thinking", "tools"}.issubset(caps)
         return not caps or _has_required_capabilities(model, ["completion"])
 
+    # A curated VLM may be a valid visual observer even when optional
+    # reasoning is disabled. Preserve that narrower capability without
+    # advertising it as a thinking/code-gen or four-capability solo model.
+    curated_visuals = [
+        model
+        for model in classified["code-gen"]
+        if any(
+            family in model["name"].lower() for family in LOCAL_QUALIFIED_CODE_FAMILIES
+        )
+        and {"completion", "tools", "vision"}.issubset(
+            set(model.get("capabilities") or [])
+        )
+    ]
     classified["code-gen"] = [
         model for model in classified["code-gen"] if codegen_capable(model)
     ]
@@ -658,6 +671,10 @@ def resolve_roles_from_list(
     classified["vision"] = [
         m for m in classified["lightweight"] if "vision" in m.get("capabilities", [])
     ]
+    existing_vision = {m["name"] for m in classified["vision"]}
+    classified["vision"].extend(
+        model for model in curated_visuals if model["name"] not in existing_vision
+    )
     classified["vision"].sort(key=_size_sort_key, reverse=True)
 
     audio_models = classified["audio"] + [
