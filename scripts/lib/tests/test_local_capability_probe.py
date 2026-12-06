@@ -4,6 +4,8 @@ import importlib.util
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "verify_local_capabilities", ROOT / "scripts/verify-local-capabilities.py"
@@ -144,3 +146,12 @@ def test_probe_rejects_missing_call_id():
         )
     assert qualified is False
     assert capabilities == []
+
+
+def test_probe_url_must_be_loopback_http():
+    probe._validate_url("http://127.0.0.1:11427/v1/chat/completions")
+    probe._validate_url("http://localhost:11427/v1/chat/completions")
+    with pytest.raises(ValueError):
+        probe._validate_url("https://example.com/v1/chat/completions")
+    with pytest.raises(ValueError):
+        probe._validate_url("ftp://127.0.0.1/v1/chat/completions")
