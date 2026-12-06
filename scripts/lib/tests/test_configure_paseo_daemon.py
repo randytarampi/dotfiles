@@ -265,9 +265,7 @@ def test_restart_prefers_launchd_and_falls_back_to_native(tmp_path):
         module.restart(
             "/bin/paseo", home=tmp_path, platform="darwin", uid=501, run=fake_run
         )
-    assert seen == [
-        ["launchctl", "kickstart", "-k", "gui/501/ai.paseo.daemon"]
-    ]
+    assert seen == [["launchctl", "kickstart", "-k", "gui/501/ai.paseo.daemon"]]
 
 
 def test_restart_uses_native_command_without_a_found_supervisor(tmp_path):
@@ -308,7 +306,10 @@ def test_update_system_checks_before_applying_and_respects_the_gate():
         'run_update "Paseo daemon" python3 "$SCRIPT_DIR/configure-paseo-daemon.py" --apply'
     )
     assert npm_lane < check < apply
-    assert 'if [[ "$paseo_daemon_code" == "2" && "${DOTFILES_RUN_PASEO_DAEMON_SETUP:-0}" == "1" ]]; then' in content
+    assert (
+        'if [[ "$paseo_daemon_code" == "2" && "${DOTFILES_RUN_PASEO_DAEMON_SETUP:-0}" == "1" ]]; then'
+        in content
+    )
     assert 'warned_lanes+=("Paseo daemon")' in content
 
 
@@ -330,7 +331,8 @@ def test_expected_node_uses_cli_shebang_not_hardcoded_homebrew(cli, tmp_path):
     node = tmp_path / "node"
     node.write_text("")
     expected = module.current_node(
-        paseo=str(executable), which=lambda command: str(node),
+        paseo=str(executable),
+        which=lambda command: str(node),
         exists=lambda path: Path(path).exists(),
     )
     assert expected == node.resolve()
@@ -342,7 +344,9 @@ def test_expected_node_uses_cli_shebang_not_hardcoded_homebrew(cli, tmp_path):
 def test_missing_or_unparseable_daemon_version_is_unknown(value):
     state = healthy_state() | {"daemonVersion": value}
     status, _ = module.classify_state(
-        state, node=CURRENT_NODE, cli=(0, 19, 2),
+        state,
+        node=CURRENT_NODE,
+        cli=(0, 19, 2),
     )
     assert status == "unknown"
 
@@ -365,9 +369,7 @@ def test_supervisor_lookup_refuses_multiple_matching_units(tmp_path):
     agents.mkdir(parents=True)
     for name in ("first", "second"):
         (agents / f"{name}.plist").write_bytes(
-            plistlib.dumps(
-                {"Label": name, "ProgramArguments": ["paseo", "daemon run"]}
-            )
+            plistlib.dumps({"Label": name, "ProgramArguments": ["paseo", "daemon run"]})
         )
     with pytest.raises(ValueError, match="multiple"):
         module.launchd_label(tmp_path)
@@ -405,7 +407,8 @@ def test_main_uses_os_home_for_supervisor_not_paseo_data(cli, monkeypatch, tmp_p
         module, "restart", lambda *a, **k: observed.append(k["home"]) or ["ok"]
     )
     monkeypatch.setattr(
-        module, "wait_for_current",
+        module,
+        "wait_for_current",
         lambda *a, **k: healthy_state() | {"pid": 101},
     )
     assert run_main(monkeypatch, ["--apply"], state=healthy_state()) == 0
@@ -459,8 +462,5 @@ def test_failed_restart_cannot_report_applied(cli, monkeypatch):
 def test_status_declares_cli_node_without_guessing_another_install(tmp_path):
     cli_node = tmp_path / "node"
     cli_node.write_text("")
-    assert (
-        module.current_node(state={"cliNode": str(cli_node)})
-        == cli_node.resolve()
-    )
+    assert module.current_node(state={"cliNode": str(cli_node)}) == cli_node.resolve()
     assert module.current_node(state={"cliNode": str(tmp_path / "absent")}) is None

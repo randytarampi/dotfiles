@@ -311,7 +311,8 @@ def main(argv=None):
         if settled is None:
             raise ValueError(
                 "daemon did not converge to a fresh instance after restart ("
-                + "; ".join(actions) + ")"
+                + "; ".join(actions)
+                + ")"
             )
         print(
             "Paseo daemon restarted: node="
