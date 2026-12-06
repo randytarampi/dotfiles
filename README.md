@@ -73,7 +73,7 @@ these are the most common entry points.
 | Configure additional inference providers or the gateway | [Optional inference](docs/optional-inference.md), [LiteLLM](docs/litellm.md), [Meridian](docs/meridian.md) |
 | Configure local engines, voice or memory | [Ollama headless package](docs/ollama-service.md), [oMLX](docs/omlx.md), [voice](docs/voice.md), [Basic Memory](docs/basic-memory.md) |
 | Configure remote access and web services | [Remote access](docs/remote-access.md), [Caddy](docs/caddy.md), [Open WebUI](docs/chat-frontend.md) |
-| Configure Paseo | [Paseo remote](docs/paseo-remote.md), [security](docs/paseo-security.md), [ACP](docs/paseo-acp.md), [MCP](docs/paseo-mcp.md) |
+| Configure Paseo | [Paseo runbook](docs/paseo.md) |
 | Work on agentic PR reviews | [GitHub reviews and onboarding](docs/agentic-review.md), [review method](configs/review/code-review-prompt.md) |
 
 [AGENTS.md](AGENTS.md) is the authoritative instruction source for contributions to this repository, and [home agent guidance](configs/agents/home-agents.md) is the source distributed to supported user agents. The documentation is a description of repo intent and implementation, not proof of an installed host's state.

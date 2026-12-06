@@ -8,7 +8,7 @@ This is a decision and dependency map, not permission to change model tiers, cre
 
 - **`delivered`:** implementation merged to `main` with source/test evidence; **`ci-verified`:** the relevant exact-head required checks succeeded; **`host-verified`:** the stated installed-version operation succeeded on the intended host; **`owner-reported`:** an owner reported a test that was not independently performed here; **`partial`:** explicit remaining acceptance; **`deferred`:** a prerequisite or owner decision blocks the next step; **`superseded`:** later approved policy replaces the earlier plan; **`ongoing`:** a recurring control, not a finishable issue; **`unknown`:** no usable observation. These labels are not interchangeable and may describe different dimensions of the same work.
 - **Acceptance provenance:** cite the exact PR/commit, installed versions, consumer route and operation, redacted result, CI run (if known), owner approval, rollback and failure/negative case. Do not translate an unobserved host outcome into PASS. Source/test verification here does not mean this document's edit ran `make verify`.
-- **Authority:** [AGENTS.md](../AGENTS.md) and [conventions.md](conventions.md) govern repository behavior; [tiers.md](tiers.md) is the model-selection authority; [litellm.md](litellm.md) owns gateway setup; [orchestration.md](orchestration.md) owns script/gate inventory; [capability-matrix.md](capability-matrix.md) owns consumer capabilities; [paseo-security.md](paseo-security.md) owns Paseo security specifics. This roadmap does not duplicate generated inventories.
+- **Authority:** [AGENTS.md](../AGENTS.md) and [conventions.md](conventions.md) govern repository behavior; [tiers.md](tiers.md) is the model-selection authority; [litellm.md](litellm.md) owns gateway setup; [orchestration.md](orchestration.md) owns script/gate inventory; [capability-matrix.md](capability-matrix.md) owns consumer capabilities; [paseo.md](paseo.md) owns Paseo specifics. This roadmap does not duplicate generated inventories.
 
 ## 2. Delivered foundations
 
@@ -49,9 +49,7 @@ The owner reports sustained working LiteLLM connections in **Codex CLI, Junie, I
 
 Implementation history and the operator-only safety runbook are in the
 [delivery ledger](delivery-ledger-2026-11.md). These component guides stay live:
-[paseo-acp.md](paseo-acp.md), [paseo-mcp.md](paseo-mcp.md), [xcode-mcp.md](xcode-mcp.md),
-[paseo-voice.md](paseo-voice.md), [paseo-metadata.md](paseo-metadata.md),
-[paseo-security.md](paseo-security.md).
+[paseo.md](paseo.md), [xcode-mcp.md](xcode-mcp.md).
 
 ## 5. Local-model, data and client boundaries
 
@@ -124,7 +122,7 @@ Implementation history and the operator-only safety runbook are in the
 
 ### Historical evidence preserved by Git
 
-Original September phase decisions and dated source observations remain recoverable in the history of this file; the retired 2026-11-05 Paseo follow-up plan remains available [at the inspected pre-consolidation revision](https://github.com/randytarampi/dotfiles/blob/edf24eb40a53ffd553a94805d300967f07b11e8e/docs/PASEO-FOLLOWUP-PLAN.md). Relevant contemporary guides are [orchestration.md](orchestration.md), [voice.md](voice.md), [omlx.md](omlx.md), [chat-frontend.md](chat-frontend.md), [litellm.md](litellm.md), [paseo-security.md](paseo-security.md) and [capability-matrix.md](capability-matrix.md). Do not reintroduce duplicated live tier tables, orchestration ranges or migration proposals into this summary.
+Original September phase decisions and dated source observations remain recoverable in the history of this file; the retired 2026-11-05 Paseo follow-up plan remains available [at the inspected pre-consolidation revision](https://github.com/randytarampi/dotfiles/blob/edf24eb40a53ffd553a94805d300967f07b11e8e/docs/PASEO-FOLLOWUP-PLAN.md). Relevant contemporary guides are [orchestration.md](orchestration.md), [voice.md](voice.md), [omlx.md](omlx.md), [chat-frontend.md](chat-frontend.md), [litellm.md](litellm.md), [paseo.md](paseo.md) and [capability-matrix.md](capability-matrix.md). Do not reintroduce duplicated live tier tables, orchestration ranges or migration proposals into this summary.
 
 
 ## 9. Cross-platform clean-host bootstrap programme (opened 2026-11-12)

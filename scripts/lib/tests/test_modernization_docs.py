@@ -20,8 +20,7 @@ DOCUMENTS = (
     "docs/junie.md",
     "docs/litellm.md",
     "docs/modernization-roadmap.md",
-    "docs/paseo-metadata.md",
-    "docs/paseo-security.md",
+    "docs/paseo.md",
     "docs/unmanaged-clients.md",
     "docs/voice.md",
 )
@@ -81,17 +80,10 @@ def test_retired_paseo_plan_has_no_live_navigation_links():
             ), f"Retired plan must link to immutable history: {document}: {target}"
 
 
-def test_consolidated_roadmap_preserves_paseo_component_navigation():
-    """The replacement must still lead to each absorbed lane's detailed guide."""
+def test_consolidated_roadmap_preserves_paseo_navigation():
+    """The replacement must still lead to the live Paseo runbook and Xcode bridge."""
     links = set(_links((ROOT / ROADMAP).read_text(encoding="utf-8")))
-    assert {
-        "paseo-acp.md",
-        "paseo-mcp.md",
-        "xcode-mcp.md",
-        "paseo-voice.md",
-        "paseo-metadata.md",
-        "paseo-security.md",
-    } <= links
+    assert {"paseo.md", "xcode-mcp.md"} <= links
     assert any(RETIRED_PLAN in target for target in links)
 
 
