@@ -99,6 +99,10 @@ OPENAI_SERVICE_LANE_MODELS = {"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna"}
 # 18 November 2026: these two new OpenAI families have authoritative prices
 # including their cache-retention and long-context variants.
 GPT62_OFFICIAL_PRICE_BASES = ("gpt-6.2-sol", "gpt-6.2-astra")
+# 6 December 2026: the Fable 5.2 one-hour cache-write rate is official and is
+# absent from current models.dev snapshots. Treat the checked-in row as
+# authoritative for direct Anthropic and Meridian gateways.
+ANTHROPIC_OFFICIAL_PRICE_BASES = ("claude-fable-5-2",)
 
 
 def _scaled_openai_lane_info(standard, lane):
@@ -230,6 +234,10 @@ def builtin_rates(wire_model):
     for source_key, info_key in (
         ("cache_read_input_token_cost", "cache_read_input_token_cost"),
         ("cache_creation_input_token_cost", "cache_creation_input_token_cost"),
+        (
+            "cache_creation_input_token_cost_above_1hr",
+            "cache_creation_input_token_cost_above_1hr",
+        ),
         ("max_input_tokens", "max_input_tokens"),
         ("max_output_tokens", "max_output_tokens"),
         ("mode", "mode"),
@@ -348,6 +356,13 @@ def model_rates(provider, model_id, wire_model):
         official = builtin_rates(wire_model)
         if official:
             return official
+    if (
+        provider in {"anthropic", "meridian"}
+        and model_id in ANTHROPIC_OFFICIAL_PRICE_BASES
+    ):
+        official = builtin_rates(wire_model)
+        if official:
+            return official
     dev_provider = MODELS_DEV_WIRE_PROVIDERS.get(provider)
     if dev_provider:
         candidates = [model_id]
@@ -419,6 +434,14 @@ def build_rates_snapshot(environ=None):
                     "mode": "responses",
                     "litellm_provider": "chatgpt",
                 }
+    # Keep the reviewed Fable 5.2 official row ahead of stale models.dev data
+    # for both the direct Anthropic and Meridian gateway spellings.
+    for base in ANTHROPIC_OFFICIAL_PRICE_BASES:
+        official = official_map.get(base)
+        if isinstance(official, dict):
+            rates[base] = dict(official)
+            rates[f"anthropic/{base}"] = dict(official)
+            rates[f"meridian/{base}"] = dict(official)
     # Provenance stamps the cache's data vintage (deterministic inside the
     # 24h cache window); empty when the fetch degraded.
     fetched = ""

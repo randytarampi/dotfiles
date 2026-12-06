@@ -4412,6 +4412,46 @@ def test_gpt62_official_prices_win_over_stale_models_dev(monkeypatch, tmp_path):
     assert twin["input_cost_per_token"] == pytest.approx(8e-6)
 
 
+def test_fable_official_one_hour_cache_write_wins_over_stale_models_dev(
+    monkeypatch, tmp_path
+):
+    _seed_models_dev_fetch(
+        monkeypatch,
+        {
+            "anthropic": {
+                "models": {
+                    "claude-fable-5-2": {
+                        "cost": {"input": 1, "output": 1, "cache_write": 1}
+                    }
+                }
+            }
+        },
+    )
+    monkeypatch.setattr(litellm_config, "_BUILTIN_COST_MAP_LOADED", False)
+    monkeypatch.setattr(litellm_config, "BUILTIN_COST_MAP", {})
+    monkeypatch.setenv("LITELLM_ROOT", str(tmp_path / "no-installed-map"))
+    for provider, wire in (
+        ("anthropic", "anthropic/claude-fable-5-2"),
+        ("meridian", "meridian/claude-fable-5-2"),
+    ):
+        info = litellm_config.model_rates(provider, "claude-fable-5-2", wire)
+        assert info["input_cost_per_token"] == pytest.approx(8e-6)
+        assert info["output_cost_per_token"] == pytest.approx(4e-5)
+        assert info["cache_creation_input_token_cost"] == pytest.approx(1e-5)
+        assert info["cache_creation_input_token_cost_above_1hr"] == pytest.approx(
+            1.6e-5
+        )
+    generated = litellm_config.build_rates_snapshot({})
+    for key in (
+        "claude-fable-5-2",
+        "anthropic/claude-fable-5-2",
+        "meridian/claude-fable-5-2",
+    ):
+        row = generated["models"][key]
+        assert row["cache_creation_input_token_cost"] == pytest.approx(1e-5)
+        assert row["cache_creation_input_token_cost_above_1hr"] == pytest.approx(1.6e-5)
+
+
 def test_models_dev_rates_precedence_over_installed_map(monkeypatch):
     _seed_models_dev_fetch(
         monkeypatch,
