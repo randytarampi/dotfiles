@@ -804,6 +804,14 @@ def resolve_roles_from_list(
             "local-solo tier will fall back to code-gen+vision pattern"
         )
 
+    def curated_without_thinking(model):
+        name = model["name"].lower()
+        if not any(family in name for family in LOCAL_QUALIFIED_CODE_FAMILIES):
+            return False
+        return not {"completion", "thinking", "tools"}.issubset(
+            set(model.get("capabilities") or [])
+        )
+
     def pick(category, fallback_category=None, index=0):
         """Pick the Nth model (0-based) from a category, with fallback."""
         src = classified.get(category, [])
@@ -828,6 +836,13 @@ def resolve_roles_from_list(
         all_models = []
         for c in ["reasoning", "code-gen", "lightweight", "vision"]:
             all_models.extend(classified.get(c, []))
+        # Do not bypass the new coding qualification through the old
+        # cross-category fallback when only a visual, non-thinking model
+        # is available. Legacy families retain their existing policy.
+        if category in {"reasoning", "code-gen", "solo"}:
+            all_models = [
+                model for model in all_models if not curated_without_thinking(model)
+            ]
         if index < len(all_models):
             return all_models[index]["name"]
         if (
