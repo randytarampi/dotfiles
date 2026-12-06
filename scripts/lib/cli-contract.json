@@ -174,6 +174,21 @@
       "child_scripts": []
     },
     {
+      "path": "scripts/configure-paseo-daemon.py",
+      "capabilities": [
+        "public",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--apply"
+      ],
+      "positional_operand": null,
+      "child_scripts": []
+    },
+    {
       "path": "scripts/configure-paseo-metadata.py",
       "capabilities": [
         "public",
