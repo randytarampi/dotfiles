@@ -37,7 +37,7 @@ def _tool_response(reasoning=True):
     }
 
 
-def _final_response(content=f"dotfiles7q2 Paris is 7C and clear."):
+def _final_response(content="dotfiles7q2 Paris is 7C and clear."):
     return {
         "choices": [
             {
@@ -54,7 +54,7 @@ def test_probe_qualifies_tool_and_thinking():
         probe, "_endpoint", return_value=("http://test", None, "http://test")
     ):
         qualified, capabilities, reason = probe.probe_model(
-            "Qwen4", request_fn=lambda payload: next(responses)
+            "Qwen4", marker="dotfiles7q2", request_fn=lambda payload: next(responses)
         )
     assert qualified is True
     assert capabilities == ["completion", "tools", "thinking"]
@@ -67,7 +67,7 @@ def test_probe_qualifies_tools_without_thinking():
         probe, "_endpoint", return_value=("http://test", None, "http://test")
     ):
         qualified, capabilities, _ = probe.probe_model(
-            "Qwen4", request_fn=lambda payload: next(responses)
+            "Qwen4", marker="dotfiles7q2", request_fn=lambda payload: next(responses)
         )
     assert qualified is True
     assert capabilities == ["completion", "tools"]
@@ -86,7 +86,7 @@ def test_probe_rejects_prose_instead_of_tool_call():
         probe, "_endpoint", return_value=("http://test", None, "http://test")
     ):
         qualified, capabilities, reason = probe.probe_model(
-            "Qwen4", request_fn=lambda payload: prose
+            "Qwen4", marker="dotfiles7q2", request_fn=lambda payload: prose
         )
     assert qualified is False
     assert capabilities == []
@@ -99,7 +99,7 @@ def test_probe_rejects_failed_tool_replay():
         probe, "_endpoint", return_value=("http://test", None, "http://test")
     ):
         qualified, capabilities, reason = probe.probe_model(
-            "Qwen4", request_fn=lambda payload: next(responses)
+            "Qwen4", marker="dotfiles7q2", request_fn=lambda payload: next(responses)
         )
     assert qualified is False
     assert capabilities == ["completion"]
@@ -112,7 +112,7 @@ def test_probe_rejects_missing_probe_token():
         probe, "_endpoint", return_value=("http://test", None, "http://test")
     ):
         qualified, capabilities, reason = probe.probe_model(
-            "Qwen4", request_fn=lambda payload: next(responses)
+            "Qwen4", marker="dotfiles7q2", request_fn=lambda payload: next(responses)
         )
     assert qualified is False
     assert capabilities == ["completion"]
@@ -126,7 +126,7 @@ def test_probe_rejects_malformed_arguments():
         probe, "_endpoint", return_value=("http://test", None, "http://test")
     ):
         qualified, capabilities, reason = probe.probe_model(
-            "Qwen4", request_fn=lambda payload: response
+            "Qwen4", marker="dotfiles7q2", request_fn=lambda payload: response
         )
     assert qualified is False
     assert capabilities == []
@@ -140,7 +140,7 @@ def test_probe_rejects_missing_call_id():
         probe, "_endpoint", return_value=("http://test", None, "http://test")
     ):
         qualified, capabilities, _ = probe.probe_model(
-            "Qwen4", request_fn=lambda payload: response
+            "Qwen4", marker="dotfiles7q2", request_fn=lambda payload: response
         )
     assert qualified is False
     assert capabilities == []
