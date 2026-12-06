@@ -304,7 +304,7 @@ OpenAI-only preset with Terra orchestration and design, and Sol oracle and counc
 
 The **primary oracle is `openai/gpt-6.2-sol`**, not Astra. If the oracle fails, its configured fallback is `openai/gpt-6.2-astra`. Separately, the Terra orchestrator falls back to Sol, and Terra designer/observer fall back to Luna. Other chains are defined per role in `oh-my-opencode-slim.json`.
 
-Local-tier variants follow the repo-wide variant policy (tiers.md:479-490), calibrated 2026-09-12; oracle/council retain max. Local Qwen3.8 reasoning remains enabled (mandatory for Qwen3.8 — JetBrains evidence, [blog.jetbrains.com/junie/2026/08/qwen-for-junie/](https://blog.jetbrains.com/junie/2026/08/qwen-for-junie/)).
+Local-tier oracle/council variants retain `max`. Qwen4's native effort protocol needs installed-client verification; abstract registry variants are not automatically translated.
 
 ### Local Tier (`local`)
 
@@ -336,7 +336,7 @@ Single-model preset using one omnicapable model for all roles:
 | fixer | `_local:solo` | high | Best local solo model |
 | observer | `_local:solo` | low | Best local solo model |
 
-Council synthesizer: `_local:solo`, max. Individual councillors α `_local:solo`, β `_local:solo`, γ `_local:solo`: no variant override (model default). If no solo model exists, falls back to code-gen + vision.
+Council synthesizer: `_local:solo`, max. Individual councillors α `_local:solo`, β `_local:solo`, γ `_local:solo`: no variant override (model default). If no four-capability solo candidate exists, the resolver may use a text-only code-gen fallback for the solo placeholder. This is degraded text operation, not a qualified visual route. Use `local` with a separately eligible observer or an explicit owner override before image work.
 
 > [!NOTE]
 > Solo models require all four capabilities: completion + thinking + tools + vision. This maximizes per-request quality but needs enough VRAM. Users with limited VRAM should use `local`.
@@ -357,9 +357,9 @@ The optional `--min-reasoning-embedding N` filter is forwarded consistently to O
 
 Placeholders are resolved by `scripts/lib/tier_registry.py` (consuming `oh-my-opencode-slim.json` presets) using model name heuristics, size rules, `ollama show` parameter counts, capability-aware classification, and density-aware sorting:
 - **reasoning**: models containing `r1`, `reasoning`, `deep-think`, `think`, `qwq`, `reflection`
-- **code-gen**: models containing `coder`, `code`, `coding`, `devstral`, `codestral`, `deepseek-coder`, `qwen2.5-coder`, `qwen3-coder`, `codeqwen`, `ornith`
+- **code-gen**: name-qualified families include legacy `coder`, `code`, `devstral`, `codestral`, `laguna`, `ornith`, `mellum` plus Qwen4, Flint, Inkling, ERNIE, DeepSeek, Hy4, GLM, Qwen3, Agents, Glimmer, Hy3 and North. Newly included families require selected-engine completion, thinking and tools metadata. Explicit tool denial overrides conflicting evidence; inferred tool support from oMLX model typing alone is unknown for these families. A candidate with completion, tools and vision but no thinking is observer-only. Family matching uses the model basename; established coder and Qwen3.x policy is retained. Actual inference still needs host tests.
 - **lightweight**: models containing `mini`, `small`, `tiny`, `phi`, `gemma:2`, `gemma3`, `smol`
-- **vision**: subset of `lightweight` models that also have the `vision` capability (from `ollama show`)
+- **vision**: vision-capable lightweight models, plus newly admitted families with selected-engine completion, tools and vision; the latter need not support thinking
 - **audio**: subset of `lightweight` models that also have the `audio` capability (from `ollama show`)
 - **solo**: models with all four capabilities (`completion` + `thinking` + `tools` + `vision`), purely capability-based (no name heuristics), sorted by density-aware key (dense > MoE, then embedding_length, then param count)
 
@@ -371,9 +371,9 @@ Additional classification rules (applied after name heuristics):
 - **oMLX parity**: oMLX-served models classify on the same basis as Ollama models — discovery carries real `size_gb` (from the server's `estimated_size`), MLX-style names (`Qwen3.8-27B-MLX-4bit`) parse through the same first-size-token rule as colon tags (`qwen3.8:27b-mlx` → 27; quant suffixes like `4bit`/`8bit` never match), and MoE status is inferred from `A<n>B` markers (e.g. `Ornith-1.5-35B-A3B`) when server metadata omits it, so density-aware sorting works identically. The merged local pool prefers the oMLX entry for engine-equivalent models — same normalized `(family, params)` identity, e.g. `omlx/gemma-4-12B-it-MLX-8bit` over `ollama/gemma4:12b-mxfp8` — while distinct models from both engines are kept.
 - **Capability filtering**: after initial classification, each category is filtered by required capabilities parsed from `ollama show`:
   - `reasoning` requires `thinking` + `tools`
-  - `code-gen`: name-heuristic-qualified models bypass capability checks; models classified via size/fallback rules require `thinking` + `completion`
+  - `code-gen`: established name-qualified models retain their permissive completion contract; newly admitted families require selected-engine completion, thinking and tools; models classified via size/fallback rules require thinking and completion
   - `lightweight` requires `tools`
-  - `vision` requires `tools` + `vision` (subset of lightweight)
+  - `vision` requires tools and vision; newly admitted families also require completion
   - `audio` requires `tools` + `audio` (subset of lightweight)
   - `solo` requires `completion` + `thinking` + `tools` + `vision` (no name heuristics)
 - **Cross-category promotion**: models name-heuristically routed to `code-gen` but with `thinking` + `tools` capabilities are also added to the `reasoning` bucket. This lets dense coding/general models (e.g. `qwen3.6:27b-coding-nvfp4`) serve as `reasoning_2`/`reasoning_3` when their embedding and density justify it, without losing their primary category assignment. Lightweight models are **not** promoted — they are small by definition and should not serve as reasoning models when larger models are available.
