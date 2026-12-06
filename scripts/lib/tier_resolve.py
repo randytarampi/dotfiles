@@ -405,6 +405,9 @@ def resolve_roles_from_list(
                 "laguna",
                 "ornith",
                 "mellum",
+                "qwen4",
+                "flint-v1.1",
+                "flint-1.1",
             ]
         ):
             category = "code-gen"
@@ -617,8 +620,21 @@ def resolve_roles_from_list(
         if (
             m["name"] in _code_gen_name_qualified
             and (
-                not m.get("capabilities")
-                or _has_required_capabilities(m, ["completion"])
+                (
+                    # For newly curated Qwen4/Flint 1.1 checkpoints,
+                    # fail closed on missing tool/completion metadata.
+                    {"completion", "tools"}.issubset(
+                        set(m.get("capabilities") or [])
+                    )
+                    if any(
+                        family in m["name"].lower()
+                        for family in ("qwen4", "flint-v1.1", "flint-1.1")
+                    )
+                    else (
+                        not m.get("capabilities")
+                        or _has_required_capabilities(m, ["completion"])
+                    )
+                )
             )
         )
         or (
