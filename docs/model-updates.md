@@ -144,7 +144,7 @@ The original cost-tier alignment mapped Anthropic model families to Ollama Cloud
 | `claude-haiku-4.5` | `gemma4:31b` | Librarian, explorer, fixer |
 | `claude-sonnet-4.6` | `deepseek-v4.1-flash` | Utility |
 
-As of 2026-11-13, both `pro` and `pro-plus` select Ollama Cloud `deepseek-v4.1-flash` as orchestrator with the existing `max` variant. `pro` retains `glm-5.3-flash` for design, `kimi-k3.1-pro` for oracle and council gamma, `gemma4:31b` for librarian/explorer/observer, `kimi-k2.7-code` for fixer and `glm-5.3` for council synthesis. `pro-plus` retains Sol as oracle, Luna for utility/design roles and GLM-5.3 for council synthesis. Their orchestrator fallbacks remain `glm-5.3` for `pro` and Sol for `pro-plus`. The switch is not authenticated runtime, tool-call, quality or billing evidence. The historical alignment rates above are not current Ollama Cloud prices; verify current provider rates before paid requests.
+Current paid Ollama Cloud selections use `deepseek-v4.1-flash` for `pro` and `pro-plus` orchestration, with `glm-5.4` in the design, synthesis and fallback seats specified by the shared registry. The `ollama-cloud-glm` Junie group selects GLM-5.4 with GLM-5.3-Flash as its faster model; Ergo and HY4 have independent optional groups. GLM-5.3 and GLM-5.3-Flash remain available for manual selection and neither is an active paid OMO-Slim preset or fallback. Junie's faster model is the deliberate exception. The old equivalence table above is historical, not a selection or billing policy. The provider catalogue is not proof of account entitlement or inference compatibility.
 
 ## Drift check & sync reminder
 
