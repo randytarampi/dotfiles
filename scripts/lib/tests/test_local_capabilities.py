@@ -2,11 +2,12 @@
 
 import datetime
 import json
-import os
 
 import pytest
 
 import local_capabilities
+
+ENDPOINT = "http://omlx"
 
 
 @pytest.fixture
@@ -28,11 +29,12 @@ def status():
 
 
 def test_fingerprint_is_stable_and_changes_with_serving_metadata(status):
-    first = local_capabilities.fingerprint(status)
-    assert first == local_capabilities.fingerprint(dict(status))
+    first = local_capabilities.fingerprint(status, ENDPOINT)
+    assert first == local_capabilities.fingerprint(dict(status), ENDPOINT)
     changed = dict(status, estimated_size=status["estimated_size"] + 1)
-    assert local_capabilities.fingerprint(changed) != first
-    assert local_capabilities.fingerprint({}) is None
+    assert local_capabilities.fingerprint(changed, ENDPOINT) != first
+    assert local_capabilities.fingerprint({}, ENDPOINT) is None
+    assert local_capabilities.fingerprint(status, None) is None
 
 
 def test_record_and_read_exact_qualified_capabilities(tmp_path, status):
@@ -42,30 +44,39 @@ def test_record_and_read_exact_qualified_capabilities(tmp_path, status):
         status,
         True,
         ["completion", "tools", "thinking"],
+        endpoint=ENDPOINT,
         cache_path=cache,
     )
     assert cache.exists()
     assert oct(cache.stat().st_mode & 0o777) == "0o600"
     assert local_capabilities.qualified_capabilities(
-        "omlx", status, cache_path=cache
+        "omlx", status, endpoint=ENDPOINT, cache_path=cache
     ) == {"completion", "tools", "thinking"}
 
 
 def test_wrong_provider_model_or_fingerprint_is_ignored(tmp_path, status):
     cache = tmp_path / "capabilities.json"
     local_capabilities.record_result(
-        "omlx", status, True, ["completion", "tools"], cache_path=cache
+        "omlx",
+        status,
+        True,
+        ["completion", "tools"],
+        endpoint=ENDPOINT,
+        cache_path=cache,
     )
     assert not local_capabilities.qualified_capabilities(
-        "ollama", status, cache_path=cache
+        "ollama", status, endpoint=ENDPOINT, cache_path=cache
     )
     changed = dict(status, estimated_size=1)
     assert not local_capabilities.qualified_capabilities(
-        "omlx", changed, cache_path=cache
+        "omlx", changed, endpoint=ENDPOINT, cache_path=cache
     )
     other = dict(status, id="other-model")
     assert not local_capabilities.qualified_capabilities(
-        "omlx", other, cache_path=cache
+        "omlx", other, endpoint=ENDPOINT, cache_path=cache
+    )
+    assert not local_capabilities.qualified_capabilities(
+        "omlx", status, endpoint="http://elsewhere", cache_path=cache
     )
 
 
@@ -78,25 +89,49 @@ def test_expired_and_negative_entries_are_ignored(tmp_path, status):
         True,
         ["completion", "tools"],
         ttl_days=1,
+        endpoint=ENDPOINT,
         cache_path=cache,
         now=now,
     )
     assert local_capabilities.qualified_capabilities(
-        "omlx", status, now=now, cache_path=cache
+        "omlx", status, now=now, endpoint=ENDPOINT, cache_path=cache
     )
     assert not local_capabilities.qualified_capabilities(
         "omlx",
         status,
         now=now + datetime.timedelta(days=2),
+        endpoint=ENDPOINT,
         cache_path=cache,
     )
     negative = dict(status, id="negative-model")
     local_capabilities.record_result(
-        "omlx", negative, False, [], reason="no tool call", cache_path=cache
+        "omlx",
+        negative,
+        False,
+        [],
+        reason="no tool call",
+        endpoint=ENDPOINT,
+        cache_path=cache,
     )
     assert not local_capabilities.qualified_capabilities(
-        "omlx", negative, cache_path=cache
+        "omlx", negative, endpoint=ENDPOINT, cache_path=cache
     )
+
+
+def test_explicit_denial_removes_cached_tools(tmp_path, status):
+    cache = tmp_path / "capabilities.json"
+    denied = dict(status, supports_tools=False)
+    local_capabilities.record_result(
+        "omlx",
+        denied,
+        True,
+        ["completion", "tools", "thinking"],
+        endpoint=ENDPOINT,
+        cache_path=cache,
+    )
+    assert local_capabilities.qualified_capabilities(
+        "omlx", denied, endpoint=ENDPOINT, cache_path=cache
+    ) == {"completion", "thinking"}
 
 
 def test_corrupt_cache_degrades_to_empty(tmp_path, status):
@@ -104,18 +139,55 @@ def test_corrupt_cache_degrades_to_empty(tmp_path, status):
     cache.write_text("{not json", encoding="utf-8")
     assert local_capabilities.load_cache(cache)["models"] == {}
     assert not local_capabilities.qualified_capabilities(
-        "omlx", status, cache_path=cache
+        "omlx", status, endpoint=ENDPOINT, cache_path=cache
     )
+    with pytest.raises(ValueError):
+        local_capabilities.record_result(
+            "omlx",
+            status,
+            True,
+            ["completion"],
+            endpoint=ENDPOINT,
+            cache_path=cache,
+        )
+    assert cache.read_text(encoding="utf-8") == "{not json"
+
+
+def test_symlink_destination_is_refused(tmp_path, status):
+    victim = tmp_path / "victim.json"
+    victim.write_text("sentinel", encoding="utf-8")
+    cache = tmp_path / "capabilities.json"
+    cache.symlink_to(victim)
+    with pytest.raises(ValueError):
+        local_capabilities.record_result(
+            "omlx",
+            status,
+            True,
+            ["completion"],
+            endpoint=ENDPOINT,
+            cache_path=cache,
+        )
+    assert victim.read_text(encoding="utf-8") == "sentinel"
 
 
 def test_record_preserves_other_entries(tmp_path, status):
     cache = tmp_path / "capabilities.json"
     local_capabilities.record_result(
-        "omlx", status, True, ["completion", "tools"], cache_path=cache
+        "omlx",
+        status,
+        True,
+        ["completion", "tools"],
+        endpoint=ENDPOINT,
+        cache_path=cache,
     )
     other = dict(status, id="other-model")
     local_capabilities.record_result(
-        "omlx", other, True, ["completion"], cache_path=cache
+        "omlx",
+        other,
+        True,
+        ["completion"],
+        endpoint=ENDPOINT,
+        cache_path=cache,
     )
     data = json.loads(cache.read_text(encoding="utf-8"))
     assert set(data["models"]) == {

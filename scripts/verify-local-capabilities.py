@@ -5,7 +5,8 @@ The strict local admission path refuses to infer tool or thinking support from
 engine type alone. This script performs a bounded two-turn tool call plus a
 reasoning check against exact installed oMLX models and records the result in a
 private, expiring cache. The resolver consumes only exact, fresh,
-fingerprint-matching entries; removing the cache restores metadata-only mode.
+endpoint-and-fingerprint-matching entries; removing the cache restores
+metadata-only mode.
 
 The probe never runs during deployment. Default action is a preview; --apply
 performs local inference and writes the cache.
@@ -18,6 +19,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -27,10 +29,13 @@ sys.path.insert(0, str(SCRIPT_DIR / "lib"))
 
 import local_capabilities  # noqa: E402 -- local import follows bootstrap.
 import logger  # noqa: E402 -- local import follows bootstrap.
+import paseo_http  # noqa: E402 -- local import follows bootstrap.
 from local_engines import (
     local_endpoint_for,
 )  # noqa: E402 -- local import follows bootstrap.
 
+MAX_RESPONSE_BYTES = 2_000_000
+PROBE_TOKEN = "dotfiles7q2"
 TOOL = {
     "type": "function",
     "function": {
@@ -43,7 +48,12 @@ TOOL = {
         },
     },
 }
-TOOL_RESULT = {"city": "Paris", "temp_c": 7, "conditions": "clear"}
+TOOL_RESULT = {
+    "city": "Paris",
+    "temp_c": 7,
+    "conditions": "clear",
+    "probe_token": PROBE_TOKEN,
+}
 
 
 def _load_omlx():
@@ -56,7 +66,8 @@ def _endpoint():
         raise RuntimeError("oMLX OpenAI endpoint is unavailable")
     base_url, api_key_env = endpoint
     api_key = os.environ.get(api_key_env or "", "").strip() or None
-    return f"{base_url.rstrip('/')}/chat/completions", api_key
+    origin = base_url.rstrip("/")
+    return f"{origin}/chat/completions", api_key, origin
 
 
 def _endpoint_or_error():
@@ -67,23 +78,44 @@ def _endpoint_or_error():
 
 
 def _post_json(url, payload, api_key, timeout):
+    scheme = urllib.parse.urlsplit(url).scheme.lower()
+    if scheme not in {"http", "https"}:
+        raise ValueError(f"unsupported probe scheme: {scheme or 'missing'}")
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"), headers=headers
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    with paseo_http.open_credentialed(request, timeout) as response:
+        raw = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise ValueError("probe response exceeded the size limit")
+    return json.loads(raw.decode("utf-8"))
 
 
 def _reasoning_observed(message, usage):
+    if not isinstance(message, dict):
+        return False
     if message.get("reasoning") or message.get("reasoning_content"):
         return True
     details = (
         usage.get("completion_tokens_details") if isinstance(usage, dict) else None
     )
     return bool(isinstance(details, dict) and details.get("reasoning_tokens"))
+
+
+def _choice(payload):
+    if not isinstance(payload, dict):
+        return None, None
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return None, None
+    choice = choices[0]
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        return None, None
+    return choice, message
 
 
 def probe_model(model_id, *, request_fn=None, timeout=120):
@@ -94,7 +126,7 @@ def probe_model(model_id, *, request_fn=None, timeout=120):
     output or reasoning token accounting was observed.
     """
     try:
-        url, api_key = _endpoint_or_error()
+        url, api_key, _origin = _endpoint_or_error()
     except RuntimeError as error:
         return False, [], str(error)
     request = request_fn or (lambda payload: _post_json(url, payload, api_key, timeout))
@@ -118,19 +150,31 @@ def probe_model(model_id, *, request_fn=None, timeout=120):
         )
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
         return False, [], f"tool request failed: {error}"
-    choice = (first.get("choices") or [{}])[0]
-    message = choice.get("message") or {}
-    tool_calls = message.get("tool_calls") or []
-    tool_call = tool_calls[0] if tool_calls else None
-    function = (tool_call or {}).get("function") or {}
+    choice, message = _choice(first)
+    if choice is None:
+        return False, [], "malformed first response envelope"
+    tool_calls = message.get("tool_calls")
+    tool_call = (
+        tool_calls[0]
+        if isinstance(tool_calls, list)
+        and tool_calls
+        and isinstance(tool_calls[0], dict)
+        else None
+    )
+    function = (tool_call or {}).get("function")
+    if not isinstance(function, dict):
+        function = {}
     try:
         arguments = json.loads(function.get("arguments") or "{}")
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, TypeError):
         arguments = {}
     tool_ok = (
         choice.get("finish_reason") == "tool_calls"
         and function.get("name") == TOOL["function"]["name"]
+        and isinstance(arguments, dict)
         and arguments.get("city") == "Paris"
+        and isinstance(tool_call.get("id"), str)
+        and bool(tool_call.get("id"))
     )
     first_reasoning = _reasoning_observed(message, first.get("usage"))
     if not tool_ok:
@@ -139,8 +183,17 @@ def probe_model(model_id, *, request_fn=None, timeout=120):
     messages.append(
         {
             "role": "tool",
-            "tool_call_id": tool_call.get("id"),
+            "tool_call_id": tool_call["id"],
             "content": json.dumps(TOOL_RESULT),
+        }
+    )
+    messages.append(
+        {
+            "role": "user",
+            "content": (
+                "Reply with the probe_token from the tool result and a one-line "
+                "summary. Do not invent a different token."
+            ),
         }
     )
     try:
@@ -154,13 +207,17 @@ def probe_model(model_id, *, request_fn=None, timeout=120):
         )
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
         return False, ["completion"], f"tool replay failed: {error}"
-    replay_choice = (second.get("choices") or [{}])[0]
-    replay_message = replay_choice.get("message") or {}
-    replay_ok = replay_choice.get("finish_reason") == "stop" and bool(
-        str(replay_message.get("content") or "").strip()
+    replay_choice, replay_message = _choice(second)
+    if replay_choice is None:
+        return False, ["completion"], "malformed replay response envelope"
+    content = str(replay_message.get("content") or "")
+    replay_ok = (
+        replay_choice.get("finish_reason") == "stop"
+        and bool(content.strip())
+        and PROBE_TOKEN.lower() in content.lower()
     )
     if not replay_ok:
-        return False, ["completion"], "tool replay did not produce a final answer"
+        return False, ["completion"], "tool replay did not return the probe token"
     reasoning_ok = first_reasoning or _reasoning_observed(
         replay_message, second.get("usage")
     )
@@ -175,6 +232,14 @@ def probe_model(model_id, *, request_fn=None, timeout=120):
     return True, capabilities, ""
 
 
+def _status_for(name):
+    omlx = _load_omlx()
+    status = omlx.get_omlx_model_status(name)
+    if not isinstance(status, dict) or status.get("id") != name:
+        return None
+    return status
+
+
 def _selected_models(args):
     omlx = _load_omlx()
     if args.model:
@@ -187,12 +252,12 @@ def _selected_models(args):
         ]
     else:
         return []
-    models = []
-    for name in names:
-        status = omlx.get_omlx_model_status(name) or {}
-        status.setdefault("id", name)
-        models.append((name, status))
-    return models
+    return [(name, _status_for(name)) for name in names]
+
+
+def _origin():
+    endpoint = local_endpoint_for("omlx", "openai")
+    return endpoint[0].rstrip("/") if endpoint else None
 
 
 def main(argv=None):
@@ -226,14 +291,22 @@ def main(argv=None):
         args.all = True
     if args.ttl_days < 1:
         parser.error("--ttl-days must be positive")
+    origin = _origin()
+    if not origin:
+        print("oMLX endpoint is unavailable", file=sys.stderr)
+        return 1
     models = _selected_models(args)
     if not models:
         parser.error("no matching oMLX chat models")
-    cache_path = Path(args.cache) if args.cache else local_capabilities.CACHE_PATH
+    cache_path = Path(args.cache or local_capabilities.CACHE_PATH)
     failures = 0
     for name, status in models:
-        model_id = local_capabilities.model_identity(status) or name
-        expected = local_capabilities.fingerprint(status)
+        if status is None:
+            print(f"{name}  status unavailable or id mismatch")
+            failures += 1
+            continue
+        model_id = status["id"]
+        expected = local_capabilities.fingerprint(status, origin)
         print(
             f"{model_id}  fingerprint={str(expected)[:12]}  type={status.get('model_type')}"
         )
@@ -247,18 +320,26 @@ def main(argv=None):
             print(f"  cache: {state}; preview only (use --apply to probe and write)")
             continue
         qualified, capabilities, reason = probe_model(model_id, timeout=args.timeout)
+        worker_qualified = qualified and local_capabilities.TOOL_CAPABILITIES.issubset(
+            capabilities
+        )
         local_capabilities.record_result(
             "omlx",
             status,
             qualified,
             capabilities,
+            endpoint=origin,
             reason=reason,
             ttl_days=args.ttl_days,
+            worker_qualified=worker_qualified,
             cache_path=cache_path,
         )
+        label = "QUALIFIED" if qualified else "NOT QUALIFIED"
+        if qualified and not worker_qualified:
+            label += " (tool plumbing only; not a strict worker)"
         print(
-            f"  {'QUALIFIED' if qualified else 'NOT QUALIFIED'}: "
-            f"{', '.join(capabilities) or 'none'}" + (f" ({reason})" if reason else "")
+            f"  {label}: {', '.join(capabilities) or 'none'}"
+            + (f" ({reason})" if reason else "")
         )
         if not qualified:
             failures += 1
