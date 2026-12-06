@@ -8,7 +8,7 @@ bridged without weakening the global rule.
 Safety properties:
 
 - a cache entry is valid only for the exact provider, endpoint origin, model id
-  and observed status fingerprint that was probed;
+    and observed status fingerprint that was probed;
 - entries expire;
 - negative results are stored for diagnosis but never admitted;
 - explicit engine denial always wins over cached positive evidence;
