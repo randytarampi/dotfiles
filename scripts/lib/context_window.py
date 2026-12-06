@@ -49,10 +49,9 @@ def configured_client_ceiling(default=DEFAULT_CLIENT_CONTEXT_CEILING, environ=No
     """Resolve the per-host client ceiling from the environment.
 
     ``default`` may be None to distinguish "unset" from an explicit ceiling.
-    Invalid values fall back to the default. Viable small ceilings (8K, 16K)
-    are honoured; a positive value below the usable floor falls back to the
-    conservative 32K assumption rather than silently creating an impossible
-    window.
+    Invalid nonpositive or nonnumeric values warn and fall back to the
+    default. Viable small ceilings (8K, 16K) are honoured; a positive value
+    below the usable minimum is rejected rather than silently increased.
     """
     environ = environ if environ is not None else os.environ
     raw = environ.get(CLIENT_CONTEXT_ENV)
@@ -65,12 +64,10 @@ def configured_client_ceiling(default=DEFAULT_CLIENT_CONTEXT_CEILING, environ=No
         )
         return default
     if value < MIN_CLIENT_CONTEXT_CEILING:
-        _warn(
+        raise ValueError(
             f"{CLIENT_CONTEXT_ENV}={value} is below the usable "
-            f"{MIN_CLIENT_CONTEXT_CEILING}-token floor; using "
-            f"{UNKNOWN_CONTEXT_FALLBACK}"
+            f"{MIN_CLIENT_CONTEXT_CEILING}-token minimum"
         )
-        return UNKNOWN_CONTEXT_FALLBACK
     return value
 
 
