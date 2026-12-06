@@ -29,7 +29,7 @@ if [[ "${DOTFILES_RUN_UPDATE_SYSTEM_SETUP:-0}" != "1" ]]; then
 fi
 
 if [[ "$COMMON_DRY_RUN" == "1" ]]; then
-  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, uv tools, pipx tools, pi, opencode, junie, ollama models, omlx models"
+  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, Paseo daemon, uv tools, pipx tools, pi, opencode, junie, ollama models, omlx models"
   exit 0
 fi
 
@@ -135,6 +135,24 @@ if command -v npm >/dev/null 2>&1; then
   fi
 else
   skipped_lanes+=("npm globals")
+fi
+
+# The daemon keeps the Node binary and CLI version it launched with; restart it
+# only behind the owner gate.
+if command -v paseo >/dev/null 2>&1; then
+  if paseo_daemon_state="$(python3 "$SCRIPT_DIR/configure-paseo-daemon.py" 2>&1)"; then
+    info "$paseo_daemon_state"
+    ran_lanes+=("Paseo daemon")
+  elif [[ "${DOTFILES_RUN_PASEO_DAEMON_SETUP:-0}" == "1" ]]; then
+    warn "$paseo_daemon_state"
+    run_update "Paseo daemon" python3 "$SCRIPT_DIR/configure-paseo-daemon.py" --apply
+  else
+    warn "$paseo_daemon_state"
+    warn "Paseo daemon needs attention; set DOTFILES_RUN_PASEO_DAEMON_SETUP=1 or run make paseo-daemon-restart"
+    warned_lanes+=("Paseo daemon")
+  fi
+else
+  skipped_lanes+=("Paseo daemon")
 fi
 
 if command -v uv >/dev/null 2>&1; then

@@ -610,7 +610,7 @@ plannotator-restart: ## Restart Plannotator paste service
 		else svc_failed "plannotator-paste restart failed"; exit 1; fi; \
 	else svc_skip "Plannotator paste service is unsupported on this platform"; fi
 
-services-restart: opencode-restart openwebui-restart plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart litellm-restart ## Restart all services
+services-restart: opencode-restart openwebui-restart plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart litellm-restart paseo-daemon-restart ## Restart all services
 
 skills-update: ## Update all skills from upstream via `skills` CLI
 	@$(LOAD_ENV); python3 scripts/configure-skills.py --update
@@ -655,3 +655,13 @@ paseo-hermes-check: ## Check Hermes ACP integration without writes
 
 paseo-hermes-apply: ## Opt-in Hermes ACP provider registration into Paseo
 	@$(LOAD_ENV); python3 scripts/configure-paseo-hermes.py --apply
+
+.PHONY: paseo-daemon-check paseo-daemon-restart
+paseo-daemon-check: ## Inspect Paseo daemon Node/CLI drift without restarting it
+	@$(LOAD_ENV); python3 scripts/configure-paseo-daemon.py
+
+paseo-daemon-restart: ## Restart the Paseo daemon through its supervisor (gate required)
+	@. scripts/lib/service_result.sh; $(LOAD_ENV); if [ "$${DOTFILES_RUN_PASEO_DAEMON_SETUP:-0}" != "1" ]; then svc_skip "Paseo daemon gate is off"; \
+	elif ! command -v paseo >/dev/null 2>&1; then svc_skip "Paseo CLI is not installed"; \
+	elif python3 scripts/configure-paseo-daemon.py --apply; then svc_applied "Paseo daemon"; \
+	else svc_failed "Paseo daemon restart failed"; exit 1; fi
