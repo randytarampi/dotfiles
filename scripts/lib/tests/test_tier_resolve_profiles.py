@@ -522,3 +522,93 @@ def test_solo_only_model_keeps_its_engine_route(duplicate_position):
     assert resolved["vision"] == "ollama/gemma4:12b"
     assert resolved["lightweight"] == "ollama/gemma4:12b"
     assert resolved["solo"] == f"omlx/{qwen}"
+
+
+# Exact IDs seen in owner-selected oMLX checkpoints. Qualification is metadata-
+# based; these fixture tests cannot prove a real inference/tool/image round trip.
+LOCAL_DECEMBER_CHECKPOINTS = (
+    ("Qwen4-35B-A3B-oQ4e-mtp", "vlm"),
+    ("mlx-community/Inkling-2-Mini-oQ4e-mtp", "vlm"),
+    ("RecursiveSI/flint-v1.1-int4", "llm"),
+    ("mlx-community/flint-mixed-3-4bit", "llm"),
+    ("Jundot/ERNIE-5.5-Flash-Preview-oQ2h-mtp", "llm"),
+    ("Jundot/DeepSeek-V4.1-Flash-1017-oQ2.9h-mtp", "vlm"),
+    ("Jundot/Hy4-oQ4h-mtp", "vlm"),
+    ("Jundot/Hy4-flash-oQ4h-mtp", "vlm"),
+    ("Jundot/GLM-5.3-Flash-oQ2.5e-mtp", "vlm"),
+    ("Jundot/Qwen3.8-Flash-Next-oQ2.5e-fp16-mtp", "vlm"),
+)
+
+
+@pytest.mark.parametrize("model_id,model_type", LOCAL_DECEMBER_CHECKPOINTS)
+def test_curated_local_family_supports_namespaced_discovery(model_id, model_type):
+    details = {
+        "param_count": 35,
+        "is_moe": True,
+        "capabilities": ["completion", "thinking", "tools"],
+    }
+    if model_type == "vlm":
+        details["capabilities"].append("vision")
+    seen = []
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": model_type}],
+            category_observer=seen.append,
+        )
+    assert [entry["name"] for entry in seen[0]["code-gen"]] == [model_id]
+    assert selected["code-gen"] == "omlx/" + model_id
+    if model_type == "vlm":
+        assert [m["name"] for m in seen[0]["solo"]] == [model_id]
+    else:
+        assert not seen[0]["solo"]
+
+
+@pytest.mark.parametrize(
+    "capabilities",
+    (
+        [],
+        ["completion", "tools"],
+        ["completion", "thinking"],
+        ["thinking", "tools"],
+    ),
+)
+def test_curated_local_models_need_all_reported_chat_capabilities(capabilities):
+    model_id = "mlx-community/Inkling-2-Mini-oQ4e-mtp"
+    seen = []
+    details = {"param_count": 20, "capabilities": capabilities, "is_moe": False}
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": "vlm"}],
+            category_observer=seen.append,
+        )
+    assert not seen[0]["code-gen"]
+    assert not seen[0]["solo"]
+    assert selected.get("code-gen") != "omlx/" + model_id
+
+
+@pytest.mark.parametrize(
+    "wire_id",
+    (
+        "mlx-community/Inkling-2-Mini-oQ4e-mtp",
+        "omlx/Jundot/Hy4-oQ4h-mtp",
+    ),
+)
+def test_omlx_metadata_lookup_preserves_huggingface_namespaced_ids(wire_id):
+    seen = []
+    engine = {
+        "metadata_lookup": lambda model: (
+            seen.append(model) or {
+                "model_type": "vlm",
+                "param_count": 35,
+                "capabilities": ["vision", "thinking"],
+            }
+        ),
+        "metadata_capabilities": lambda details: {"tools", "completion"},
+    }
+    with patch.object(tier_resolve, "resolve_engine", return_value=engine):
+        details = tier_resolve.get_model_details(wire_id, provider="omlx")
+    expected = wire_id.removeprefix("omlx/")
+    assert seen == [expected]
+    assert {"vision", "thinking", "tools", "completion"} <= set(
+        details["capabilities"]
+    )
