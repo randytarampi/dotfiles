@@ -29,9 +29,9 @@ def test_paid_cloud_orchestration_promotes_deepseek_without_changing_specialists
         nested_council = slim["_tiers"][tier]["council"]["presets"][tier]
         assert council["alpha"]["model"] == candidate
         assert nested_council["alpha"]["model"] == candidate
-    assert slim["presets"]["pro"]["designer"]["model"] == "ollama-cloud/glm-5.3-flash"
+    assert slim["presets"]["pro"]["designer"]["model"] == "ollama-cloud/glm-5.4"
     assert slim["presets"]["pro-plus"]["designer"]["model"] == "openai/gpt-6-luna"
-    assert slim["_tiers"]["pro"]["fallback"]["orchestrator"] == ["ollama-cloud/glm-5.3"]
+    assert slim["_tiers"]["pro"]["fallback"]["orchestrator"] == ["ollama-cloud/glm-5.4"]
     assert slim["_tiers"]["pro-plus"]["fallback"]["orchestrator"] == [
         "openai/gpt-6.2-sol"
     ]
@@ -156,3 +156,58 @@ def test_webui_and_litellm_upgrade_pins_are_coherent():
         assert version in template
     assert "ENABLE_TOOL_SERVERS" in template
     assert "ENABLE_TOOL_PERMISSIONS_AUTO" in template
+
+
+def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
+    registry = load("configs/opencode/oh-my-opencode-slim.json")
+    groups = load("configs/junie/model-groups.json")["groups"]
+    catalogue = load("configs/opencode/ollama-cloud-models.json")["models"]
+    assert groups["ollama-cloud-glm"] == {
+        "provider": "ollama-cloud",
+        "primaryModel": "glm-5.4",
+    }
+    assert "ollama-cloud-glm54" not in groups
+    assert groups["ollama-cloud-ergo"]["primaryModel"] == "ergo"
+    assert groups["ollama-cloud-hy4"]["primaryModel"] == "hy4"
+    assert {"ergo", "glm-5.4", "hy4", "glm-5.3", "glm-5.3-flash"} <= set(catalogue)
+    active = json.dumps(registry)
+    for old in ("ollama-cloud/glm-5.3", "ollama-cloud/glm-5.3-flash"):
+        assert old not in active
+    assert "ollama-cloud/glm-5.4" in active
+    for tier in ("pro", "pro-plus", "pro-plus-anthropic"):
+        assert registry["presets"][tier]["council"]["model"] == ("ollama-cloud/glm-5.4")
+        assert (
+            registry["_tiers"][tier]["council"]["presets"][tier]["council"]["model"]
+            == "ollama-cloud/glm-5.4"
+        )
+    assert (
+        registry["presets"]["omo-slim-opencode-zen-free"]["orchestrator"]["model"]
+        == "opencode/glm-5.3-flash-free"
+    )
+
+
+def test_fable_52_replaces_active_seats_without_discarding_legacy_option():
+    registry = load("configs/opencode/oh-my-opencode-slim.json")
+    groups = load("configs/junie/model-groups.json")["groups"]
+    catalogue = load("configs/opencode/anthropic-models.json")["models"]
+    rates = load("configs/litellm/model-rates.json")["models"]
+    assert {"claude-fable-5-1", "claude-fable-5-2"} <= set(catalogue)
+    assert "claude-mythos-5-2" not in catalogue
+    assert groups["anthropic-fable"]["primaryModel"] == "claude-fable-5-2"
+    assert "anthropic/claude-fable-5-1" not in json.dumps(registry)
+    assert "anthropic/claude-fable-5-2" in json.dumps(registry)
+    for tier in ("anthropic", "plus-anthropic", "pro-plus-anthropic"):
+        assert registry["presets"][tier]["oracle"]["model"] == (
+            "anthropic/claude-fable-5-2"
+        )
+    for tier in ("anthropic", "plus-anthropic"):
+        assert registry["council"]["presets"][tier]["alpha"]["model"] == (
+            "anthropic/claude-fable-5-2"
+        )
+        assert (
+            registry["_tiers"][tier]["council"]["presets"][tier]["alpha"]["model"]
+            == "anthropic/claude-fable-5-2"
+        )
+    assert isclose(rates["claude-fable-5-2"]["input_cost_per_token"], 8e-6)
+    assert isclose(rates["claude-fable-5-2"]["output_cost_per_token"], 4e-5)
+    assert isclose(rates["claude-fable-5-2"]["cache_read_input_token_cost"], 2e-7)

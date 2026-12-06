@@ -24,7 +24,7 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 
 | Tier | Providers | Best For |
 |------|-----------|----------|
-| **pro** | Ollama Cloud only (`glm-5.3` synthesizer) | Daily coding, budget mode |
+| **pro** | Ollama Cloud only (`glm-5.4` synthesizer) | Daily coding, budget mode |
 | **pro-plus** | Ollama Cloud + OpenAI (`gpt-6.2-sol`, `gpt-6-luna`) | General development |
 | **pro-plus-anthropic** | Ollama Cloud + OpenAI + Anthropic | Heavy orchestration |
 | **plus** | OpenAI only (`gpt-6.2-sol`, `gpt-6-luna`) | OpenAI-first workflow |
@@ -77,7 +77,7 @@ The M3 Max Ornith-35B 131072 run is verified by its linked artifact; M5 Pro Orni
 
 OpenAI service-lane aliases are opt-in through `DOTFILES_USE_OPENAI_SERVICE_LANES` (default `0`) and are published only on the genuine direct `OPENAI_API_KEY` route, never OAuth or ChatGPT routes. Lane pricing starts from curated `gpt-6.2-sol` rates: Flex is 0.5× and Fast is 2×, with cached-input rate fields preserved. Spend reports identify the tier actually served. There is no automatic Flex-to-standard fallback. For lane configuration and operational details, see [docs/litellm.md](litellm.md).
 
-Cloud presets (pro, pro-plus, pro-plus-anthropic) use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.3`, `glm-5.3-flash`, `kimi-k3.1-pro`, and `kimi-k2.7-code` as active Ollama Cloud assignments. `nemotron-3-ultra` is no longer used by these tiers; remaining catalogue entries are legacy or catalogue-only. The `plus` preset uses OpenAI models exclusively. The `plus-anthropic` preset uses OpenAI and Anthropic models without Ollama Cloud. The `anthropic` preset uses only Anthropic models. The `local` preset uses reasoning + code-gen + lightweight + vision for a balanced 3-party council. The `local-solo` preset uses a single omnicapable model (completion+thinking+tools+vision) for all roles, with council diversity from variants rather than different models. Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. Other historical preset migrations are unchanged.
+Cloud presets (pro, pro-plus, pro-plus-anthropic) use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, and `kimi-k2.7-code` as active Ollama Cloud assignments. `nemotron-3-ultra` is no longer used by these tiers; remaining catalogue entries are legacy or catalogue-only. The `plus` preset uses OpenAI models exclusively. The `plus-anthropic` preset uses OpenAI and Anthropic models without Ollama Cloud. The `anthropic` preset uses only Anthropic models. The `local` preset uses reasoning + code-gen + lightweight + vision for a balanced 3-party council. The `local-solo` preset uses a single omnicapable model (completion+thinking+tools+vision) for all roles, with council diversity from variants rather than different models. Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. Other historical preset migrations are unchanged.
 
 Every preset defines an explicit observer. `image_routing: "auto"` routes image attachments to the observer: the hook strips images from the main conversation and saves them to disk, so orchestrators never receive image bytes and accumulated-image payloads stay out of the main conversation (mitigating [anomalyco/opencode#43119](https://github.com/anomalyco/opencode/issues/43119)). Observers may be Ollama Cloud models.
 
@@ -215,14 +215,14 @@ Both `pro` and `pro-plus` now select `deepseek-v4.1-flash` as the orchestrator a
 | oracle | `kimi-k3.1-pro` | max |
 | librarian | `gemma4:31b` | low |
 | explorer | `gemma4:31b` | low |
-| designer | `glm-5.3-flash` | medium |
+| designer | `glm-5.4` | medium |
 | fixer | `kimi-k2.7-code` | high |
 | observer | `gemma4:31b` | low |
-| council | `glm-5.3` | max |
+| council | `glm-5.4` | max |
 
 Kimi K3.1 Pro replaces K3 in the oracle and council-gamma seats. Ollama's published pricing is $2 input / $0.20 cached / $10 output per million tokens, versus K3 at $3 / $0.30 / $15. Ollama advertises 1M context, text/image input and tools, but installed OpenCode inference and gateway twins still require authenticated checks. K3 remains catalogued for manual rollback; it is not a strict-free or automatic fallback.
 
-Fallbacks are provider-deduplicated and retain one best alternative per role. The `pro` observer is `gemma4:31b`; the `pro-plus` observer is `openai/gpt-6-luna`, both with low variant. Pro fallbacks are `glm-5.3` for orchestrator/oracle, `deepseek-v4.1-flash` for librarian/explorer/designer, `deepseek-v4.1-flash` for fixer, and `glm-5.3-flash` for observer.
+Fallbacks are provider-deduplicated and retain one best alternative per role. The `pro` observer is `gemma4:31b`; the `pro-plus` observer is `openai/gpt-6-luna`, both with low variant. Pro fallbacks are `glm-5.4` for orchestrator/oracle, `deepseek-v4.1-flash` for librarian/explorer/designer, `deepseek-v4.1-flash` for fixer, and `glm-5.4` for observer.
 
 ### Pro-Plus Tier (`pro-plus`)
 
@@ -234,24 +234,24 @@ Fallbacks are provider-deduplicated and retain one best alternative per role. Th
 | designer | `gpt-6-luna` | medium |
 | fixer | `gpt-6-luna` | medium |
 | observer | `gpt-6-luna` | low |
-| council | `glm-5.3` | max |
+| council | `glm-5.4` | max |
 
-Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `openai/gpt-6-luna` (model-default variants). Fallbacks are `openai/gpt-6.2-sol` for orchestrator, `ollama-cloud/glm-5.3` for oracle, `ollama-cloud/deepseek-v4.1-flash` for librarian/explorer, `ollama-cloud/kimi-k2.7-code` for fixer, and `ollama-cloud/glm-5.3-flash` for designer/observer.
+Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `openai/gpt-6-luna` (model-default variants). Fallbacks are `openai/gpt-6.2-sol` for orchestrator, `ollama-cloud/glm-5.4` for oracle, `ollama-cloud/deepseek-v4.1-flash` for librarian/explorer, `ollama-cloud/kimi-k2.7-code` for fixer, and `ollama-cloud/glm-5.4` for designer/observer.
 
 ### Pro-Plus-Anthropic Tier (`pro-plus-anthropic`)
 
 | Role | Model | Variant |
 |------|-------|---------|
 | orchestrator | `claude-sonnet-5-5` | — |
-| oracle | `claude-fable-5-1` | xhigh |
+| oracle | `claude-fable-5-2` | xhigh |
 | librarian | `gpt-6-luna` | low |
 | explorer | `claude-haiku-5-5` | low |
 | designer | `claude-sonnet-5-5` | medium |
 | fixer | `gpt-6-luna` | high |
 | observer | `claude-haiku-5-5` | low |
-| council | `glm-5.3` | max |
+| council | `glm-5.4` | max |
 
-Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `anthropic/claude-sonnet-5-5` (model-default variants). Fallbacks follow the configured cross-provider chains: `gpt-6.2-sol` then Flash for orchestrator; Sol then `ollama-cloud/glm-5.3` for oracle; Haiku 5.5 then `ollama-cloud/deepseek-v4.1-flash` for librarian; Luna then `ollama-cloud/deepseek-v4.1-flash` for explorer; Haiku 5.5 then `ollama-cloud/kimi-k2.7-code` for fixer; Luna then Flash for designer; and Luna then Flash for observer.
+Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `anthropic/claude-sonnet-5-5` (model-default variants). Fallbacks follow the configured cross-provider chains: `gpt-6.2-sol` then Flash for orchestrator; Sol then `ollama-cloud/glm-5.4` for oracle; Haiku 5.5 then `ollama-cloud/deepseek-v4.1-flash` for librarian; Luna then `ollama-cloud/deepseek-v4.1-flash` for explorer; Haiku 5.5 then `ollama-cloud/kimi-k2.7-code` for fixer; Luna then Flash for designer; and Luna then Flash for observer.
 
 ### Anthropic Tier (`anthropic`)
 
@@ -260,14 +260,14 @@ Anthropic-only preset with no OpenAI or Ollama Cloud providers:
 | Role | Model | Variant |
 |------|-------|---------|
 | orchestrator | `claude-sonnet-5-5` | — |
-| oracle | `claude-fable-5-1` | xhigh |
+| oracle | `claude-fable-5-2` | xhigh |
 | librarian | `claude-haiku-5-5` | low |
 | explorer | `claude-haiku-5-5` | low |
 | designer | `claude-sonnet-5-5` | medium |
 | fixer | `claude-haiku-5-5` | high |
 | observer | `claude-haiku-5-5` | low |
 
-Council agent is defined inside each preset's agent list; alpha `claude-fable-5-1`, beta `claude-sonnet-5-5`, gamma `claude-opus-5-5`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Orchestrator now uses `claude-sonnet-5-5` (swapped from opus-5 for cost optimization). Empty fallback chains by default — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
+Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `claude-sonnet-5-5`, gamma `claude-opus-5-5`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Orchestrator now uses `claude-sonnet-5-5` (swapped from opus-5 for cost optimization). Empty fallback chains by default — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
 
 ### Plus-Anthropic Tier (`plus-anthropic`)
 
@@ -276,7 +276,7 @@ OpenAI + Anthropic preset with no Ollama Cloud providers:
 | Role | Model | Variant |
 |------|-------|---------|
 | orchestrator | `openai/gpt-6.1-terra` | high |
-| oracle | `anthropic/claude-fable-5-1` | xhigh |
+| oracle | `anthropic/claude-fable-5-2` | xhigh |
 | librarian | `openai/gpt-6-luna` | low |
 | explorer | `anthropic/claude-haiku-5-5` | low |
 | designer | `anthropic/claude-sonnet-5-5` | medium |
@@ -284,7 +284,7 @@ OpenAI + Anthropic preset with no Ollama Cloud providers:
 | observer | `anthropic/claude-haiku-5-5` | low |
 | council | `anthropic/claude-opus-5-5` | xhigh |
 
-Council agent is defined inside each preset's agent list; alpha `claude-fable-5-1`, beta `gpt-6.1-terra` (high), gamma `gpt-6.2-sol`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Fallback chains mix OpenAI + Anthropic models per role — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
+Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `gpt-6.1-terra` (high), gamma `gpt-6.2-sol`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Fallback chains mix OpenAI + Anthropic models per role — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
 
 ### Plus Tier (`plus`)
 
@@ -491,7 +491,7 @@ This makes project presets **orthogonal** to the global tier: a project using `-
 
 ## Ollama Cloud Models
 
-Ollama Cloud presets use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.3`, `glm-5.3-flash`, `kimi-k3.1-pro`, and `kimi-k2.7-code` — the exact set varies by tier and is defined in `oh-my-opencode-slim.json`. Ollama Cloud Pro accounts have a 3-slot concurrency limit (3 concurrent requests per account, regardless of how many distinct models are used). Model lists are not hardcoded in generated provider configuration; each gateway's `/v1/models` endpoint is the discovery source.
+Ollama Cloud presets use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, and `kimi-k2.7-code` — the exact set varies by tier and is defined in `oh-my-opencode-slim.json`. Ollama Cloud Pro accounts have a 3-slot concurrency limit (3 concurrent requests per account, regardless of how many distinct models are used). Model lists are not hardcoded in generated provider configuration; each gateway's `/v1/models` endpoint is the discovery source.
 
 > [!IMPORTANT]
 > All presets define an explicit observer, and observers may use Ollama Cloud models. `image_routing: "auto"` routes image attachments to the observer: the hook strips them from the main conversation and saves files to disk, so orchestrators never receive image bytes and accumulated-image payloads stay out of the main conversation (mitigating [anomalyco/opencode#43119](https://github.com/anomalyco/opencode/issues/43119)). Ollama Cloud catalog modalities are preserved for observer sessions.
@@ -519,7 +519,7 @@ gpt-5.4 and gpt-5.4-mini were retired from Codex with ChatGPT sign-in on 2026-08
 Model catalogs are not stable. Two churn classes have bitten this repo already:
 
 - **Free-tier churn** (fast): OpenCode Zen removed `x-preview-f-free` and `hy3-free` from its free catalog between 2026-08 and 2026-09, mid-changeset. Free IDs are promotional and disappear without notice — treat every `-free` reference as having a short expected lifespan.
-- **Paid-generation churn**: model families get replaced (gpt-5.5 → gpt-5.6, glm-5.2 → glm-5.3). Anchored tiers survive because the replacement follows the same role profile; the danger is referencing a removed ID directly.
+- **Paid-generation churn**: model families get replaced (gpt-5.5 → gpt-5.6, glm-5.2 → glm-5.4). Anchored tiers survive because the replacement follows the same role profile; the danger is referencing a removed ID directly.
 
 ### Detection
 
@@ -555,9 +555,9 @@ The LiteLLM generator defaults to a **free catalogue scope** (`DOTFILES_LITELLM_
 
 The `council` key in each tier's `_tiers` block of `oh-my-opencode-slim.json` defines councillor presets and the council synthesizer model per tier. There is no separate council fallback key — synthesizer availability follows the provider:
 
-- **pro**: synthesizer `glm-5.3` (max variant)
-- **pro-plus**: synthesizer `glm-5.3` (max variant)
-- **pro-plus-anthropic**: synthesizer `glm-5.3` (max variant)
+- **pro**: synthesizer `glm-5.4` (max variant)
+- **pro-plus**: synthesizer `glm-5.4` (max variant)
+- **pro-plus-anthropic**: synthesizer `glm-5.4` (max variant)
 - **plus**: synthesizer `gpt-6.2-sol` (high variant)
 - **plus-anthropic**: synthesizer `claude-opus-5-5` (xhigh variant)
 - **anthropic**: synthesizer `claude-opus-5-5` (xhigh variant)
@@ -596,7 +596,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | `claude-opus-4-8` | `high` | `xhigh` | Legacy model retained as a degraded fallback |
 | `claude-opus-4-6` | standard | — | Legacy model retained in registry only; no active Anthropic preset roles |
 | `claude-sonnet-5-5` | standard | — | Used for orchestrator (no variant), designer (medium), council beta (no variant), plus-anthropic council fallback; no synth role (opus-5-5) |
-| `claude-fable-5-1` | standard | `xhigh` | Used for oracle (xhigh, deep reasoning) and council alpha (no variant) |
+| `claude-fable-5-2` | adaptive thinking | `xhigh` | Oracle and council alpha; Fable 5.1 remains a manually selectable legacy option. Avoid non-default sampling and forced tool choice; check installed client requests. |
 | `claude-haiku-4-5` | standard | `low/high` | Legacy model retained in the catalogue; no active preset roles |
 | `claude-haiku-5-5` | standard | `low/high` | 1M context, 128K max output; librarian/explorer/observer use low, fixer uses high |
 | `claude-sonnet-4-6` | standard | `high` | Legacy model used by anthropic-sonnet profile; no active Anthropic preset roles |
@@ -608,9 +608,8 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | `gpt-5.6-sol` | standard | `high` | Retained legacy flagship fallback generation |
 | `gpt-5.6-luna` | standard | `high` | Retained legacy efficient/high-volume fallback generation |
 | `deepseek-v4-flash` | retired | — | Historical catalogue entry; removed from active registry |
+| `glm-5.4` | standard | `max` | Active paid Ollama Cloud design, council synthesis and fallback model; GLM 5.3/Flash remain manually selectable from its catalogue. |
 | `glm-5.2` | standard | max | 1M context; supports High/Max thinking effort; orchestrator uses max, oracle fallback uses max, other fallbacks use standard |
-| `glm-5.3-flash` | standard | max | 320B/18B MoE, 1M context, vision (images+video), always-on tunable thinking; orchestrator uses max (replaces glm-5.2 as primary orchestrator in pro/pro-plus); glm-5.2 remains as secondary fallback |
-| `glm-5.3` | standard | max | 753B MoE flagship, 1M context, text-only; strictly dominates glm-5.2 on all 13 shared benchmarks; leads nemotron-3-ultra on GDPval-AA v2 (1769 vs 1448, NVIDIA vendor-reported); orchestrator/oracle fallbacks use max |
 | `kimi-k3.1-pro` | max | max | Reasoning effort defaults to max; council gamma uses max or no variant |
 | `kimi-k2.6` | standard | none | Legacy model retained as a degraded fallback; upstream uses no variant for observer, `medium` for designer |
 | `kimi-k2.7-code` | standard | none | Active pro-tier fixer and fallback in the other cloud presets; mandatory thinking (cannot disable) |

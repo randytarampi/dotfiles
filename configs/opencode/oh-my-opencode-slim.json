@@ -43,7 +43,7 @@
         ]
       },
       "designer": {
-        "model": "ollama-cloud/glm-5.3-flash",
+        "model": "ollama-cloud/glm-5.4",
         "variant": "medium",
         "skills": [
           "agent-browser"
@@ -63,7 +63,7 @@
         "variant": "low"
       },
       "council": {
-        "model": "ollama-cloud/glm-5.3",
+        "model": "ollama-cloud/glm-5.4",
         "variant": "max"
       },
       "marketplace": {
@@ -135,7 +135,7 @@
         "variant": "low"
       },
       "council": {
-        "model": "ollama-cloud/glm-5.3",
+        "model": "ollama-cloud/glm-5.4",
         "variant": "max"
       },
       "marketplace": {
@@ -158,7 +158,7 @@
         ]
       },
       "oracle": {
-        "model": "anthropic/claude-fable-5-1",
+        "model": "anthropic/claude-fable-5-2",
         "variant": "xhigh",
         "skills": [
           "simplify"
@@ -206,7 +206,7 @@
         "variant": "low"
       },
       "council": {
-        "model": "ollama-cloud/glm-5.3",
+        "model": "ollama-cloud/glm-5.4",
         "variant": "max"
       },
       "marketplace": {
@@ -229,7 +229,7 @@
         ]
       },
       "oracle": {
-        "model": "anthropic/claude-fable-5-1",
+        "model": "anthropic/claude-fable-5-2",
         "variant": "xhigh",
         "skills": [
           "simplify"
@@ -373,7 +373,7 @@
         ]
       },
       "oracle": {
-        "model": "anthropic/claude-fable-5-1",
+        "model": "anthropic/claude-fable-5-2",
         "variant": "xhigh",
         "skills": [
           "simplify"
@@ -1102,7 +1102,7 @@
           "model": "ollama-cloud/deepseek-v4.1-flash"
         },
         "beta": {
-          "model": "ollama-cloud/glm-5.3"
+          "model": "ollama-cloud/glm-5.4"
         },
         "gamma": {
           "model": "ollama-cloud/kimi-k3.1-pro"
@@ -1144,7 +1144,7 @@
       },
       "plus-anthropic": {
         "alpha": {
-          "model": "anthropic/claude-fable-5-1"
+          "model": "anthropic/claude-fable-5-2"
         },
         "beta": {
           "model": "openai/gpt-6.1-terra",
@@ -1156,7 +1156,7 @@
       },
       "anthropic": {
         "alpha": {
-          "model": "anthropic/claude-fable-5-1"
+          "model": "anthropic/claude-fable-5-2"
         },
         "beta": {
           "model": "anthropic/claude-sonnet-5-5"
@@ -1239,13 +1239,13 @@
               "model": "ollama-cloud/deepseek-v4.1-flash"
             },
             "beta": {
-              "model": "ollama-cloud/glm-5.3"
+              "model": "ollama-cloud/glm-5.4"
             },
             "gamma": {
               "model": "ollama-cloud/kimi-k3.1-pro"
             },
             "council": {
-              "model": "ollama-cloud/glm-5.3",
+              "model": "ollama-cloud/glm-5.4",
               "variant": "max"
             }
           }
@@ -1253,10 +1253,10 @@
       },
       "fallback": {
         "orchestrator": [
-          "ollama-cloud/glm-5.3"
+          "ollama-cloud/glm-5.4"
         ],
         "oracle": [
-          "ollama-cloud/glm-5.3"
+          "ollama-cloud/glm-5.4"
         ],
         "librarian": [
           "ollama-cloud/deepseek-v4.1-flash"
@@ -1271,7 +1271,7 @@
           "ollama-cloud/deepseek-v4.1-flash"
         ],
         "observer": [
-          "ollama-cloud/glm-5.3-flash"
+          "ollama-cloud/glm-5.4"
         ],
         "council": []
       }
@@ -1291,7 +1291,7 @@
               "model": "openai/gpt-6-luna"
             },
             "council": {
-              "model": "ollama-cloud/glm-5.3",
+              "model": "ollama-cloud/glm-5.4",
               "variant": "max"
             }
           }
@@ -1302,7 +1302,7 @@
           "openai/gpt-6.2-sol"
         ],
         "oracle": [
-          "ollama-cloud/glm-5.3"
+          "ollama-cloud/glm-5.4"
         ],
         "librarian": [
           "ollama-cloud/deepseek-v4.1-flash"
@@ -1314,10 +1314,10 @@
           "ollama-cloud/kimi-k2.7-code"
         ],
         "designer": [
-          "ollama-cloud/glm-5.3-flash"
+          "ollama-cloud/glm-5.4"
         ],
         "observer": [
-          "ollama-cloud/glm-5.3-flash"
+          "ollama-cloud/glm-5.4"
         ],
         "council": []
       }
@@ -1337,7 +1337,7 @@
               "model": "anthropic/claude-sonnet-5-5"
             },
             "council": {
-              "model": "ollama-cloud/glm-5.3",
+              "model": "ollama-cloud/glm-5.4",
               "variant": "max"
             }
           }
@@ -1346,11 +1346,11 @@
       "fallback": {
         "orchestrator": [
           "openai/gpt-6.2-sol",
-          "ollama-cloud/glm-5.3-flash"
+          "ollama-cloud/glm-5.4"
         ],
         "oracle": [
           "openai/gpt-5.6-sol",
-          "ollama-cloud/glm-5.3"
+          "ollama-cloud/glm-5.4"
         ],
         "librarian": [
           "anthropic/claude-haiku-5-5",
@@ -1366,11 +1366,11 @@
         ],
         "designer": [
           "openai/gpt-6-luna",
-          "ollama-cloud/glm-5.3-flash"
+          "ollama-cloud/glm-5.4"
         ],
         "observer": [
           "openai/gpt-5.6-luna",
-          "ollama-cloud/glm-5.3-flash"
+          "ollama-cloud/glm-5.4"
         ],
         "council": []
       }
@@ -1381,7 +1381,7 @@
         "presets": {
           "anthropic": {
             "alpha": {
-              "model": "anthropic/claude-fable-5-1"
+              "model": "anthropic/claude-fable-5-2"
             },
             "beta": {
               "model": "anthropic/claude-sonnet-5-5"
@@ -1460,7 +1460,7 @@
         "presets": {
           "plus-anthropic": {
             "alpha": {
-              "model": "anthropic/claude-fable-5-1"
+              "model": "anthropic/claude-fable-5-2"
             },
             "beta": {
               "model": "openai/gpt-6.1-terra",
@@ -1888,7 +1888,7 @@
           "openai/gpt-6.1-terra"
         ],
         "oracle": [
-          "anthropic/claude-fable-5-1"
+          "anthropic/claude-fable-5-2"
         ],
         "librarian": [
           "anthropic/claude-haiku-5-5"
