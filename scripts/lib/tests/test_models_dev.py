@@ -205,5 +205,29 @@ class BuildModelEntryModalityTest(unittest.TestCase):
         self.assertNotIn("reasoning_options", plain)
 
 
+class BuildModelEntryLimitTest(unittest.TestCase):
+    def test_local_ollama_context_reserves_output(self):
+        entry = models_dev.build_model_entry(
+            "local", {}, "ollama-cloud", ollama_context=131072
+        )
+        self.assertEqual(entry["limit"], {"context": 131072, "output": 32768})
+        entry = models_dev.build_model_entry(
+            "local", {}, "ollama-cloud", ollama_context=32768
+        )
+        self.assertEqual(entry["limit"], {"context": 32768, "output": 24576})
+        entry = models_dev.build_model_entry(
+            "local", {}, "ollama-cloud", ollama_context=16384
+        )
+        self.assertEqual(entry["limit"], {"context": 16384, "output": 8192})
+
+    def test_smaller_catalog_output_limit_is_preserved(self):
+        metadata = {"limit": {"context": 131072, "output": 16384}}
+        with patch.object(models_dev, "get_model_metadata", return_value=metadata):
+            entry = models_dev.build_model_entry(
+                "local", {}, "ollama-cloud", ollama_context=131072
+            )
+        self.assertEqual(entry["limit"], {"context": 131072, "output": 16384})
+
+
 if __name__ == "__main__":
     unittest.main()

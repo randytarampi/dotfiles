@@ -22,6 +22,8 @@ import urllib.request
 
 import logger
 
+from context_window import resolve_output_tokens
+
 MODELS_DEV_URL = "https://models.dev/api.json"
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "dotfiles")
 CACHE_FILE = os.path.join(CACHE_DIR, "models-dev.json")
@@ -390,14 +392,10 @@ def build_model_entry(
 
     limit = meta.get("limit")
     if ollama_context is not None:
-        if limit:
-            limit = dict(limit)
-            limit["context"] = int(ollama_context)
-        else:
-            # Ollama show gives us context; default output to a safe value
-            # if models.dev didn't provide one. Use context as a reasonable
-            # upper bound for output when unknown.
-            limit = {"context": int(ollama_context), "output": int(ollama_context)}
+        context = int(ollama_context)
+        limit = dict(limit) if limit else {}
+        limit["context"] = context
+        limit["output"] = resolve_output_tokens(context, limit.get("output"))
     if limit:
         entry["limit"] = limit
 

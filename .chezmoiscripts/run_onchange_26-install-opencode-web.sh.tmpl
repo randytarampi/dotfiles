@@ -9,6 +9,7 @@ set -euo pipefail
 # dot_dotfiles/shell/paths.sh: {{ include "dot_dotfiles/shell/paths.sh" | sha256sum }}
 # scripts/lib/opencode_host.py: {{ include "scripts/lib/opencode_host.py" | sha256sum }}
 # scripts/configure-opencode.py: {{ include "scripts/configure-opencode.py" | sha256sum }}
+# scripts/lib/context_window.py: {{ include "scripts/lib/context_window.py" | sha256sum }}
 # dot_dotfiles/shell/litellm-opencode-env.sh: {{ include "dot_dotfiles/shell/litellm-opencode-env.sh" | sha256sum }}
 
 LIB_DIR="{{ .chezmoi.sourceDir }}/scripts/lib"
