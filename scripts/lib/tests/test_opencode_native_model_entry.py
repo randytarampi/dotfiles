@@ -83,6 +83,27 @@ def test_local_model_limits_use_native_window_and_ceiling(monkeypatch):
         "context": 32768,
         "output": 24576,
     }
+    assert configure.local_model_limits({"max_model_len": 262144}) == {
+        "context": 131072,
+        "output": 32768,
+    }
+    assert configure.local_model_limits({"max_model_len": 262144}, ceiling=16384) == {
+        "context": 16384,
+        "output": 8192,
+    }
+
+
+def test_local_ollama_context_unknown_native_uses_floor(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
+    assert configure.local_ollama_context(None) == 32768
+    assert configure.local_ollama_context(1048576) == 32768
+
+
+def test_local_ollama_context_client_cannot_exceed_server(monkeypatch):
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "262144")
+    assert configure.local_ollama_context(1048576) == 32768
 
 
 def test_build_local_provider_adds_effective_limits(monkeypatch):

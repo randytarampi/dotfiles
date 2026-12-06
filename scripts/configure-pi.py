@@ -90,7 +90,8 @@ from ai_models import is_specialized_model_name  # noqa: E402
 from context_window import (  # noqa: E402 -- local import follows bootstrap.
     DEFAULT_CLIENT_CONTEXT_CEILING,
     configured_client_ceiling,
-    resolve_context_window,
+    ollama_server_cap,
+    resolve_local_context,
     resolve_output_tokens,
 )
 import tier_registry  # noqa: E402 -- local import follows bootstrap.
@@ -130,33 +131,29 @@ _model_details_cache = {}
 DEFAULT_CLIENT_CONTEXT_CAP = DEFAULT_CLIENT_CONTEXT_CEILING
 
 
-def _ollama_context_cap():
-    """Return the OLLAMA_CONTEXT_LENGTH cap (int), or the client default."""
-    env_ctx = os.environ.get("OLLAMA_CONTEXT_LENGTH", "")
-    return int(env_ctx) if env_ctx.isdigit() else DEFAULT_CLIENT_CONTEXT_CAP
-
-
 def resolve_effective_context_window(native, backend, client_policy=None):
     """Resolve the advertised client window for any local backend.
 
-    The explicit per-host ceiling wins; otherwise Ollama keeps its configured
-    ``OLLAMA_CONTEXT_LENGTH`` cap and other local engines keep the qualified
-    131072 target. Unknown native context falls back to 32768, and the result is
-    never larger than the model's own reported window.
+    The advertised window is the tightest of the model's native context, any
+    explicit per-client policy, the owner's per-host ceiling and a configured
+    Ollama daemon cap. A smaller server or client setting never gets raised by
+    another larger one. Unknown native context falls back to 32768.
     """
-    if client_policy is not None:
-        cap = client_policy
-    else:
-        configured = configured_client_ceiling(default=None)
-        if configured is not None:
-            cap = configured
-        else:
-            cap = (
-                _ollama_context_cap()
-                if backend == "ollama"
-                else DEFAULT_CLIENT_CONTEXT_CAP
-            )
-    return resolve_context_window(native, cap)
+    policies = [
+        value
+        for value in (
+            client_policy,
+            configured_client_ceiling(default=None),
+        )
+        if value is not None
+    ]
+    client_ceiling = min(policies) if policies else None
+    server_cap = ollama_server_cap() if backend == "ollama" else None
+    return resolve_local_context(
+        native,
+        client_ceiling=client_ceiling,
+        server_cap=server_cap,
+    )
 
 
 def _native_context(model_id, provider="ollama"):
@@ -200,10 +197,11 @@ def _compaction_tokens(local_refs):
     Pi's compaction is a single global block, so one reserve value yields
     different per-model *trigger fractions* (auto-compaction fires when
     contextTokens > contextWindow - reserveTokens). Basing 33% on the smallest
-    effective window guarantees the tightest model triggers at ~67% (the DCP
-    strong threshold) while larger windows get gentler, later triggers -- the
-    safe direction. Falls back to the client ceiling when no local model
-    exposes a native context.
+    effective window -- including models whose native context is unknown and
+    therefore advertise the 32768 fallback -- guarantees the tightest model
+    triggers at ~67% while larger windows get gentler, later triggers. Uses
+    the same precedence as the model entries, so a smaller Ollama daemon cap
+    also tightens compaction.
     """
     ceiling = configured_client_ceiling(default=None) or DEFAULT_CLIENT_CONTEXT_CAP
     natives = []
@@ -213,10 +211,9 @@ def _compaction_tokens(local_refs):
         else:
             provider, model = "ollama", ref
         native = _native_context(model, provider)
-        if native:
-            natives.append(resolve_effective_context_window(native, provider))
-    base = min(natives + [ceiling])  # tightest advertised window
-    return max(8192, round(0.33 * base))
+        natives.append(resolve_effective_context_window(native, provider))
+    base = min(natives) if natives else ceiling
+    return max(1024, round(0.33 * base))
 
 
 def model_entry(model_id, name=None, local=False, provider="ollama"):
