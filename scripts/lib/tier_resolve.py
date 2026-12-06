@@ -614,33 +614,21 @@ def resolve_roles_from_list(
     _code_gen_name_qualified = set()
     for m in classified.get("_name_qualified_code_gen", []):
         _code_gen_name_qualified.add(m["name"])
+    def codegen_capable(model):
+        caps = set(model.get("capabilities") or [])
+        if model["name"] not in _code_gen_name_qualified:
+            return _has_required_capabilities(model, ["thinking", "completion"])
+        # New families require affirmative tool and completion metadata.
+        # Existing name-qualified families retain their established contract.
+        if any(
+            family in model["name"].lower()
+            for family in ("qwen4", "flint-v1.1", "flint-1.1")
+        ):
+            return {"completion", "tools"}.issubset(caps)
+        return not caps or _has_required_capabilities(model, ["completion"])
+
     classified["code-gen"] = [
-        m
-        for m in classified["code-gen"]
-        if (
-            m["name"] in _code_gen_name_qualified
-            and (
-                (
-                    # For newly curated Qwen4/Flint 1.1 checkpoints,
-                    # fail closed on missing tool/completion metadata.
-                    {"completion", "tools"}.issubset(
-                        set(m.get("capabilities") or [])
-                    )
-                    if any(
-                        family in m["name"].lower()
-                        for family in ("qwen4", "flint-v1.1", "flint-1.1")
-                    )
-                    else (
-                        not m.get("capabilities")
-                        or _has_required_capabilities(m, ["completion"])
-                    )
-                )
-            )
-        )
-        or (
-            m["name"] not in _code_gen_name_qualified
-            and _has_required_capabilities(m, ["thinking", "completion"])
-        )
+        model for model in classified["code-gen"] if codegen_capable(model)
     ]
     classified["lightweight"] = [
         m for m in classified["lightweight"] if _has_required_capabilities(m, ["tools"])
