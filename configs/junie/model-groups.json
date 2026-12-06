@@ -225,6 +225,18 @@
     "poolside": {
       "provider": "poolside",
       "primaryModel": "poolside/laguna-s-2.1"
+    },
+    "ollama-cloud-ergo": {
+      "provider": "ollama-cloud",
+      "primaryModel": "ergo"
+    },
+    "ollama-cloud-glm54": {
+      "provider": "ollama-cloud",
+      "primaryModel": "glm-5.4"
+    },
+    "ollama-cloud-hy4": {
+      "provider": "ollama-cloud",
+      "primaryModel": "hy4"
     }
   },
   "sharedPresets": {
