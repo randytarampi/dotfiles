@@ -144,7 +144,7 @@ The original cost-tier alignment mapped Anthropic model families to Ollama Cloud
 | `claude-haiku-4.5` | `gemma4:31b` | Librarian, explorer, fixer |
 | `claude-sonnet-4.6` | `deepseek-v4.1-flash` | Utility |
 
-Current paid Ollama Cloud selections use `deepseek-v4.1-flash` for `pro` and `pro-plus` orchestration, with `glm-5.4` in the design, synthesis and fallback seats specified by the shared registry. The `ollama-cloud-glm` Junie group selects GLM-5.4; Ergo and HY4 have independent optional groups. GLM-5.3 and GLM-5.3-Flash remain listed for explicit manual selection, not active preset or automatic fallback routing. The old equivalence table above is historical, not a selection or billing policy. The provider catalogue is not proof of account entitlement or inference compatibility.
+Current paid Ollama Cloud selections use `deepseek-v4.1-flash` for `pro` and `pro-plus` orchestration, with `glm-5.4` in the design, synthesis and fallback seats specified by the shared registry. The `ollama-cloud-glm` Junie group selects GLM-5.4 with GLM-5.3-Flash as its faster model; Ergo and HY4 have independent optional groups. GLM-5.3 and GLM-5.3-Flash remain available for manual selection and neither is an active paid OMO-Slim preset or fallback. Junie's faster model is the deliberate exception. The old equivalence table above is historical, not a selection or billing policy. The provider catalogue is not proof of account entitlement or inference compatibility.
 
 ## Drift check & sync reminder
 
