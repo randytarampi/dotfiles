@@ -169,20 +169,18 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
     assert "ollama-cloud-glm54" not in groups
     assert groups["ollama-cloud-ergo"]["primaryModel"] == "ergo"
     assert groups["ollama-cloud-hy4"]["primaryModel"] == "hy4"
-    assert {"ergo", "glm-5.4", "hy4", "glm-5.3", "glm-5.3-flash"} <= set(
-        catalogue
-    )
+    assert {"ergo", "glm-5.4", "hy4", "glm-5.3", "glm-5.3-flash"} <= set(catalogue)
     active = json.dumps(registry)
     for old in ("ollama-cloud/glm-5.3", "ollama-cloud/glm-5.3-flash"):
         assert old not in active
     assert "ollama-cloud/glm-5.4" in active
     for tier in ("pro", "pro-plus", "pro-plus-anthropic"):
-        assert registry["presets"][tier]["council"]["model"] == (
-            "ollama-cloud/glm-5.4"
+        assert registry["presets"][tier]["council"]["model"] == ("ollama-cloud/glm-5.4")
+        assert (
+            registry["_tiers"][tier]["council"]["presets"][tier]["council"]["model"]
+            == "ollama-cloud/glm-5.4"
         )
-        assert registry["_tiers"][tier]["council"]["presets"][tier][
-            "council"
-        ]["model"] == "ollama-cloud/glm-5.4"
-    assert registry["presets"]["omo-slim-opencode-zen-free"]["orchestrator"][
-        "model"
-    ] == "opencode/glm-5.3-flash-free"
+    assert (
+        registry["presets"]["omo-slim-opencode-zen-free"]["orchestrator"]["model"]
+        == "opencode/glm-5.3-flash-free"
+    )
