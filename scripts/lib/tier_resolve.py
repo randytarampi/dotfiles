@@ -27,6 +27,7 @@ _WARNED_MESSAGES = set()
 # A single family classifier: new candidates require positive chat capability
 # metadata; established patterns retain their previous permissive contract.
 CODE_GEN_FAMILIES = (
+    ("deepseek-coder", False),
     ("qwen4", True),
     ("flint", True),
     ("inkling", True),
@@ -38,6 +39,7 @@ CODE_GEN_FAMILIES = (
     ("glimmer", True),
     ("hy3", True),
     ("north", True),
+    ("qwen3.8-flash-next", True),
     ("coder", False),
     ("code", False),
     ("coding", False),
@@ -46,10 +48,21 @@ CODE_GEN_FAMILIES = (
     ("laguna", False),
     ("ornith", False),
     ("mellum", False),
-    ("qwen3.8-flash-next", True),
     ("qwen3.", None),
     ("qwen3", True),
 )
+
+
+def _code_family_policy(model_name):
+    name = model_name.rsplit("/", 1)[-1].lower()
+    normalized = name.replace("_", "-").replace(" ", "-")
+    for family, strict in CODE_GEN_FAMILIES:
+        if strict is True:
+            if re.search(rf"(?<![a-z0-9]){re.escape(family)}(?![a-z0-9])", normalized):
+                return strict
+        elif family in normalized:
+            return strict
+    return None
 
 
 def _warn_once(message):
@@ -65,7 +78,9 @@ def extract_param_count(model_name: str) -> int:
     Returns 0 if no size pattern is found.
     """
     match = re.search(
-        r"(?<![0-9a-zA-Z])(\d+(?:\.\d+)?)([bmt])(?![0-9a-z])", model_name, re.IGNORECASE
+        r"(?<![0-9a-zA-Z])(\d+(?:\.\d+)?)([bmt])(?![0-9a-z])",
+        model_name.rsplit("/", 1)[-1],
+        re.IGNORECASE,
     )
     if not match:
         return 0
@@ -109,6 +124,12 @@ def get_model_details(model_name: str, provider: str = "ollama") -> dict:
         status_caps = list(status.get("capabilities") or []) if status else []
         derived_caps = list(engine["metadata_capabilities"](status)) if status else []
         capabilities = list(dict.fromkeys([*status_caps, *derived_caps]))
+        if provider == "omlx":
+            flags = (status.get("supports_tools"), status.get("tool_support"))
+            denied = any(flag is False for flag in flags)
+            reported = "tools" in status_caps or any(flag is True for flag in flags)
+            if denied or (_code_family_policy(bare_name) is True and not reported):
+                capabilities = [cap for cap in capabilities if cap != "tools"]
         model_type = status.get("model_type")
         context_length = (
             status.get("context_length")
@@ -140,7 +161,11 @@ def get_model_details(model_name: str, provider: str = "ollama") -> dict:
                         status.get("architecture")
                         and "moe" in status["architecture"].lower()
                     )
-                    or re.search(r"A\d+(?:\.\d+)?B", bare_name, re.IGNORECASE)
+                    or re.search(
+                        r"A\d+(?:\.\d+)?B",
+                        bare_name.rsplit("/", 1)[-1],
+                        re.IGNORECASE,
+                    )
                 )
             ),
             "model_type": model_type,
@@ -326,6 +351,9 @@ def resolve_roles_from_list(
     }
     model_details_cache = {}
 
+    def route(model):
+        return f"{model.get('provider', 'ollama')}/{model['name']}"
+
     def get_cached_model_details(model_name: str, provider: str = "ollama") -> dict:
         cache_key = (provider, model_name)
         if cache_key not in model_details_cache:
@@ -357,7 +385,8 @@ def resolve_roles_from_list(
         # injected fallbacks). Genuinely unknown legacy chat models stay
         # eligible. Typed audio records are exempt — the dedicated audio seat
         # resolves from them (voice's STT/TTS path).
-        if is_specialized_model_name(model_name) and record_type not in {
+        name_lower = model_name.rsplit("/", 1)[-1].lower()
+        if is_specialized_model_name(name_lower) and record_type not in {
             "audio_stt",
             "audio_tts",
             "audio_sts",
@@ -392,7 +421,6 @@ def resolve_roles_from_list(
             ):
                 continue
 
-        name_lower = model_name.lower()
         has_audio_capability = (
             "audio" in model.get("capabilities", [])
             if isinstance(model, dict)
@@ -419,14 +447,7 @@ def resolve_roles_from_list(
         else:
             category = None
 
-        code_family = next(
-            (
-                strict
-                for family, strict in CODE_GEN_FAMILIES
-                if family in model_name.rsplit("/", 1)[-1].lower()
-            ),
-            None,
-        )
+        code_family = _code_family_policy(model_name)
         if (
             category is None
             and code_family is not True
@@ -485,9 +506,9 @@ def resolve_roles_from_list(
     # (name heuristic or < 12 GB) and should not serve as reasoning models
     # when larger models are available.
     # Dedup by model name to avoid double entries from the `all` fallback.
-    existing_reasoning_names = {m["name"] for m in classified["reasoning"]}
+    existing_reasoning_names = {route(m) for m in classified["reasoning"]}
     for model in classified["code-gen"]:
-        if model["name"] in existing_reasoning_names:
+        if route(model) in existing_reasoning_names:
             continue
         details = get_cached_model_details(
             model["name"], model.get("provider", "ollama")
@@ -498,7 +519,7 @@ def resolve_roles_from_list(
         ):
             promoted = dict(model)
             classified["reasoning"].append(promoted)
-            existing_reasoning_names.add(model["name"])
+            existing_reasoning_names.add(route(model))
 
     remaining = classified["all"]
     if remaining:
@@ -552,17 +573,12 @@ def resolve_roles_from_list(
             if param_count is not None:
                 model["param_count"] = param_count
             capabilities = set(details.get("capabilities", []))
-            # Engine-equivalence bridge: union capability metadata that only
-            # the replaced Ollama entry reports (e.g. `audio` from
-            # `ollama show` that oMLX discovery does not expose). Must run
-            # before category composition below reads capabilities. Safe by
-            # construction: local_engines records equivalent_ollama_names
-            # only when the oMLX entry replaced the SAME model (exact name
-            # or (family, params) identity), so the union joins two views of
-            # one model, never two different models.
-            for equivalent_name in model.get("equivalent_ollama_names", []):
-                equivalent_details = get_cached_model_details(equivalent_name)
-                capabilities |= set(equivalent_details.get("capabilities", []))
+            # Weight equivalence is not transport equivalence. Retain the
+            # legacy bridge only for candidates outside strict admission.
+            if not model["strict_code_caps"]:
+                for equivalent_name in model.get("equivalent_ollama_names", []):
+                    equivalent_details = get_cached_model_details(equivalent_name)
+                    capabilities |= set(equivalent_details.get("capabilities", []))
             model["capabilities"] = sorted(capabilities)
             model["architecture"] = details.get("architecture")
             model["embedding_length"] = details.get("embedding_length")
@@ -655,9 +671,9 @@ def resolve_roles_from_list(
     classified["vision"] = [
         m for m in classified["lightweight"] if "vision" in m.get("capabilities", [])
     ]
-    existing_vision = {m["name"] for m in classified["vision"]}
+    existing_vision = {route(m) for m in classified["vision"]}
     classified["vision"].extend(
-        model for model in curated_visuals if model["name"] not in existing_vision
+        model for model in curated_visuals if route(model) not in existing_vision
     )
     classified["vision"].sort(key=_size_sort_key, reverse=True)
 
@@ -687,8 +703,8 @@ def resolve_roles_from_list(
     seen_names = set()
     for cat in ["reasoning", "code-gen", "lightweight", "vision"]:
         for model in classified[cat]:
-            if model["name"] not in seen_names:
-                seen_names.add(model["name"])
+            if route(model) not in seen_names:
+                seen_names.add(route(model))
                 caps = set(model.get("capabilities", []))
                 if required_solo_caps.issubset(caps):
                     solo_candidates.append(model)
@@ -785,41 +801,40 @@ def resolve_roles_from_list(
     if not classified["solo"]:
         logger.warning(
             "No solo models found (need completion+thinking+tools+vision); "
-            "local-solo tier will fall back to code-gen+vision pattern"
+            "local-solo may use a degraded text fallback; use local for a separate observer"
         )
 
     def pick(category, fallback_category=None, index=0):
         """Pick the Nth model (0-based) from a category, with fallback."""
         src = classified.get(category, [])
         if index < len(src):
-            return src[index]["name"]
+            return route(src[index])
         if (
             index >= 1
             and len(src) == 1
             and (not fallback_category or not classified.get(fallback_category))
             and _has_required_capabilities(src[0], ["completion"])
         ):
-            return src[0]["name"]
+            return route(src[0])
         if fallback_category:
             src_fb = classified.get(fallback_category, [])
             if index < len(src_fb):
-                return src_fb[index]["name"]
+                return route(src_fb[index])
             if index >= 1 and not src_fb and len(src) == 1:
-                return src[0]["name"]
+                return route(src[0])
         else:
             return None
         # Final fallback: scan all categories for the Nth available model
         all_models = []
         for c in ["reasoning", "code-gen", "lightweight", "vision"]:
             all_models.extend(classified.get(c, []))
-        if category in {"reasoning", "code-gen", "solo"}:
-            all_models = [
-                model
-                for model in all_models
-                if not model["strict_code_caps"] or codegen_capable(model)
-            ]
+        all_models = [
+            model
+            for model in all_models
+            if not model["strict_code_caps"] or codegen_capable(model)
+        ]
         if index < len(all_models):
-            return all_models[index]["name"]
+            return route(all_models[index])
         if (
             index >= 1
             and all_models
@@ -833,7 +848,7 @@ def resolve_roles_from_list(
             # the seat still resolves — diversity then comes from variants,
             # as in local-solo. Primary seats (index 0) legitimately stay
             # unset when their category is empty.
-            return all_models[0]["name"]
+            return route(all_models[0])
         if index >= 1:
             return None
         return None
@@ -854,23 +869,13 @@ def resolve_roles_from_list(
         "solo_2": pick("solo", "code-gen", index=1),
     }
 
-    # Solo candidates survive profile truncation of other categories. Include
-    # them without allowing excluded raw inventory records to relabel a route.
-    model_providers = {
-        model["name"]: model.get("provider", "ollama")
-        for cat in ("reasoning", "code-gen", "lightweight", "vision", "audio", "solo")
-        for model in classified[cat]
-    }
-    resolved = {}
-    for role, model in role_map.items():
-        if model:
-            resolved[role] = f"{model_providers.get(model, 'ollama')}/{model}"
+    resolved = {role: model for role, model in role_map.items() if model}
 
     if moe_codegen_reuse:
         code_gen_model = resolved.get("code-gen")
         code_gen_name = code_gen_model.split("/", 1)[-1] if code_gen_model else None
         code_gen_details = next(
-            (m for m in classified["code-gen"] if m["name"] == code_gen_name), None
+            (m for m in classified["code-gen"] if route(m) == code_gen_model), None
         )
         if code_gen_details and code_gen_details.get("is_moe"):
             resolved["lightweight"] = code_gen_model
@@ -902,12 +907,14 @@ def _apply_profile_policy(
         return
 
     def score(model, category):
-        name = model.get("name", "").lower()
+        name = model.get("name", "").rsplit("/", 1)[-1].lower()
         source = next(
             (
                 entry
                 for entry in model_entries
-                if isinstance(entry, dict) and entry.get("name") == model.get("name")
+                if isinstance(entry, dict)
+                and entry.get("name") == model.get("name")
+                and entry.get("provider", "ollama") == model.get("provider", "ollama")
             ),
             {},
         )
@@ -951,7 +958,9 @@ def _apply_profile_policy(
             return caps_ok and embedding_ok
 
         gemmas = [
-            m for m in classified["lightweight"] if "gemma" in m.get("name", "").lower()
+            m
+            for m in classified["lightweight"]
+            if "gemma" in m.get("name", "").rsplit("/", 1)[-1].lower()
         ]
         qualified = [m for m in gemmas if _gemma_qualified(m)]
 
