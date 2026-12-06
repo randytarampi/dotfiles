@@ -357,7 +357,7 @@ The optional `--min-reasoning-embedding N` filter is forwarded consistently to O
 
 Placeholders are resolved by `scripts/lib/tier_registry.py` (consuming `oh-my-opencode-slim.json` presets) using model name heuristics, size rules, `ollama show` parameter counts, capability-aware classification, and density-aware sorting:
 - **reasoning**: models containing `r1`, `reasoning`, `deep-think`, `think`, `qwq`, `reflection`
-- **code-gen**: models containing `coder`, `code`, `coding`, `devstral`, `codestral`, `laguna`, `ornith`, `mellum`, or qualifying Qwen4 / Flint 1.1 checkpoints. Qwen4 and Flint 1.1 require affirmative completion and tool support, increasing eligible candidates without forcing their ranking, replacing old aliases or changing cloud/free tiers.
+- **code-gen**: models containing `coder`, `code`, `coding`, `devstral`, `codestral`, `laguna`, `ornith`, `mellum`, or qualifying Qwen4 / Flint 1.1 checkpoints. Qwen4 and Flint 1.1 require advertised completion, thinking and tool support before code-gen eligibility; oMLX may infer tool support from LLM/VLM typing, so real tool protocol acceptance remains independently required. These additions do not force ranking, replace old aliases or change cloud/free tiers.
 - **lightweight**: models containing `mini`, `small`, `tiny`, `phi`, `gemma:2`, `gemma3`, `smol`
 - **vision**: subset of `lightweight` models that also have the `vision` capability (from `ollama show`)
 - **audio**: subset of `lightweight` models that also have the `audio` capability (from `ollama show`)
