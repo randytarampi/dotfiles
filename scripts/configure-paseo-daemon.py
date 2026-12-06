@@ -10,6 +10,8 @@ floors are evaluated against.
 import argparse
 import json
 import os
+import plistlib
+import shlex
 from pathlib import Path
 import re
 import shutil
@@ -23,7 +25,7 @@ from cli_helpers import add_common_args  # noqa: E402
 
 GATE = "DOTFILES_RUN_PASEO_DAEMON_SETUP"
 VERSION_RE = re.compile(r"(?:paseo\s+)?v?(\d+)\.(\d+)\.(\d+)")
-BREW_NODE = Path("/opt/homebrew/bin/node")
+DRIFT_EXIT = 2  # A proven mismatch; unknown identity is exit 1.
 
 
 def version_tuple(value):
@@ -69,12 +71,61 @@ def cli_version(paseo, run=subprocess.run):
     return version_tuple(result.stdout) if result.returncode == 0 else None
 
 
-def current_node(*, which=shutil.which, exists=os.path.exists):
-    """The Node the managed wrapper execs on its next launch."""
-    if exists(BREW_NODE):
-        return Path(realpath(BREW_NODE))
-    found = which("node")
-    return Path(realpath(found)) if found else None
+def current_node(*, paseo=None, state=None, which=shutil.which, exists=os.path.exists):
+    """The executable that starts the selected Paseo CLI, not an arbitrary Brew Node."""
+    declared = str((state or {}).get("cliNode") or "").strip()
+    if declared:
+        return (
+            Path(realpath(declared))
+            if Path(declared).is_absolute() and exists(declared)
+            else None
+        )
+    if not paseo:
+        return None
+    try:
+        # npm creates an env-node shebang; other launchers are UNKNOWN, not a
+        # reason to restart a daemon that may use a different installation.
+        with Path(realpath(paseo)).open("rb") as stream:
+            shebang = stream.readline(256).decode("utf-8").strip()
+        if not shebang.startswith("#!"):
+            return None
+        tokens = shlex.split(shebang[2:])
+    except (OSError, UnicodeError, ValueError):
+        return None
+    if not tokens:
+        return None
+    if Path(tokens[0]).name == "env":
+        args = [arg for arg in tokens[1:] if arg not in ("-S", "--")]
+        if not args or args[0] != "node":
+            return None
+        candidate = which("node")
+    elif Path(tokens[0]).name == "node":
+        candidate = tokens[0]
+    else:
+        return None
+    return Path(realpath(candidate)) if candidate and exists(candidate) else None
+
+
+def classify_state(state, *, node, cli, exists=os.path.exists):
+    """Separate proof of drift from missing/untrusted identity evidence."""
+    reported = str(state.get("daemonNode") or "").strip()
+    daemon_version = version_tuple(state.get("daemonVersion"))
+    reasons = stale_reasons(state, node=node, cli=cli, exists=exists)
+    if state.get("desktopManaged"):
+        return "unknown", ["Paseo Desktop owns the daemon"]
+    if state.get("connectedDaemon") not in (None, "reachable"):
+        return "unknown", ["daemon cannot be reached to verify identity"]
+    if (
+        not Path(reported).is_absolute()
+        or node is None
+        or not exists(node)
+        or cli is None
+        or daemon_version is None
+    ):
+        return "unknown", ["Node or version identity could not be verified"]
+    if reasons:
+        return "stale", reasons
+    return "current", []
 
 
 def stale_reasons(state, *, node, cli, exists=os.path.exists):
@@ -101,14 +152,17 @@ def supervisor_unit(directory, suffix, needles):
     directory = Path(directory)
     if not directory.is_dir():
         return None
+    matches = []
     for path in sorted(directory.glob("*" + suffix)):
         try:
-            text = path.read_text(encoding="utf-8", errors="ignore")
+            content = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if any(needle in text for needle in needles):
-            return path
-    return None
+        if any(needle in content for needle in needles):
+            matches.append(path)
+    if len(matches) > 1:
+        raise ValueError("multiple possible Paseo supervisor units; inspect manually")
+    return matches[0] if matches else None
 
 
 def launchd_label(home):
@@ -117,7 +171,16 @@ def launchd_label(home):
         ".plist",
         (".paseo/launchd-daemon.sh", "paseo daemon run"),
     )
-    return unit.stem if unit is not None else None
+    if unit is None:
+        return None
+    try:
+        payload = plistlib.loads(unit.read_bytes())
+    except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+        raise ValueError("Paseo LaunchAgent cannot be parsed; refusing guessed label")
+    label = payload.get("Label") if isinstance(payload, dict) else None
+    if not isinstance(label, str) or not label.strip():
+        raise ValueError("Paseo LaunchAgent is missing its Label")
+    return label
 
 
 def systemd_unit(home):
@@ -129,37 +192,39 @@ def systemd_unit(home):
     return unit.name if unit is not None else None
 
 
-def restart(paseo, *, home, platform, uid=os.getuid(), run=subprocess.run):
-    """Bounce the supervisor, falling back to the native command."""
-    actions = []
+def restart(paseo, *, home, platform, uid=None, run=subprocess.run):
+    """Restart only the selected supervisor; never hide a failed operation."""
+    if platform != "darwin" and not platform.startswith("linux"):
+        raise ValueError("Paseo daemon restart is unsupported on this platform")
 
-    def attempt(argv):
-        try:
-            code = run(  # nosec B603 - fixed supervisor argv; no shell.
-                argv,
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-            ).returncode
-        except (OSError, subprocess.SubprocessError):
-            code = -1
-        actions.append(" ".join(argv[1:]) + " -> " + str(code))
-        return code
-
+    argv = [paseo, "daemon", "restart"]
     if platform == "darwin":
         label = launchd_label(home)
-        if (
-            label
-            and attempt(["launchctl", "kickstart", "-k", f"gui/{uid}/{label}"]) == 0
-        ):
-            return actions
-    elif platform.startswith("linux"):
+        if label:
+            effective_uid = os.getuid() if uid is None else uid
+            argv = ["launchctl", "kickstart", "-k", f"gui/{effective_uid}/{label}"]
+    else:
         unit = systemd_unit(home)
-        if unit and attempt(["systemctl", "--user", "restart", unit]) == 0:
-            return actions
-    attempt([paseo, "daemon", "restart"])
-    return actions
+        if unit:
+            argv = ["systemctl", "--user", "restart", unit]
+    try:
+        code = run(  # nosec B603 - fixed native/supervisor argv; no shell.
+            argv, capture_output=True, text=True, timeout=120, check=False
+        ).returncode
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError("restart command failed: " + type(error).__name__) from error
+    if code != 0:
+        raise ValueError("restart command returned exit " + str(code))
+    return [" ".join(argv[1:]) + " -> 0"]
+
+
+def fresh_instance(before, after):
+    """Use status-reported supervisor/worker identity, never versions alone."""
+    for key in ("pid", "startedAt", "workerPid"):
+        old, new = before.get(key), after.get(key)
+        if old is not None and new is not None and old != new:
+            return True
+    return False
 
 
 def wait_for_current(
@@ -167,6 +232,7 @@ def wait_for_current(
     *,
     node,
     cli,
+    before=None,
     attempts=30,
     interval=1,
     run=subprocess.run,
@@ -178,8 +244,9 @@ def wait_for_current(
         if (
             state is not None
             and state.get("localDaemon") == "running"
-            and str(state.get("daemonNode") or "").strip()
-            and not stale_reasons(state, node=node, cli=cli, exists=exists)
+            and classify_state(state, node=node, cli=cli, exists=exists)[0] == "current"
+            and before is not None
+            and fresh_instance(before, state)
         ):
             return state
         sleep(interval)
@@ -206,25 +273,23 @@ def main(argv=None):
     if state.get("localDaemon") != "running":
         print("Paseo daemon is not running; start it from Paseo")
         return 0 if not args.apply else 1
-    reported = str(state.get("daemonNode") or "").strip()
-    node = current_node()
+    node = current_node(paseo=paseo, state=state)
     cli = cli_version(paseo)
-    reasons = stale_reasons(state, node=node, cli=cli)
-    if reasons:
+    status, reasons = classify_state(state, node=node, cli=cli)
+    if status == "stale":
         print("Restart required: " + "; ".join(reasons))
-    elif not reported:
-        print(
-            "Paseo daemon reports no Node binary; cannot verify identity",
-            file=sys.stderr,
-        )
+    elif status == "unknown":
+        print("Paseo daemon identity UNKNOWN: " + "; ".join(reasons), file=sys.stderr)
     else:
         print("Paseo daemon matches the installed Node and CLI")
     if not args.apply:
-        if reasons:
+        if status == "stale":
             print("Run make paseo-daemon-restart with " + GATE + "=1")
-            return 1
-        return 0 if reported else 1
+            return DRIFT_EXIT
+        return 0 if status == "current" else 1
     if args.dry_run:
+        if status == "unknown":
+            return 1
         print("Would restart the Paseo daemon through its supervisor")
         return 0
     if os.environ.get(GATE) != "1":
@@ -235,21 +300,18 @@ def main(argv=None):
             file=sys.stderr,
         )
         return 1
+    if status == "unknown":
+        print("Paseo daemon restart refused: unknown identity", file=sys.stderr)
+        return 1
     try:
-        if state.get("desktopManaged"):
-            raise ValueError(
-                "daemon is managed by the Paseo desktop app; restart it there"
-            )
-        if not reported or node is None:
-            raise ValueError(
-                "cannot verify the daemon Node identity; refusing to restart"
-            )
-        home = os.environ.get("PASEO_HOME", str(Path.home() / ".paseo"))
-        actions = restart(paseo, home=home, platform=sys.platform)
-        settled = wait_for_current(paseo, node=node, cli=cli)
+        # PASEO_HOME is native *data* state, never the OS home containing
+        # LaunchAgents/systemd services.
+        actions = restart(paseo, home=Path.home(), platform=sys.platform)
+        settled = wait_for_current(paseo, node=node, cli=cli, before=state)
         if settled is None:
             raise ValueError(
-                "daemon did not converge after restart (" + "; ".join(actions) + ")"
+                "daemon did not converge to a fresh instance after restart ("
+                + "; ".join(actions) + ")"
             )
         print(
             "Paseo daemon restarted: node="

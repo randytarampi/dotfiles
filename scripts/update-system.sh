@@ -143,13 +143,15 @@ if command -v paseo >/dev/null 2>&1; then
   if paseo_daemon_state="$(python3 "$SCRIPT_DIR/configure-paseo-daemon.py" 2>&1)"; then
     info "$paseo_daemon_state"
     ran_lanes+=("Paseo daemon")
-  elif [[ "${DOTFILES_RUN_PASEO_DAEMON_SETUP:-0}" == "1" ]]; then
-    warn "$paseo_daemon_state"
-    run_update "Paseo daemon" python3 "$SCRIPT_DIR/configure-paseo-daemon.py" --apply
   else
+    paseo_daemon_code=$?
     warn "$paseo_daemon_state"
-    warn "Paseo daemon needs attention; set DOTFILES_RUN_PASEO_DAEMON_SETUP=1 or run make paseo-daemon-restart"
-    warned_lanes+=("Paseo daemon")
+    if [[ "$paseo_daemon_code" == "2" && "${DOTFILES_RUN_PASEO_DAEMON_SETUP:-0}" == "1" ]]; then
+      run_update "Paseo daemon" python3 "$SCRIPT_DIR/configure-paseo-daemon.py" --apply
+    else
+      warn "Paseo daemon needs attention (drift or UNKNOWN); inspect with make paseo-daemon-check before restarting"
+      warned_lanes+=("Paseo daemon")
+    fi
   fi
 else
   skipped_lanes+=("Paseo daemon")
