@@ -77,7 +77,7 @@ def test_missing_new_model_capabilities_do_not_create_chat_or_solo_routes(
     }
     categories = []
     selected = resolve(models, details, observer=categories.append)
-    if {"completion", "tools"}.issubset(set(capabilities)):
+    if {"completion", "thinking", "tools"}.issubset(set(capabilities)):
         assert selected["code-gen"] == "omlx/" + QWEN
     else:
         assert selected.get("code-gen") != "omlx/" + QWEN
