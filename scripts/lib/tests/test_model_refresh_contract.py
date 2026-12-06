@@ -176,9 +176,10 @@ def test_fable_52_replaces_active_seats_without_discarding_legacy_option():
         assert registry["council"]["presets"][tier]["alpha"]["model"] == (
             "anthropic/claude-fable-5-2"
         )
-        assert registry["_tiers"][tier]["council"]["presets"][tier][
-            "alpha"
-        ]["model"] == "anthropic/claude-fable-5-2"
+        assert (
+            registry["_tiers"][tier]["council"]["presets"][tier]["alpha"]["model"]
+            == "anthropic/claude-fable-5-2"
+        )
     assert isclose(rates["claude-fable-5-2"]["input_cost_per_token"], 8e-6)
     assert isclose(rates["claude-fable-5-2"]["output_cost_per_token"], 4e-5)
     assert isclose(rates["claude-fable-5-2"]["cache_read_input_token_cost"], 2e-7)
