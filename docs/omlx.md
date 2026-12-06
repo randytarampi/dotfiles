@@ -95,7 +95,7 @@ The repository pins `mcp.expose_tools = false` in the managed settings writer (u
 
 ### Engine-agnostic local pool
 
-“Local” means the combined pool of all models served by configured local engines; selection does not distinguish Ollama from oMLX. Adding another engine such as LM Studio requires a discovery module plus one `LOCAL_ENGINES` registry entry covering its endpoint, metadata, audio, and Caddy contracts, plus hash triggers, tests, and any relevant allowlists; consumers iterate those registry contracts and remain unchanged. Model drift checking is also automatically covered by the registry dispatch. Per-engine app pinning belongs to that engine's launcher, for example `omlx launch codex`, `omlx launch claude`, or `omlx launch hermes`. Generated provider blocks remain separate because each endpoint needs its own base URL.
+“Local” means the combined pool of all models served by configured local engines; selection does not distinguish Ollama from oMLX. Adding another engine such as LM Studio requires a discovery module plus one `LOCAL_ENGINES` registry entry covering its endpoint, metadata, audio, and Caddy contracts, plus hash triggers, tests, and any relevant allowlists; consumers iterate those registry contracts and remain unchanged. Model drift checking is also automatically covered by the registry dispatch. Namespaced Hugging Face model IDs such as `Jundot/Hy4-oQ4h-mtp` are preserved through metadata lookup and per-model profiles; tools and vision still require runtime qualification. Per-engine app pinning belongs to that engine's launcher, for example `omlx launch codex`, `omlx launch claude`, or `omlx launch hermes`. Generated provider blocks remain separate because each endpoint needs its own base URL.
 
 | Tool | oMLX integration |
 |------|------------------|
@@ -164,10 +164,6 @@ Download and manage models through the admin UI at `http://<OMLX_HOST>:<OMLX_POR
 - The embeddings API: it is documented and exposed, but has no repository consumer today.
 
 Existing installs: persisted `server.port` wins when `OMLX_PORT` is unset; align via `OMLX_PORT=<your port>`.
-
-## Qwen4 / Flint 1.1 (December 2026)
-
-For owner-qualified native oMLX v0.8.5 local inference, use the [Qwen4/Flint 1.1 rollout](local-qwen4-rollout.md). The Qwen4 oQ4e MTP checkpoint is a distinct revision from any Ollama tag. Do not equate reported MLX peak with host-wide memory use, assume vision/tool support without a real request, enable global trust-remote-code, or force pinning/offload/concurrency through tracked dotfiles. oMLX model preferences remain dashboard/per-host owner state. Keep Splash available for supported older models; the Qwen4 route uses the native engine initially. No speech, embedding, reranker or private model weights are migrated by source configuration.
 
 ## Splash (external engine)
 
