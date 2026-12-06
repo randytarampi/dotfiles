@@ -132,8 +132,9 @@ def get_model_details(model_name: str, provider: str = "ollama") -> dict:
                 capabilities = [cap for cap in capabilities if cap != "tools"]
         model_type = status.get("model_type")
         context_length = (
-            status.get("context_length")
+            status.get("model_context_length")
             or status.get("max_context_window")
+            or status.get("context_length")
             or status.get("max_model_len")
         )
         is_moe = status.get("is_moe")
@@ -152,6 +153,7 @@ def get_model_details(model_name: str, provider: str = "ollama") -> dict:
             "architecture": status.get("architecture"),
             "embedding_length": status.get("embedding_length"),
             "context_length": context_length,
+            "max_output_tokens": status.get("max_tokens"),
             "quantization": status.get("quantization"),
             "is_moe": (
                 bool(is_moe)

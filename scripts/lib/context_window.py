@@ -100,12 +100,12 @@ def resolve_local_context(
     An explicit client ceiling never wins over a smaller configured server
     cap. When neither cap is supplied the documented default applies.
     """
-    caps = [
-        positive_int(cap)
-        for cap in (client_ceiling, server_cap)
-        if positive_int(cap) is not None
-    ]
-    ceiling = min(caps) if caps else default_ceiling
+    # The per-client default applies even when the daemon has a larger cap.
+    # Only an explicit positive client setting may raise that default.
+    client_cap = positive_int(client_ceiling) or positive_int(default_ceiling)
+    server_limit = positive_int(server_cap)
+    caps = [cap for cap in (client_cap, server_limit) if cap is not None]
+    ceiling = min(caps) if caps else DEFAULT_CLIENT_CONTEXT_CEILING
     return resolve_context_window(native, ceiling)
 
 

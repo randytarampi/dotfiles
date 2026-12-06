@@ -106,6 +106,12 @@ def test_local_ollama_context_client_cannot_exceed_server(monkeypatch):
     assert configure.local_ollama_context(1048576) == 32768
 
 
+def test_large_ollama_server_cap_does_not_override_default(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "262144")
+    assert configure.local_ollama_context(1048576) == 131072
+
+
 def test_build_local_provider_adds_effective_limits(monkeypatch):
     engine = {
         "chat_model_types": None,

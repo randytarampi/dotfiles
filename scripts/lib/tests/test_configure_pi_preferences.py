@@ -587,6 +587,41 @@ def test_small_host_compaction_does_not_force_eight_k(monkeypatch, ceiling, expe
         assert configure_pi._compaction_tokens(["omlx/Qwen4"]) == expected
 
 
+def test_large_ollama_server_cap_does_not_override_client_default(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "262144")
+    assert configure_pi.resolve_effective_context_window(1048576, "ollama") == 131072
+
+
+def test_pi_entry_honours_selected_engine_output_cap(monkeypatch):
+    configure_pi._model_details_cache.clear()
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.setattr(
+        configure_pi,
+        "get_model_details",
+        lambda name, provider="ollama": {
+            "context_length": 1048576,
+            "max_output_tokens": 512,
+            "capabilities": ["completion", "tools"],
+        },
+    )
+    monkeypatch.setattr(
+        configure_pi,
+        "resolve_engine",
+        lambda provider: {"details_provider_arg": True},
+    )
+    entry = configure_pi.model_entry("Qwen4", local=True, provider="omlx")
+    assert entry["contextWindow"] == 131072
+    assert entry["maxTokens"] == 512
+
+
+def test_short_native_window_compaction_never_overreserves(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    with patch.object(configure_pi, "_native_context", return_value=512):
+        reserve = configure_pi._compaction_tokens(["omlx/short-model"])
+    assert 0 < reserve < 512
+
+
 def codified_settings():
     """Fresh-install settings matching the codified defaults in configure-pi.py."""
     return {
