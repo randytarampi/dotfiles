@@ -95,7 +95,7 @@ The repository pins `mcp.expose_tools = false` in the managed settings writer (u
 
 ### Engine-agnostic local pool
 
-“Local” means the combined pool of all models served by configured local engines; selection does not distinguish Ollama from oMLX. Adding another engine such as LM Studio requires a discovery module plus one `LOCAL_ENGINES` registry entry covering its endpoint, metadata, audio, and Caddy contracts, plus hash triggers, tests, and any relevant allowlists; consumers iterate those registry contracts and remain unchanged. Model drift checking is also automatically covered by the registry dispatch. Per-engine app pinning belongs to that engine's launcher, for example `omlx launch codex`, `omlx launch claude`, or `omlx launch hermes`. Generated provider blocks remain separate because each endpoint needs its own base URL.
+“Local” means the combined pool of all models served by configured local engines; selection does not distinguish Ollama from oMLX. Adding another engine such as LM Studio requires a discovery module plus one `LOCAL_ENGINES` registry entry covering its endpoint, metadata, audio, and Caddy contracts, plus hash triggers, tests, and any relevant allowlists; consumers iterate those registry contracts and remain unchanged. Model drift checking is also automatically covered by the registry dispatch. Namespaced model IDs retain their publisher prefix through metadata lookup and per-model profiles; tools and vision still require runtime qualification. Per-engine app pinning belongs to that engine's launcher, for example `omlx launch codex`, `omlx launch claude`, or `omlx launch hermes`. Generated provider blocks remain separate because each endpoint needs its own base URL.
 
 | Tool | oMLX integration |
 |------|------------------|

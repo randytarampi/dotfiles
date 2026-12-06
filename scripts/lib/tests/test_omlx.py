@@ -3580,3 +3580,58 @@ def test_openwebui_speech_locator_consumes_pinned_candidate_order(monkeypatch):
         openwebui._audio_locator(
             Operation.STT, candidates, ("http://127.0.0.1:8765/v1", "OMLX_API_KEY")
         )
+
+
+@pytest.mark.parametrize(
+    ("tool_metadata", "eligible"),
+    [
+        (
+            {"supports_tools": False, "tool_support": True, "capabilities": ["tools"]},
+            False,
+        ),
+        ({"supports_tools": False}, False),
+        ({}, False),
+        ({"supports_tools": True}, True),
+        ({"capabilities": ["tools"]}, True),
+    ],
+)
+def test_strict_omlx_uses_selected_engine_tool_evidence(tool_metadata, eligible):
+    model = "Inkling-sample-20B"
+    fallback = "mellum:6b"
+    status = {"model_type": "vlm", "enable_thinking": True, **tool_metadata}
+    records = [{"name": model, "provider": "omlx", "model_type": "vlm"}]
+    pool = local_engines.merge_local_pools(
+        [
+            {"name": model, "provider": "ollama"},
+            {"name": fallback, "provider": "ollama"},
+        ],
+        [("omlx", records)],
+    )
+    assert records[0]["equivalent_ollama_names"] == [model]
+    with (
+        patch.dict(
+            local_engines.LOCAL_ENGINES["omlx"],
+            {
+                "metadata_lookup": lambda name: status,
+                "metadata_capabilities": omlx.map_omlx_capabilities,
+            },
+        ),
+        patch.dict(
+            local_engines.LOCAL_ENGINES["ollama"],
+            {
+                "metadata_lookup": lambda name: {
+                    "model_type": "llm",
+                    "param_count": 6 if name == fallback else 20,
+                    "capabilities": ["completion", "thinking", "tools", "vision"],
+                },
+            },
+        ),
+    ):
+        selected = tier_resolve.resolve_roles_from_list(pool)
+    route = f"omlx/{model}"
+    assert (route in selected.values()) is eligible
+    if eligible:
+        assert selected["code-gen"] == route
+        assert selected["vision"] == route
+    else:
+        assert selected["code-gen"] == f"ollama/{fallback}"

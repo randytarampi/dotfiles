@@ -92,7 +92,7 @@ def map_omlx_capabilities(model_entry):
         or model_entry.get("tool_support") is False
     ):
         capabilities.discard("tools")
-    if (
+    elif (
         model_entry.get("supports_tools") is True
         or model_entry.get("tool_support") is True
     ):

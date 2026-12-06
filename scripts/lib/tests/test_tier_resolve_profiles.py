@@ -522,3 +522,419 @@ def test_solo_only_model_keeps_its_engine_route(duplicate_position):
     assert resolved["vision"] == "ollama/gemma4:12b"
     assert resolved["lightweight"] == "ollama/gemma4:12b"
     assert resolved["solo"] == f"omlx/{qwen}"
+
+
+@pytest.mark.parametrize(
+    "family,model_type",
+    (
+        ("Qwen4", "vlm"),
+        ("Flint", "llm"),
+        ("Flint-v1.1", "llm"),
+        ("Inkling", "vlm"),
+        ("ERNIE", "llm"),
+        ("DeepSeek", "vlm"),
+        ("Hy4", "vlm"),
+        ("Hy4-flash", "vlm"),
+        ("GLM", "vlm"),
+        ("Qwen3", "vlm"),
+        ("Qwen3.8-Flash-Next", "vlm"),
+        ("Agents", "llm"),
+        ("Glimmer", "llm"),
+        ("Hy3", "vlm"),
+        ("North", "llm"),
+    ),
+)
+def test_curated_local_family_supports_namespaced_discovery(family, model_type):
+    model_id = f"example-org/{family}-sample"
+    details = {
+        "param_count": 35,
+        "is_moe": True,
+        "capabilities": ["completion", "thinking", "tools"],
+    }
+    if model_type == "vlm":
+        details["capabilities"].append("vision")
+    seen = []
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": model_type}],
+            category_observer=seen.append,
+        )
+    assert [entry["name"] for entry in seen[0]["code-gen"]] == [model_id]
+    assert selected["code-gen"] == "omlx/" + model_id
+    if model_type == "vlm":
+        assert [m["name"] for m in seen[0]["solo"]] == [model_id]
+        assert selected["vision"] == "omlx/" + model_id
+    else:
+        assert not seen[0]["solo"]
+        assert not selected.get("vision")
+
+
+@pytest.mark.parametrize(
+    "capabilities",
+    (
+        [],
+        ["completion", "tools"],
+        ["completion", "thinking"],
+        ["thinking", "tools"],
+    ),
+)
+def test_curated_local_models_need_all_reported_chat_capabilities(capabilities):
+    model_id = "example-org/Inkling-sample"
+    seen = []
+    details = {"param_count": 20, "capabilities": capabilities, "is_moe": False}
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": "vlm"}],
+            category_observer=seen.append,
+        )
+    assert not seen[0]["code-gen"]
+    assert not seen[0]["solo"]
+    assert selected.get("code-gen") != "omlx/" + model_id
+
+
+@pytest.mark.parametrize(
+    "wire_id",
+    (
+        "example-org/Inkling-sample",
+        "omlx/example-org/Hy4-sample",
+    ),
+)
+def test_omlx_metadata_lookup_preserves_huggingface_namespaced_ids(wire_id):
+    seen = []
+    engine = {
+        "metadata_lookup": lambda model: (
+            seen.append(model)
+            or {
+                "model_type": "vlm",
+                "param_count": 35,
+                "capabilities": ["vision", "thinking"],
+                "supports_tools": True,
+            }
+        ),
+        "metadata_capabilities": lambda details: {"tools", "completion"},
+    }
+    with patch.object(tier_resolve, "resolve_engine", return_value=engine):
+        details = tier_resolve.get_model_details(wire_id, provider="omlx")
+    expected = wire_id.removeprefix("omlx/")
+    assert seen == [expected]
+    assert {"vision", "thinking", "tools", "completion"} <= set(details["capabilities"])
+
+
+@pytest.mark.parametrize("profile", [None, "quiet", "balanced", "loud"])
+@pytest.mark.parametrize("reuse", [False, True])
+def test_curated_visual_model_without_thinking_is_observer_only(profile, reuse):
+    model_id = "example-org/Inkling-sample"
+    details = {
+        "param_count": 20,
+        "is_moe": False,
+        "capabilities": ["completion", "tools", "vision"],
+    }
+    categories = []
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": "vlm"}],
+            category_observer=categories.append,
+            profile=profile,
+            moe_codegen_reuse=reuse,
+        )
+    assert selected == {"vision": "omlx/" + model_id}
+    assert not any(categories[0].values())
+
+
+def test_curated_model_without_vision_never_fills_observer():
+    model_id = "example-org/Hy4-flash-sample"
+    details = {
+        "param_count": 20,
+        "is_moe": False,
+        "capabilities": ["completion", "thinking", "tools"],
+    }
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": "llm"}]
+        )
+    assert selected.get("vision") != "omlx/" + model_id
+
+
+@pytest.mark.parametrize("profile", [None, "quiet", "balanced", "loud"])
+@pytest.mark.parametrize("reuse", [False, True])
+def test_observer_only_cannot_take_worker_or_council_seats(profile, reuse):
+    visual = "example-org/Inkling-sample"
+    worker = "mellum:6b"
+    details = {
+        visual: {
+            "param_count": 20,
+            "capabilities": ["completion", "tools", "vision"],
+        },
+        worker: {
+            "param_count": 6,
+            "capabilities": ["completion", "thinking", "tools"],
+        },
+    }
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details[name],
+    ):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": visual, "provider": "omlx", "model_type": "vlm"}, worker],
+            profile=profile,
+            moe_codegen_reuse=reuse,
+        )
+    assert selected["vision"] == f"omlx/{visual}"
+    assert all(
+        ref == f"ollama/{worker}" for role, ref in selected.items() if role != "vision"
+    )
+    for category in ("reasoning", "code-gen", "lightweight"):
+        for suffix in ("", "_2", "_3"):
+            assert selected[category + suffix] == f"ollama/{worker}"
+
+
+@pytest.mark.parametrize(
+    "name", ["deepseek-coder:7b", "qwen3-coder:7b", "qwen3.8-coder:7b"]
+)
+def test_established_coder_keeps_completion_only_contract(name):
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={"param_count": 7, "capabilities": ["completion"]},
+    ):
+        seen = []
+        result = tier_resolve.resolve_roles_from_list(
+            [name], category_observer=seen.append
+        )
+    assert result["code-gen"] == f"ollama/{name}"
+    assert [entry["name"] for entry in seen[0]["code-gen"]] == [name]
+
+
+@pytest.mark.parametrize("name", ["deepseek-r1:7b", "deepseek-reasoning:7b"])
+def test_reasoning_tagged_deepseek_keeps_reasoning_primary(name):
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={
+            "param_count": 7,
+            "capabilities": ["completion", "thinking", "tools"],
+        },
+    ):
+        seen = []
+        result = tier_resolve.resolve_roles_from_list(
+            [name], category_observer=seen.append
+        )
+    assert result["reasoning"] == f"ollama/{name}"
+    assert seen[0]["reasoning"][0]["name"] == name
+    assert seen[0]["reasoning"][0]["primary_category"] == "reasoning"
+
+
+def test_explicit_coder_name_wins_over_reasoning_tag():
+    name = "deepseek-r1-coder:7b"
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={
+            "param_count": 7,
+            "capabilities": ["completion", "thinking", "tools"],
+        },
+    ):
+        seen = []
+        tier_resolve.resolve_roles_from_list([name], category_observer=seen.append)
+    assert seen[0]["code-gen"][0]["name"] == name
+    assert seen[0]["code-gen"][0]["primary_category"] == "code-gen"
+
+
+@pytest.mark.parametrize(
+    "name", ["Qwen4-coder", "Flint-thinking", "Qwen3.8-Flash-Next"]
+)
+def test_new_family_markers_do_not_bypass_strict_admission(name):
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={"param_count": 20, "capabilities": ["completion", "tools"]},
+    ):
+        assert not tier_resolve.resolve_roles_from_list([name])
+
+
+@pytest.mark.parametrize(
+    "name", ["Northstar-20B", "Agentship-20B", "Qwen4-100B-thinking/example-20B"]
+)
+def test_family_and_publisher_boundaries(name):
+    assert tier_resolve.extract_param_count(name) == 20
+    worker = "mellum:6b"
+    seen = []
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={
+            "param_count": 20,
+            "capabilities": ["completion", "thinking", "tools"],
+        },
+    ):
+        tier_resolve.resolve_roles_from_list(
+            [name, worker], category_observer=seen.append
+        )
+    assert [entry["name"] for entry in seen[0]["code-gen"]] == [worker]
+
+
+def test_same_id_on_different_engines_keeps_selected_route():
+    model = "inkling-sample"
+
+    def details(name, provider="ollama"):
+        assert name == model
+        return {
+            "param_count": 20,
+            "capabilities": (
+                ["completion", "thinking", "tools"]
+                if provider == "ollama"
+                else ["completion", "tools", "vision"]
+            ),
+        }
+
+    with patch.object(tier_resolve, "get_model_details", side_effect=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [
+                {"name": model, "provider": "ollama"},
+                {"name": model, "provider": "omlx", "model_type": "vlm"},
+            ]
+        )
+    assert selected["code-gen"] == f"ollama/{model}"
+    assert selected["vision"] == f"omlx/{model}"
+    assert selected["lightweight_2"] == f"ollama/{model}"
+
+
+def test_same_id_on_different_engines_keeps_qualified_solo():
+    model = "inkling-sample"
+
+    def details(name, provider="ollama"):
+        assert name == model
+        caps = ["completion", "thinking", "tools"]
+        if provider == "omlx":
+            caps.append("vision")
+        return {"param_count": 20, "capabilities": caps}
+
+    with patch.object(tier_resolve, "get_model_details", side_effect=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [
+                {"name": model, "provider": "ollama"},
+                {"name": model, "provider": "omlx", "model_type": "vlm"},
+            ]
+        )
+    assert selected["solo"] == f"omlx/{model}"
+
+
+@pytest.mark.parametrize(
+    "name", ["Qwen4-Thinking", "Flint-reasoning", "deepseek-r1:7b"]
+)
+@pytest.mark.parametrize("caps", [[], ["thinking", "tools"], ["completion", "tools"]])
+def test_strict_reasoning_requires_selected_engine_worker_capabilities(name, caps):
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={"param_count": 20, "capabilities": caps},
+    ):
+        selected = tier_resolve.resolve_roles_from_list([name])
+    assert selected == {}
+
+
+def test_strict_reasoning_keeps_qualified_reusable_worker():
+    name = "Qwen4-Thinking"
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={
+            "param_count": 20,
+            "capabilities": ["completion", "thinking", "tools"],
+        },
+    ):
+        selected = tier_resolve.resolve_roles_from_list([name])
+    assert selected["reasoning"] == f"ollama/{name}"
+    assert selected["code-gen"] == f"ollama/{name}"
+
+
+def test_strict_reasoning_does_not_borrow_vision_from_other_engine():
+    name = "Qwen4-Thinking"
+
+    def details(_name, provider="ollama"):
+        caps = ["completion", "thinking", "tools"]
+        if provider == "ollama":
+            caps.append("vision")
+        return {"param_count": 20, "capabilities": caps}
+
+    seen = []
+    with patch.object(tier_resolve, "get_model_details", side_effect=details):
+        tier_resolve.resolve_roles_from_list(
+            [
+                {
+                    "name": name,
+                    "provider": "omlx",
+                    "model_type": "llm",
+                    "equivalent_ollama_names": [name],
+                }
+            ],
+            category_observer=seen.append,
+        )
+    assert len(seen) == 1
+    assert seen[0]["solo"] == []
+
+
+@pytest.mark.parametrize("name", ["Qwen4-Thinking", "Flint-reasoning"])
+@pytest.mark.parametrize("profile", [None, "quiet", "balanced", "loud"])
+@pytest.mark.parametrize("reuse", [False, True])
+def test_strict_reasoning_visual_without_thinking_is_observer_only(
+    name, profile, reuse
+):
+    model_id = f"example-org/{name}"
+    worker = "mellum:6b"
+    details = {
+        model_id: {
+            "param_count": 20,
+            "capabilities": ["completion", "tools", "vision"],
+            "is_moe": False,
+        },
+        worker: {
+            "param_count": 6,
+            "capabilities": ["completion", "thinking", "tools"],
+            "is_moe": False,
+        },
+    }
+    for fleet in (
+        [{"name": model_id, "provider": "omlx", "model_type": "vlm"}],
+        [{"name": model_id, "provider": "omlx", "model_type": "vlm"}, worker],
+    ):
+        with patch.object(
+            tier_resolve,
+            "get_model_details",
+            side_effect=lambda n, provider="ollama": details[n],
+        ):
+            selected = tier_resolve.resolve_roles_from_list(
+                fleet, profile=profile, moe_codegen_reuse=reuse
+            )
+        assert selected["vision"] == f"omlx/{model_id}"
+        assert all(
+            ref != f"omlx/{model_id}"
+            for seat, ref in selected.items()
+            if seat != "vision"
+        )
+        if len(fleet) == 1:
+            assert selected == {"vision": f"omlx/{model_id}"}
+
+
+@pytest.mark.parametrize("name", ["Qwen4-Thinking", "Flint-reasoning"])
+@pytest.mark.parametrize("profile", [None, "quiet", "balanced", "loud"])
+@pytest.mark.parametrize("reuse", [False, True])
+def test_fully_qualified_strict_reasoning_vlm_still_gets_observer(name, profile, reuse):
+    model_id = f"example-org/{name}"
+    details = {
+        "param_count": 20,
+        "is_moe": False,
+        "capabilities": ["completion", "thinking", "tools", "vision"],
+    }
+    seen = []
+    with patch.object(tier_resolve, "get_model_details", return_value=details):
+        selected = tier_resolve.resolve_roles_from_list(
+            [{"name": model_id, "provider": "omlx", "model_type": "vlm"}],
+            profile=profile,
+            moe_codegen_reuse=reuse,
+            category_observer=seen.append,
+        )
+    assert selected["vision"] == f"omlx/{model_id}"
+    assert selected["reasoning"] == f"omlx/{model_id}"
+    assert [m["name"] for m in seen[0]["solo"]] == [model_id]
