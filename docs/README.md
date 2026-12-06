@@ -68,15 +68,7 @@ this file (or linked from one that is).
 - [chat-frontend.md](chat-frontend.md) — Open WebUI reconciler and deployment wiring
 - [voice.md](voice.md) — voice plugin, tier-aware STT/TTS
 - [basic-memory.md](basic-memory.md) — shared MCP memory
-- [paseo-security.md](paseo-security.md) — Paseo security model and owner-only runbook
-- [paseo-acp.md](paseo-acp.md) — Paseo ACP provider registration
-- [paseo-mcp.md](paseo-mcp.md) — Paseo MCP service activation
-- [paseo-voice.md](paseo-voice.md) — Paseo speech routes
-- [paseo-metadata.md](paseo-metadata.md) — Paseo metadata generation
-- [paseo-plugins.md](paseo-plugins.md) — Paseo plugin surface
-- [paseo-litellm.md](paseo-litellm.md) — Paseo through the gateway
-- [paseo-remote.md](paseo-remote.md) — Paseo remote/hosted relay checks
-- [hermes-paseo.md](hermes-paseo.md) — Hermes selection inside Paseo
+- [paseo.md](paseo.md) — Paseo runbook: install/upgrade, security, exposure, daemon lifecycle, integrations
 
 ## Review automation and history
 
