@@ -165,6 +165,10 @@ Download and manage models through the admin UI at `http://<OMLX_HOST>:<OMLX_POR
 
 Existing installs: persisted `server.port` wins when `OMLX_PORT` is unset; align via `OMLX_PORT=<your port>`.
 
+## Qwen4 / Flint 1.1 (December 2026)
+
+For owner-qualified native oMLX v0.8.5 local inference, use the [Qwen4/Flint 1.1 rollout](local-qwen4-rollout.md). The Qwen4 oQ4e MTP checkpoint is a distinct revision from any Ollama tag. Do not equate reported MLX peak with host-wide memory use, assume vision/tool support without a real request, enable global trust-remote-code, or force pinning/offload/concurrency through tracked dotfiles. oMLX model preferences remain dashboard/per-host owner state. Keep Splash available for supported older models; the Qwen4 route uses the native engine initially. No speech, embedding, reranker or private model weights are migrated by source configuration.
+
 ## Splash (external engine)
 
 oMLX 0.7.1rc1 launches Splash — an external Metal engine serving Qwen3.8 and Qwen3.6 models with DFlash2 speculative decoding — as a separate process on the same model list, API and dashboard; vision checkpoints accept images. The brewfile installs it from `incoai/tap` next to the oMLX tap. Splash-served models appear in discovery with upstream's own typing (batched engine records); the specialized-name guard keeps non-chat entries out of chat candidates. Install notes: the formula is `incoai/tap/splash` (`/opt/homebrew`-agnostic via the shared Brewfile flow).
