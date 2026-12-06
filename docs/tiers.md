@@ -243,7 +243,7 @@ Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`
 | Role | Model | Variant |
 |------|-------|---------|
 | orchestrator | `claude-sonnet-5-5` | — |
-| oracle | `claude-fable-5-1` | xhigh |
+| oracle | `claude-fable-5-2` | xhigh |
 | librarian | `gpt-6-luna` | low |
 | explorer | `claude-haiku-5-5` | low |
 | designer | `claude-sonnet-5-5` | medium |
@@ -260,14 +260,14 @@ Anthropic-only preset with no OpenAI or Ollama Cloud providers:
 | Role | Model | Variant |
 |------|-------|---------|
 | orchestrator | `claude-sonnet-5-5` | — |
-| oracle | `claude-fable-5-1` | xhigh |
+| oracle | `claude-fable-5-2` | xhigh |
 | librarian | `claude-haiku-5-5` | low |
 | explorer | `claude-haiku-5-5` | low |
 | designer | `claude-sonnet-5-5` | medium |
 | fixer | `claude-haiku-5-5` | high |
 | observer | `claude-haiku-5-5` | low |
 
-Council agent is defined inside each preset's agent list; alpha `claude-fable-5-1`, beta `claude-sonnet-5-5`, gamma `claude-opus-5-5`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Orchestrator now uses `claude-sonnet-5-5` (swapped from opus-5 for cost optimization). Empty fallback chains by default — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
+Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `claude-sonnet-5-5`, gamma `claude-opus-5-5`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Orchestrator now uses `claude-sonnet-5-5` (swapped from opus-5 for cost optimization). Empty fallback chains by default — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
 
 ### Plus-Anthropic Tier (`plus-anthropic`)
 
@@ -276,7 +276,7 @@ OpenAI + Anthropic preset with no Ollama Cloud providers:
 | Role | Model | Variant |
 |------|-------|---------|
 | orchestrator | `openai/gpt-6.1-terra` | high |
-| oracle | `anthropic/claude-fable-5-1` | xhigh |
+| oracle | `anthropic/claude-fable-5-2` | xhigh |
 | librarian | `openai/gpt-6-luna` | low |
 | explorer | `anthropic/claude-haiku-5-5` | low |
 | designer | `anthropic/claude-sonnet-5-5` | medium |
@@ -284,7 +284,7 @@ OpenAI + Anthropic preset with no Ollama Cloud providers:
 | observer | `anthropic/claude-haiku-5-5` | low |
 | council | `anthropic/claude-opus-5-5` | xhigh |
 
-Council agent is defined inside each preset's agent list; alpha `claude-fable-5-1`, beta `gpt-6.1-terra` (high), gamma `gpt-6.2-sol`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Fallback chains mix OpenAI + Anthropic models per role — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
+Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `gpt-6.1-terra` (high), gamma `gpt-6.2-sol`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Fallback chains mix OpenAI + Anthropic models per role — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
 
 ### Plus Tier (`plus`)
 
@@ -596,7 +596,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | `claude-opus-4-8` | `high` | `xhigh` | Legacy model retained as a degraded fallback |
 | `claude-opus-4-6` | standard | — | Legacy model retained in registry only; no active Anthropic preset roles |
 | `claude-sonnet-5-5` | standard | — | Used for orchestrator (no variant), designer (medium), council beta (no variant), plus-anthropic council fallback; no synth role (opus-5-5) |
-| `claude-fable-5-1` | standard | `xhigh` | Used for oracle (xhigh, deep reasoning) and council alpha (no variant) |
+| `claude-fable-5-2` | adaptive thinking | `xhigh` | Oracle and council alpha; Fable 5.1 remains a manually selectable legacy option. Avoid non-default sampling and forced tool choice; check installed client requests. |
 | `claude-haiku-4-5` | standard | `low/high` | Legacy model retained in the catalogue; no active preset roles |
 | `claude-haiku-5-5` | standard | `low/high` | 1M context, 128K max output; librarian/explorer/observer use low, fixer uses high |
 | `claude-sonnet-4-6` | standard | `high` | Legacy model used by anthropic-sonnet profile; no active Anthropic preset roles |
