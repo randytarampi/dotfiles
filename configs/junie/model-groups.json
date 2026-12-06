@@ -153,9 +153,7 @@
     },
     "ollama-cloud-glm": {
       "provider": "ollama-cloud",
-      "primaryModel": "glm-5.3",
-      "fasterModel": "glm-5.3-flash",
-      "fasterProvider": "ollama-cloud"
+      "primaryModel": "glm-5.4"
     },
     "ollama-cloud-nemotron": {
       "provider": "ollama-cloud",
@@ -229,10 +227,6 @@
     "ollama-cloud-ergo": {
       "provider": "ollama-cloud",
       "primaryModel": "ergo"
-    },
-    "ollama-cloud-glm54": {
-      "provider": "ollama-cloud",
-      "primaryModel": "glm-5.4"
     },
     "ollama-cloud-hy4": {
       "provider": "ollama-cloud",
