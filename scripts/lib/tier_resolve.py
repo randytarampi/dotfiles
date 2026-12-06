@@ -482,8 +482,7 @@ def resolve_roles_from_list(
         )
         caps = set(details.get("capabilities", []))
         is_curated_family = any(
-            family in model["name"].lower()
-            for family in LOCAL_QUALIFIED_CODE_FAMILIES
+            family in model["name"].lower() for family in LOCAL_QUALIFIED_CODE_FAMILIES
         )
         if {"thinking", "tools"}.issubset(caps) and (
             not is_curated_family or "completion" in caps
@@ -645,8 +644,7 @@ def resolve_roles_from_list(
         # so live protocol acceptance is still a separate prerequisite.
         # Existing name-qualified families retain their established contract.
         if any(
-            family in model["name"].lower()
-            for family in LOCAL_QUALIFIED_CODE_FAMILIES
+            family in model["name"].lower() for family in LOCAL_QUALIFIED_CODE_FAMILIES
         ):
             return {"completion", "thinking", "tools"}.issubset(caps)
         return not caps or _has_required_capabilities(model, ["completion"])
