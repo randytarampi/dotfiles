@@ -202,6 +202,7 @@
       "output_cost_per_token": 0.00004,
       "cache_read_input_token_cost": 2e-7,
       "cache_creation_input_token_cost": 0.00001,
+      "cache_creation_input_token_cost_above_1hr": 0.000016,
       "max_input_tokens": 1000000,
       "max_output_tokens": 128000,
       "mode": "chat"
