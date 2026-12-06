@@ -619,13 +619,15 @@ def resolve_roles_from_list(
         caps = set(model.get("capabilities") or [])
         if model["name"] not in _code_gen_name_qualified:
             return _has_required_capabilities(model, ["thinking", "completion"])
-        # New families require affirmative tool and completion metadata.
+        # New families need reported reasoning, tool and completion flags.
+        # oMLX currently infers some capabilities from llm/vlm model_type,
+        # so live protocol acceptance is still a separate prerequisite.
         # Existing name-qualified families retain their established contract.
         if any(
             family in model["name"].lower()
             for family in ("qwen4", "flint-v1.1", "flint-1.1")
         ):
-            return {"completion", "tools"}.issubset(caps)
+            return {"completion", "thinking", "tools"}.issubset(caps)
         return not caps or _has_required_capabilities(model, ["completion"])
 
     classified["code-gen"] = [
