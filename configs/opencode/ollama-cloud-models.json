@@ -65,6 +65,15 @@
     },
     "inkling-2-small": {
       "name": "inkling-2-small"
+    },
+    "ergo": {
+      "name": "ergo"
+    },
+    "glm-5.4": {
+      "name": "glm-5.4"
+    },
+    "hy4": {
+      "name": "hy4"
     }
   }
 }
