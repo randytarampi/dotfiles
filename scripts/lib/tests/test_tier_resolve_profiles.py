@@ -537,6 +537,7 @@ def test_solo_only_model_keeps_its_engine_route(duplicate_position):
         ("Hy4-flash", "vlm"),
         ("GLM", "vlm"),
         ("Qwen3", "vlm"),
+        ("Qwen3.8-Flash-Next", "vlm"),
         ("Agents", "llm"),
         ("Glimmer", "llm"),
         ("Hy3", "vlm"),

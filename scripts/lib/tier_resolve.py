@@ -34,7 +34,6 @@ CODE_GEN_FAMILIES = (
     ("deepseek", True),
     ("hy4", True),
     ("glm", True),
-    ("qwen3", True),
     ("agents", True),
     ("glimmer", True),
     ("hy3", True),
@@ -47,6 +46,9 @@ CODE_GEN_FAMILIES = (
     ("laguna", False),
     ("ornith", False),
     ("mellum", False),
+    ("qwen3.8-flash-next", True),
+    ("qwen3.", None),
+    ("qwen3", True),
 )
 
 
