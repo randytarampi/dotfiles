@@ -614,6 +614,7 @@ def resolve_roles_from_list(
     _code_gen_name_qualified = set()
     for m in classified.get("_name_qualified_code_gen", []):
         _code_gen_name_qualified.add(m["name"])
+
     def codegen_capable(model):
         caps = set(model.get("capabilities") or [])
         if model["name"] not in _code_gen_name_qualified:
