@@ -269,6 +269,8 @@ Anthropic-only preset with no OpenAI or Ollama Cloud providers:
 
 Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `claude-sonnet-5-5`, gamma `claude-opus-5-5`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Orchestrator now uses `claude-sonnet-5-5` (swapped from opus-5 for cost optimization). Empty fallback chains by default — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
 
+Fable 5.2 migration acceptance is separate from catalogue and configuration checks. Follow the [migration guide](https://platform.claude.com/docs/en/models/fable-5-2/migration-guide): use adaptive thinking, supported effort and automatic or disabled tool selection; do not send sampling overrides, manual/disabled thinking or assistant prefills. On the exact installed client and authenticated route, exercise an unchanged-history tool continuation, changed earlier messages/system/tools, compaction, interrupted streams and model/account switches. Distinguish invalid requests from entitlement and transport failures; do not repeatedly retry a permanent 400. Qualify Junie through Meridian's translated Messages request, not just its profile field, and check LiteLLM accounting and the account's required retention policy. The 5.1 manual rollback may require a fresh session or supported history reconstruction. No live acceptance is implied by these selectors.
+
 ### Plus-Anthropic Tier (`plus-anthropic`)
 
 OpenAI + Anthropic preset with no Ollama Cloud providers:
