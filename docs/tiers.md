@@ -610,6 +610,8 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | `deepseek-v4-flash` | retired | — | Historical catalogue entry; removed from active registry |
 | `glm-5.4` | standard | `max` | Active paid Ollama Cloud design, council synthesis and fallback model; GLM 5.3/Flash remain manually selectable from its catalogue. |
 | `glm-5.2` | legacy manual | — | Retained for explicit model selection; no active paid preset role or automatic fallback |
+| `glm-5.3` | legacy manual | — | Retained for explicit model selection; no active paid OMO-Slim preset or automatic fallback |
+| `glm-5.3-flash` | legacy manual | — | Retained for explicit model selection and the Junie `ollama-cloud-glm` faster exception; no active paid OMO-Slim fallback |
 | `kimi-k3.1-pro` | max | max | Reasoning effort defaults to max; council gamma uses max or no variant |
 | `kimi-k2.6` | standard | none | Legacy model retained as a degraded fallback; upstream uses no variant for observer, `medium` for designer |
 | `kimi-k2.7-code` | standard | none | Active pro-tier fixer and fallback in the other cloud presets; mandatory thinking (cannot disable) |
