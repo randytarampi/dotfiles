@@ -147,7 +147,9 @@ scripts/verify-local-capabilities.py --model <exact-omlx-id> --apply
 scripts/verify-local-capabilities.py --all --apply
 ```
 
-The probe performs a two-turn tool call and a reasoning check, then writes a private, expiring cache at `~/.local/share/dotfiles/local-capabilities/cache.json` (mode 0600). An entry is consumed only for the exact provider, model id and status fingerprint that was probed; negative results are retained for diagnosis but never admitted, and entries expire after seven days by default. Remove the cache to return every consumer to metadata-only admission. The probe never runs during deployment, and the cache is not committed. Prefer this evidence-based path over a static capability override.
+The probe performs a two-turn tool call and a reasoning check, then writes a private, expiring cache at `~/.local/share/dotfiles/local-capabilities/cache.json` (mode 0600). An entry is consumed only for the exact provider, endpoint origin, model id and observed status fingerprint that was probed; negative results are retained for diagnosis but never admitted, and entries expire after seven days by default. Remove the cache to return every consumer to metadata-only admission. The probe never runs during deployment, and the cache is not committed. Prefer this evidence-based path over a static capability override.
+
+The probe writes evidence; it does not regenerate clients. Apply it with the affected generator (`configure-opencode-tier.py --preset <tier>`, `configure-pi.py`, or `make configure`) and confirm the resulting role map. Removing or expiring the cache does not revoke already persisted assignments; regenerate again to return to the previous selection. Recommended owner sequence: snapshot the generated JSON, probe without regeneration and confirm it is unchanged, regenerate and confirm the newly eligible exact routes, delete/expire the cache without regeneration and confirm the persisted config is unchanged, then regenerate and confirm the previous selections return. A final `make verify` on the intended tree closes the loop.
 
 ## oMLX and Ollama parity
 

@@ -37,7 +37,7 @@ def _tool_response(reasoning=True):
     }
 
 
-def _final_response(content="Paris is 7C and clear."):
+def _final_response(content=f"dotfiles7q2 Paris is 7C and clear."):
     return {
         "choices": [
             {
@@ -50,7 +50,9 @@ def _final_response(content="Paris is 7C and clear."):
 
 def test_probe_qualifies_tool_and_thinking():
     responses = iter([_tool_response(), _final_response()])
-    with patch.object(probe, "_endpoint", return_value=("http://test", None)):
+    with patch.object(
+        probe, "_endpoint", return_value=("http://test", None, "http://test")
+    ):
         qualified, capabilities, reason = probe.probe_model(
             "Qwen4", request_fn=lambda payload: next(responses)
         )
@@ -61,7 +63,9 @@ def test_probe_qualifies_tool_and_thinking():
 
 def test_probe_qualifies_tools_without_thinking():
     responses = iter([_tool_response(reasoning=False), _final_response()])
-    with patch.object(probe, "_endpoint", return_value=("http://test", None)):
+    with patch.object(
+        probe, "_endpoint", return_value=("http://test", None, "http://test")
+    ):
         qualified, capabilities, _ = probe.probe_model(
             "Qwen4", request_fn=lambda payload: next(responses)
         )
@@ -78,7 +82,9 @@ def test_probe_rejects_prose_instead_of_tool_call():
             }
         ]
     }
-    with patch.object(probe, "_endpoint", return_value=("http://test", None)):
+    with patch.object(
+        probe, "_endpoint", return_value=("http://test", None, "http://test")
+    ):
         qualified, capabilities, reason = probe.probe_model(
             "Qwen4", request_fn=lambda payload: prose
         )
@@ -89,22 +95,52 @@ def test_probe_rejects_prose_instead_of_tool_call():
 
 def test_probe_rejects_failed_tool_replay():
     responses = iter([_tool_response(), _final_response(content="")])
-    with patch.object(probe, "_endpoint", return_value=("http://test", None)):
+    with patch.object(
+        probe, "_endpoint", return_value=("http://test", None, "http://test")
+    ):
         qualified, capabilities, reason = probe.probe_model(
             "Qwen4", request_fn=lambda payload: next(responses)
         )
     assert qualified is False
     assert capabilities == ["completion"]
-    assert "final answer" in reason
+    assert "probe token" in reason
+
+
+def test_probe_rejects_missing_probe_token():
+    responses = iter([_tool_response(), _final_response(content="Paris is clear.")])
+    with patch.object(
+        probe, "_endpoint", return_value=("http://test", None, "http://test")
+    ):
+        qualified, capabilities, reason = probe.probe_model(
+            "Qwen4", request_fn=lambda payload: next(responses)
+        )
+    assert qualified is False
+    assert capabilities == ["completion"]
+    assert "probe token" in reason
 
 
 def test_probe_rejects_malformed_arguments():
     response = _tool_response()
     response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = "{"
-    with patch.object(probe, "_endpoint", return_value=("http://test", None)):
+    with patch.object(
+        probe, "_endpoint", return_value=("http://test", None, "http://test")
+    ):
         qualified, capabilities, reason = probe.probe_model(
             "Qwen4", request_fn=lambda payload: response
         )
     assert qualified is False
     assert capabilities == []
     assert "tool call not observed" in reason
+
+
+def test_probe_rejects_missing_call_id():
+    response = _tool_response()
+    response["choices"][0]["message"]["tool_calls"][0]["id"] = ""
+    with patch.object(
+        probe, "_endpoint", return_value=("http://test", None, "http://test")
+    ):
+        qualified, capabilities, _ = probe.probe_model(
+            "Qwen4", request_fn=lambda payload: response
+        )
+    assert qualified is False
+    assert capabilities == []

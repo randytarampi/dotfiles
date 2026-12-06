@@ -139,7 +139,10 @@ def _omlx_capabilities(metadata):
     from omlx import map_omlx_capabilities
 
     capabilities = set(map_omlx_capabilities(metadata) or [])
-    cached = local_capabilities.qualified_capabilities("omlx", metadata)
+    endpoint = local_endpoint_for("omlx", "openai")
+    cached = local_capabilities.qualified_capabilities(
+        "omlx", metadata, endpoint=endpoint[0] if endpoint else None
+    )
     if cached:
         logger.debug(
             "Applied owner-qualified local capabilities for %s: %s",

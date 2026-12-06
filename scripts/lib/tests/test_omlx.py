@@ -12,13 +12,13 @@ from constants import OMLX_DEFAULT_PORT
 from litellm_aliases import canonical_allowlist_key
 from provider_endpoints import POOLSIDE_ROUTED_CONTEXT, POOLSIDE_ROUTED_OUTPUT
 
+import ai_models
 import discover_models
 import local_capabilities
 import local_engines
 import omlx
 import opencode_config
 import tier_resolve
-import ai_models
 
 
 def test_mellum_model_is_classified_as_code_gen():
@@ -3705,11 +3705,15 @@ def test_qualified_capability_cache_unions_for_exact_fingerprint(tmp_path, monke
     monkeypatch.setattr(
         local_capabilities, "CACHE_PATH", tmp_path / "capabilities.json"
     )
+    monkeypatch.setattr(
+        local_engines, "local_endpoint_for", lambda *_: ("http://omlx", None)
+    )
     local_capabilities.record_result(
         "omlx",
         status,
         True,
         ["completion", "tools", "thinking"],
+        endpoint="http://omlx",
     )
     assert {"completion", "tools", "thinking"} <= set(
         local_engines._omlx_capabilities(status)
@@ -3736,8 +3740,15 @@ def test_qualified_cache_preserves_tools_for_strict_family(tmp_path, monkeypatch
     monkeypatch.setattr(
         local_capabilities, "CACHE_PATH", tmp_path / "capabilities.json"
     )
+    monkeypatch.setattr(
+        tier_resolve, "local_endpoint_for", lambda *_: ("http://omlx", None)
+    )
     local_capabilities.record_result(
-        "omlx", status, True, ["completion", "tools", "thinking"]
+        "omlx",
+        status,
+        True,
+        ["completion", "tools", "thinking"],
+        endpoint="http://omlx",
     )
     with patch.dict(
         local_engines.LOCAL_ENGINES["omlx"],
