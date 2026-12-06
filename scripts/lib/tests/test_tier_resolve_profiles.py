@@ -527,7 +527,7 @@ def test_solo_only_model_keeps_its_engine_route(duplicate_position):
 # Exact IDs seen in owner-selected oMLX checkpoints. Qualification is metadata-
 # based; these fixture tests cannot prove a real inference/tool/image round trip.
 LOCAL_DECEMBER_CHECKPOINTS = (
-    ("Qwen4-35B-A3B-oQ4e-mtp", "vlm"),
+    ("mlx-community/Qwen4-35B-A3B-oQ4e-mtp", "vlm"),
     ("mlx-community/Inkling-2-Mini-oQ4e-mtp", "vlm"),
     ("RecursiveSI/flint-v1.1-int4", "llm"),
     ("mlx-community/flint-mixed-3-4bit", "llm"),
