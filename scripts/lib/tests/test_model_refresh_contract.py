@@ -156,3 +156,29 @@ def test_webui_and_litellm_upgrade_pins_are_coherent():
         assert version in template
     assert "ENABLE_TOOL_SERVERS" in template
     assert "ENABLE_TOOL_PERMISSIONS_AUTO" in template
+
+
+def test_fable_52_replaces_active_seats_without_discarding_legacy_option():
+    registry = load("configs/opencode/oh-my-opencode-slim.json")
+    groups = load("configs/junie/model-groups.json")["groups"]
+    catalogue = load("configs/opencode/anthropic-models.json")["models"]
+    rates = load("configs/litellm/model-rates.json")["models"]
+    assert {"claude-fable-5-1", "claude-fable-5-2"} <= set(catalogue)
+    assert "claude-mythos-5-2" not in catalogue
+    assert groups["anthropic-fable"]["primaryModel"] == "claude-fable-5-2"
+    assert "anthropic/claude-fable-5-1" not in json.dumps(registry)
+    assert "anthropic/claude-fable-5-2" in json.dumps(registry)
+    for tier in ("anthropic", "plus-anthropic", "pro-plus-anthropic"):
+        assert registry["presets"][tier]["oracle"]["model"] == (
+            "anthropic/claude-fable-5-2"
+        )
+    for tier in ("anthropic", "plus-anthropic"):
+        assert registry["council"]["presets"][tier]["alpha"]["model"] == (
+            "anthropic/claude-fable-5-2"
+        )
+        assert registry["_tiers"][tier]["council"]["presets"][tier][
+            "alpha"
+        ]["model"] == "anthropic/claude-fable-5-2"
+    assert isclose(rates["claude-fable-5-2"]["input_cost_per_token"], 8e-6)
+    assert isclose(rates["claude-fable-5-2"]["output_cost_per_token"], 4e-5)
+    assert isclose(rates["claude-fable-5-2"]["cache_read_input_token_cost"], 2e-7)

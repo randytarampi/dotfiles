@@ -4,14 +4,6 @@
 
 Use this playbook when adding or changing models, switching tiers, or updating provider configuration. Keep the source JSON, tier behavior, documentation, and generated configuration aligned.
 
-## 6 December 2026: Anthropic Fable 5.2 — direct-model catalogue candidate
-
-The official [Anthropic model overview](https://platform.claude.com/docs/en/models/overview) now lists `claude-fable-5-2` as a publicly available model ID for demanding reasoning/long-horizon agentic work. The curated direct Anthropic model list now includes that **exact** ID as an opt-in candidate, with no change to OMO-Slim presets, councils, fallback chains, Meridian-backed Junie model groups, Claude CLI defaults, or strict-free routes. Anthropic advertises 1M context / 128K maximum output and standard USD $8 input / $40 output per million tokens; these are vendor rates, not account-specific entitlement or consumer protocol evidence.
-
-**Important transport incompatibilities:** [Fable 5.2's migration guide](https://platform.claude.com/docs/en/models/fable-5-2/migration-guide) requires adaptive thinking and rejects manual/disabled thinking, nondefault `temperature`/`top_p`/`top_k`, forced named tool choice and assistant prefills. Some cross-model thinking blocks are also subject to account binding and platform limitations. No general OpenCode or LiteLLM adapter, temperature override, reasoning translation or Junie profile is introduced here. Before promoting it, run one real Messages API streaming/tool exchange with the **actual** client defaults, check response/error compatibility, preserved reasoning, and effective billing. Do not equate catalogue presence with authenticated success.
-
-`claude-mythos-5-2` is deliberately **not** registered: Anthropic currently restricts it to organizations verified under its access programs. The repository must not imply general entitlement to that model or silently substitute it for Fable. If authorized later, add it with independently verified availability and endpoint-specific request semantics. Other upstream provider allowlists retain their existing account-qualified IDs; this changes only an explicitly verified new direct Anthropic identity.
-
 ## 21 November 2026: private model-quality evidence producers
 
 Two private, offline-first producers collect external quality data. **Neither changes model selection.** The ordinary resolver stays network-free and no role or fallback assignment depends on these caches; selection integration, if any, is a separate contract.
