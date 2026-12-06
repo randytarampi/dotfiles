@@ -24,6 +24,19 @@ from local_engines import resolve_engine
 
 _WARNED_MESSAGES = set()
 
+# New local chat families need affirmative completion, thinking and tools.
+# Names alone do not prove endpoint capability or establish model priority.
+LOCAL_QUALIFIED_CODE_FAMILIES = (
+    "qwen4",
+    "flint",
+    "inkling",
+    "ernie-5.5-flash",
+    "deepseek-v4.1-flash",
+    "hy4",
+    "glm-5.3-flash",
+    "qwen3.8-flash-next",
+)
+
 
 def _warn_once(message):
     if message not in _WARNED_MESSAGES:
@@ -69,7 +82,11 @@ def get_model_details(model_name: str, provider: str = "ollama") -> dict:
     """
     engine = resolve_engine(provider)
     if engine and engine.get("metadata_lookup"):
-        bare_name = model_name.split("/", 1)[-1]
+        bare_name = (
+            model_name[len(provider) + 1 :]
+            if model_name.startswith(provider + "/")
+            else model_name
+        )
         status = engine["metadata_lookup"](bare_name)
         # Real capability words from the engine's own metadata, unioned with
         # the mapper's derived sets (e.g. the audio category) — chat-model
@@ -405,9 +422,7 @@ def resolve_roles_from_list(
                 "laguna",
                 "ornith",
                 "mellum",
-                "qwen4",
-                "flint-v1.1",
-                "flint-1.1",
+                *LOCAL_QUALIFIED_CODE_FAMILIES,
             ]
         ):
             category = "code-gen"
@@ -466,7 +481,13 @@ def resolve_roles_from_list(
             model["name"], model.get("provider", "ollama")
         )
         caps = set(details.get("capabilities", []))
-        if {"thinking", "tools"}.issubset(caps):
+        is_curated_family = any(
+            family in model["name"].lower()
+            for family in LOCAL_QUALIFIED_CODE_FAMILIES
+        )
+        if {"thinking", "tools"}.issubset(caps) and (
+            not is_curated_family or "completion" in caps
+        ):
             promoted = {
                 "name": model["name"],
                 "size_gb": model.get("size_gb", 0.0),
@@ -625,7 +646,7 @@ def resolve_roles_from_list(
         # Existing name-qualified families retain their established contract.
         if any(
             family in model["name"].lower()
-            for family in ("qwen4", "flint-v1.1", "flint-1.1")
+            for family in LOCAL_QUALIFIED_CODE_FAMILIES
         ):
             return {"completion", "thinking", "tools"}.issubset(caps)
         return not caps or _has_required_capabilities(model, ["completion"])
