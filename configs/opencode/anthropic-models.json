@@ -29,6 +29,9 @@
     },
     "claude-opus-5-5": {
       "name": "claude-opus-5-5"
+    },
+    "claude-fable-5-2": {
+      "name": "claude-fable-5-2"
     }
   }
 }
