@@ -130,6 +130,14 @@ Audio-service reality check: the benchmark artifact records measured oMLX infere
 
 Tool support is optimistic for language and vision models because their served API is tool-capable; this has a documented false-positive risk when upstream metadata does not expose an override field.
 
+### Effective context and client ceilings
+
+Four different numbers are involved in long-context support: the model's architecture maximum, the server's configured window, the per-client ceiling and the prompt-plus-output the runtime actually admits. Dotfiles never treats an architecture maximum as an advertised effective window.
+
+`DOTFILES_LOCAL_CONTEXT_CEILING` sets the per-host client ceiling used by Pi (`contextWindow`/`maxTokens`) and OpenCode (`limit.context`/`limit.output`). It defaults to 131,072 and floors unknown native context at 32,768; it can only lower a model's reported native window, never raise it. Output keeps an 8K reserve and a 32K cap. Set a higher value only after an owner-host request demonstrates that the selected engine and available memory admit it; server settings, residency and concurrency remain owner-owned.
+
+On 6 December 2026 a 128 GB M3 Max admitted a 262,167-token prompt to `Qwen4-35B-A3B-oQ4e-mtp` (1 output token, 178 s, about 643 prompt tokens/s, no swap), while the oMLX global sampling setting remained at 32,768. That is dated evidence for one model on one host, not a fleet guarantee or a reason to raise a default.
+
 ## oMLX and Ollama parity
 
 | Capability | oMLX | Ollama |

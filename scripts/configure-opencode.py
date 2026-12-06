@@ -98,6 +98,11 @@ from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap
 )
 from free_preset_registry import PRESETS as DYNAMIC_FREE_PRESETS  # noqa: E402
 from free_preset_runtime import prepare_dynamic_free_registry  # noqa: E402
+from context_window import (  # noqa: E402 -- local import follows bootstrap.
+    configured_client_ceiling,
+    resolve_context_window,
+    resolve_output_tokens,
+)
 
 DEFAULT_CADDY_ZONES_CONFIG = "~/.config/caddy/ddns-zones.json"
 
@@ -109,6 +114,29 @@ def expand_path(path_value: str) -> Path:
 def build_opencode_server_config() -> dict[str, object] | None:
     """Retained compatibility seam; the v2 web service owns this config now."""
     return None
+
+
+def local_model_limits(status, ceiling=None):
+    """Resolve OpenCode limit.context/limit.output for a local model.
+
+    Uses the selected engine's reported native window, capped by the
+    per-host client ceiling. Unknown native context falls back to the shared
+    32768 floor; the output budget keeps an 8K reserve and 32K cap.
+    """
+    status = status if isinstance(status, dict) else {}
+    native = (
+        status.get("model_context_length")
+        or status.get("max_context_window")
+        or status.get("context_length")
+    )
+    context = resolve_context_window(
+        native,
+        configured_client_ceiling() if ceiling is None else ceiling,
+    )
+    return {
+        "context": context,
+        "output": resolve_output_tokens(context, status.get("max_tokens")),
+    }
 
 
 def build_local_provider(provider: str, models: list[dict]) -> dict[str, object] | None:
@@ -131,9 +159,15 @@ def build_local_provider(provider: str, models: list[dict]) -> dict[str, object]
         entry: dict[str, object] = {"name": model["name"]}
         lookup = engine.get("metadata_lookup") if engine else None
         caps_fn = engine.get("metadata_capabilities") if engine else None
-        if lookup and caps_fn:
+        status = {}
+        if lookup:
             try:
-                capabilities = set(caps_fn(lookup(model["name"])) or [])
+                status = lookup(model["name"]) or {}
+            except Exception:
+                status = {}
+        if caps_fn:
+            try:
+                capabilities = set(caps_fn(status) or [])
             except Exception:
                 capabilities = set()
             input_modalities = ["text"]
@@ -146,6 +180,7 @@ def build_local_provider(provider: str, models: list[dict]) -> dict[str, object]
                     "input": input_modalities,
                     "output": ["text"],
                 }
+        entry["limit"] = local_model_limits(status)
         return entry
 
     return local_provider_block(
@@ -1817,6 +1852,9 @@ def main():
         models_obj = {}
         for name in model_names:
             ctx = get_ollama_context_length(name)
+            ceiling = configured_client_ceiling(default=None)
+            if ctx and ceiling:
+                ctx = min(ctx, ceiling)
             models_obj[name] = build_model_entry(
                 name,
                 models_dev_data,
