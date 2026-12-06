@@ -1580,6 +1580,13 @@ def main():
                 f"{env_path} not found — run configure-secrets.py first for MCP server configs"
             )
 
+    # Validate after env loading but before any managed configuration write.
+    try:
+        configured_client_ceiling()
+    except ValueError as error:
+        logger.critical("Invalid local context ceiling: %s", error)
+        return 1
+
     configured_preset = os.environ.get("DOTFILES_OPENCODE_TIER")
     requested_preset = explicit_preset or configured_preset
     installed_slim_path = os.path.join(config_dir_path, "oh-my-opencode-slim.json")

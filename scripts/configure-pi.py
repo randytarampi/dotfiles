@@ -213,7 +213,8 @@ def _compaction_tokens(local_refs):
         native = _native_context(model, provider)
         natives.append(resolve_effective_context_window(native, provider))
     base = min(natives) if natives else ceiling
-    return max(1024, round(0.33 * base))
+    # Short native windows must never reserve more than the usable context.
+    return min(max(1024, round(0.33 * base)), max(1, base // 2))
 
 
 def model_entry(model_id, name=None, local=False, provider="ollama"):
@@ -223,11 +224,12 @@ def model_entry(model_id, name=None, local=False, provider="ollama"):
     metadata without querying local backends for remote model limits.
     """
     compat: dict[str, object] = {}
+    selected_details = _model_details(model_id, provider) if local else {}
     if local:
         compat = {
             "supportsDeveloperRole": False,
             "supportsReasoningEffort": "thinking"
-            in _model_details(model_id, provider).get("capabilities", []),
+            in selected_details.get("capabilities", []),
         }
         if compat["supportsReasoningEffort"]:
             compat["thinkingFormat"] = "openai"
@@ -241,7 +243,9 @@ def model_entry(model_id, name=None, local=False, provider="ollama"):
         **(
             {
                 "contextWindow": resolved_window,
-                "maxTokens": resolve_output_tokens(resolved_window),
+                "maxTokens": resolve_output_tokens(
+                    resolved_window, selected_details.get("max_output_tokens")
+                ),
             }
             if resolved_window is not None
             else {}
@@ -725,6 +729,12 @@ def main():
     # Load ~/.env so standalone runs see gate/endpoint vars (OMLX_* etc.);
     # inside make deploy the parent environment already carries them.
     load_env()
+    # Refuse explicitly unusable limits before writing any managed output.
+    try:
+        configured_client_ceiling()
+    except ValueError as error:
+        logger.critical("Invalid local context ceiling: %s", error)
+        return 1
 
     effective_roles = args.role_models or _role_models_from_env() or []
     preset = args.preset

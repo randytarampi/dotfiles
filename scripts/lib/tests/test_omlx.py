@@ -3640,3 +3640,47 @@ def test_strict_omlx_uses_selected_engine_tool_evidence(tool_metadata, eligible)
         assert selected["vision"] == route
     else:
         assert selected["code-gen"] == f"ollama/{fallback}"
+
+
+def test_native_context_and_output_alias_reach_pi_and_opencode(monkeypatch):
+    configure_pi = _load_script("configure_pi_context_parity", "configure-pi.py")
+    configure_opencode = _load_script(
+        "configure_opencode_context_parity", "configure-opencode.py"
+    )
+    status = {
+        "model_context_length": 1048576,
+        "max_tokens": 512,
+        "capabilities": ["completion", "tools"],
+    }
+    engine = {
+        "details_provider_arg": True,
+        "metadata_lookup": lambda model: status,
+        "metadata_capabilities": lambda data: set(data["capabilities"]),
+        "chat_model_types": None,
+    }
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    with patch.object(tier_resolve, "resolve_engine", return_value=engine):
+        details = tier_resolve.get_model_details("Qwen4", provider="omlx")
+    assert details["context_length"] == 1048576
+    assert details["max_output_tokens"] == 512
+    configure_pi._model_details_cache.clear()
+    with (
+        patch.object(configure_pi, "resolve_engine", return_value=engine),
+        patch.object(configure_pi, "get_model_details", return_value=details),
+    ):
+        pi_entry = configure_pi.model_entry("Qwen4", local=True, provider="omlx")
+    with (
+        patch.object(configure_opencode, "engine_gate_active", return_value=True),
+        patch.object(configure_opencode, "resolve_engine", return_value=engine),
+        patch.object(
+            configure_opencode,
+            "local_provider_block",
+            side_effect=lambda provider, models: {"models": models},
+        ),
+    ):
+        open_provider = configure_opencode.build_local_provider(
+            "omlx", [{"name": "Qwen4", "model_type": "llm"}]
+        )
+    open_limit = open_provider["models"]["Qwen4"]["limit"]
+    assert pi_entry["contextWindow"] == open_limit["context"] == 131072
+    assert pi_entry["maxTokens"] == open_limit["output"] == 512
