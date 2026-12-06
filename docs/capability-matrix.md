@@ -40,6 +40,7 @@ Context Mode is an opt-in, default-off native context-management layer (`DOTFILE
 
 ## Tier families and service lanes
 
+- December 2026 Qwen4/Flint 1.1 local discovery and host qualification are documented in [local-qwen4-rollout.md](local-qwen4-rollout.md). Eligibility in source is not proof of installed-host capability, model fit or automatic retirement of user-owned weights.
 - The registry contains 17 tiers: three local resolution profiles (`local-quiet`, `local`, `local-loud`) plus standalone `local-solo`; see [tiers.md](tiers.md) for the canonical table. The verifier derives the count from the registry.
 - OpenCode also supports `local-solo`, selected with `scripts/configure-opencode-tier.py --preset`. Junie and Pi receive the selected family through their generators.
 - OpenAI Flex/Fast lane aliases are gated by `DOTFILES_USE_OPENAI_SERVICE_LANES` (default `0`). Clients receive aliases only when the gate is enabled and the genuine direct OpenAI API-key route is active. See [LiteLLM Proxy](litellm.md#openai-service-lanes-flexfast).
