@@ -567,6 +567,7 @@ def test_curated_local_family_supports_namespaced_discovery(family, model_type):
         assert not seen[0]["solo"]
         assert not selected.get("vision")
 
+
 @pytest.mark.parametrize(
     "capabilities",
     (

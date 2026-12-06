@@ -458,7 +458,8 @@ def resolve_roles_from_list(
                 "size_gb": size_gb,
                 "primary_category": category,
                 "provider": provider,
-                "code_name_qualified": category == "code-gen" and code_family is not None,
+                "code_name_qualified": category == "code-gen"
+                and code_family is not None,
                 "strict_code_caps": category == "code-gen" and code_family is True,
                 **(
                     {"equivalent_ollama_names": list(model["equivalent_ollama_names"])}
@@ -626,6 +627,7 @@ def resolve_roles_from_list(
 
     # Density-aware sort: dense > MoE, then higher embedding, then larger params
     classified["reasoning"].sort(key=_density_sort_key, reverse=True)
+
     def codegen_capable(model):
         caps = set(model.get("capabilities") or [])
         if model["strict_code_caps"]:
