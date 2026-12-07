@@ -1416,8 +1416,7 @@
         "--max-output",
         "--total-limit",
         "--calibration-repetitions",
-        "--timeout",
-        "--json"
+        "--timeout"
       ],
       "positional_operand": null,
       "child_scripts": []

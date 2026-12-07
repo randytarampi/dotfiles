@@ -142,12 +142,12 @@ The client path needs separate evidence. OpenCode's native auto-compaction is di
 
 ```bash
 scripts/verify-local-context.py --model <exact-omlx-id> \
-  --prompt-tokens 200000 --max-output 8192 --apply
+  --prompt-tokens 167232 --max-output 32768 --total-limit 200000 --apply
 scripts/verify-local-context.py --model <exact-omlx-id> \
-  --prompt-tokens 229376 --max-output 32768 --apply
+  --prompt-tokens 229376 --max-output 32768 --total-limit 262144 --apply
 ```
 
-The probe reports prompt, completion and total tokens, elapsed time, finish reason, marker retention, oMLX RSS and swap. It does not prove that a client refused or compacted an over-cap request; record that client path separately. It never runs during deployment and does not change configuration.
+The first row is a 200,000-total ceiling with the full 32,768 output cap, so its prompt budget is 167,232 tokens. Keep that arithmetic explicit: the ceiling is total context, not prompt capacity. The probe reports prompt, completion and total tokens, elapsed time, finish reason, marker retention, oMLX RSS and swap. It does not prove that a client refused or compacted an over-cap request; record that client path separately. It never runs during deployment and does not change configuration.
 
 ### Owner-qualified tool and thinking capabilities
 
