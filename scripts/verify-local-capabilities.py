@@ -29,12 +29,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.insert(0, str(SCRIPT_DIR / "lib"))
 
-import local_capabilities  # noqa: E402 -- local import follows bootstrap.
-import logger  # noqa: E402 -- local import follows bootstrap.
-import paseo_http  # noqa: E402 -- local import follows bootstrap.
-from local_engines import (
-    local_endpoint_for,
-)  # noqa: E402 -- local import follows bootstrap.
+local_capabilities = importlib.import_module("local_capabilities")
+logger = importlib.import_module("logger")
+paseo_http = importlib.import_module("paseo_http")
+local_endpoint_for = importlib.import_module("local_engines").local_endpoint_for
 
 MAX_RESPONSE_BYTES = 2_000_000
 TOOL = {
