@@ -2,6 +2,7 @@
 
 import importlib.util
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -110,11 +111,17 @@ def test_probe_marks_a_request_above_the_policy_ceiling():
     assert result["success"] is False
 
 
-def test_probe_reports_a_refused_request_without_claiming_success():
+def test_probe_reports_an_explicit_server_refusal_without_claiming_success():
     def request(payload):
         if payload["max_tokens"] == 8:
             return _response(2000, "calibration")
-        raise OSError("HTTP 400: prompt too long")
+        raise urllib.error.HTTPError(
+            "http://127.0.0.1:1/v1/chat/completions",
+            400,
+            "Bad Request",
+            hdrs=None,
+            fp=None,
+        )
 
     result = probe.probe_context(
         _config(),
@@ -125,8 +132,39 @@ def test_probe_reports_a_refused_request_without_claiming_success():
 
     assert result["status"] == "refused"
     assert result["success"] is False
-    assert "prompt too long" in result["error"]
+    assert result["error_kind"] == "refused"
+    assert "HTTP 400" in result["error"]
     assert "marker_returned" not in result
+
+
+def test_probe_distinguishes_timeout_from_refusal():
+    def request(payload):
+        if payload["max_tokens"] == 8:
+            return _response(2000, "calibration")
+        raise TimeoutError("timed out")
+
+    result = probe.probe_context(
+        _config(), request_fn=request, memory_fn=_memory, marker="DEC2026-TEST"
+    )
+
+    assert result["status"] == "timeout"
+    assert result["error_kind"] == "timeout"
+    assert result["success"] is False
+
+
+def test_probe_distinguishes_transport_failure_from_refusal():
+    def request(payload):
+        if payload["max_tokens"] == 8:
+            return _response(2000, "calibration")
+        raise OSError("connection refused")
+
+    result = probe.probe_context(
+        _config(), request_fn=request, memory_fn=_memory, marker="DEC2026-TEST"
+    )
+
+    assert result["status"] == "transport_error"
+    assert result["error_kind"] == "transport_error"
+    assert result["success"] is False
 
 
 def test_probe_rejects_a_malformed_final_response():
@@ -139,9 +177,24 @@ def test_probe_rejects_a_malformed_final_response():
         _config(), request_fn=request, memory_fn=_memory, marker="DEC2026-TEST"
     )
 
-    assert result["status"] == "failed"
+    assert result["status"] == "malformed_response"
     assert result["success"] is False
     assert result["error"] == "malformed response envelope"
+
+
+def test_probe_rejects_undersized_prompt_accounting():
+    def request(payload):
+        if payload["max_tokens"] == 8:
+            return _response(2000, "calibration")
+        return _response(1000, "DEC2026-TEST\nshort")
+
+    result = probe.probe_context(
+        _config(), request_fn=request, memory_fn=_memory, marker="DEC2026-TEST"
+    )
+
+    assert result["status"] == "undersized"
+    assert result["success"] is False
+    assert result["prompt_tokens"] == 1000
 
 
 def test_probe_rejects_a_non_stop_finish_reason():

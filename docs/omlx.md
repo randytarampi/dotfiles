@@ -149,6 +149,8 @@ scripts/verify-local-context.py --model <exact-omlx-id> \
 
 The first row is a 200,000-total ceiling with the full 32,768 output cap, so its prompt budget is 167,232 tokens. Keep that arithmetic explicit: the ceiling is total context, not prompt capacity. The probe reports prompt, completion and total tokens, elapsed time, finish reason, marker retention, oMLX RSS and swap. It does not prove that a client refused or compacted an over-cap request; record that client path separately. It never runs during deployment and does not change configuration.
 
+A row qualifies only when the measured prompt reaches at least 95% of the requested prompt tokens, the prompt/completion/total accounting is internally consistent, and the response stops with the qualification marker. HTTP 4xx is reported as `refused`; timeout, transport failure and malformed responses are distinct non-success statuses.
+
 ### Owner-qualified tool and thinking capabilities
 
 oMLX 0.8.5 can report `thinking_default: null` and no tool fields even when a model does call tools and emit reasoning. Strict admission treats that as unknown rather than inferring support from the model type. An owner can bridge the gap with the on-demand probe:
