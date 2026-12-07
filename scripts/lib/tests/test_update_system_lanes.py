@@ -18,8 +18,9 @@ def test_new_lanes_are_gated_and_invoked():
         'run_update "Plannotator" bash "$SCRIPT_DIR/update-plannotator.sh" --strict'
         in text
     )
+    assert 'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then' in text
     assert (
-        'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then'
+        'if ! python3 "$SCRIPT_DIR/configure-paseo-daemon.py" >/dev/null 2>&1; then'
         in text
     )
     assert 'run_update "Paseo plugin updates" paseo plugin update --all --yes' in text
@@ -38,7 +39,9 @@ def test_lane_order_follows_prerequisites():
     text = content()
     npm = text.index('run_update "npm globals"')
     daemon = text.index('run_update "Paseo daemon"')
-    plugins = text.index('if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then')
+    plugins = text.index(
+        'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then'
+    )
     opencode = text.index('ran_lanes+=("opencode plugins")')
     skills = text.index('run_update "skills"')
     assert npm < daemon < plugins
@@ -82,13 +85,14 @@ def test_plannotator_strict_mode_reports_update_failure(tmp_path):
     assert loose.returncode == 0, loose.stderr
 
 
-def _run_isolated_paseo_lane(reconcile_code):
+def _run_isolated_paseo_lane(reconcile_code, daemon_code=0):
     """Execute the actual shell lane with inert commands; no host services."""
     text = content()
-    start = text.index('if [[ "' + '$' + '{DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}"')
-    end = text.index('if [[ "' + '$' + '{DOTFILES_RUN_PLANNOTATOR_SETUP:-0}"', start)
+    start = text.index('if [[ "' + "$" + '{DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}"')
+    end = text.index('if [[ "' + "$" + '{DOTFILES_RUN_PLANNOTATOR_SETUP:-0}"', start)
     lane = text[start:end]
-    harness = """
+    harness = (
+        """
 set -euo pipefail
 DOTFILES_RUN_PASEO_PLUGINS_SETUP=1
 SCRIPT_DIR=/unused
@@ -96,8 +100,14 @@ failures=0
 ran_lanes=()
 skipped_lanes=()
 failed_lanes=()
+warned_lanes=()
 warn() { :; }
-python3() { return "$RECONCILE_CODE"; }
+python3() {
+  case "$1" in
+    */configure-paseo-daemon.py) return "$DAEMON_CHECK_CODE" ;;
+    *) return "$RECONCILE_CODE" ;;
+  esac
+}
 paseo() { printf 'PASEO_UPDATE_CALLED\n'; }
 run_update() {
   local lane="$1"
@@ -109,12 +119,19 @@ run_update() {
     failed_lanes+=("$lane")
   fi
 }
-""" + lane + """
+"""
+        + lane
+        + """
 printf 'RESULT failures=%s skipped=%s\n' "$failures" "$skipped_lanes"
 """
+    )
     return subprocess.run(
         ["bash", "-c", harness],
-        env={"PATH": "/usr/bin:/bin", "RECONCILE_CODE": str(reconcile_code)},
+        env={
+            "PATH": "/usr/bin:/bin",
+            "RECONCILE_CODE": str(reconcile_code),
+            "DAEMON_CHECK_CODE": str(daemon_code),
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -162,3 +179,11 @@ def test_plannotator_strict_mode_requires_installed_version_readback(tmp_path):
     )
     assert strict.returncode == 1, strict.stdout + strict.stderr
     assert "still reports" in strict.stdout + strict.stderr
+
+
+def test_plugin_update_skipped_when_daemon_state_is_unverified():
+    for daemon_code in (1, 2):
+        result = _run_isolated_paseo_lane(0, daemon_code=daemon_code)
+        assert result.returncode == 0, result.stderr
+        assert "PASEO_UPDATE_CALLED" not in result.stdout
+        assert "RESULT failures=0 skipped=Paseo plugins" in result.stdout
