@@ -159,6 +159,13 @@ def discover_repo_local_skills(skills_dir: str) -> dict[str, str]:
     return skills
 
 
+def update_from_upstream(args) -> bool:
+    """Return False when an explicitly requested upstream refresh fails."""
+    if not args.update:
+        return True
+    return update_all_skills(dry_run=args.dry_run)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Reconcile installed skills against the declarative manifest"
@@ -181,7 +188,7 @@ def main():
             "DOTFILES_RUN_SKILLS_SETUP='%s' — skipping skills distribution",
             os.environ.get("DOTFILES_RUN_SKILLS_SETUP", "0"),
         )
-        return
+        return 0
 
     # Catalog and global activation are deliberately separate: gated skills are
     # cached, but are not exposed through discovery directories.
@@ -191,7 +198,7 @@ def main():
 
     if not catalog_skills:
         logger.warning("No catalog skills found in manifest %s", MANIFEST_PATH)
-        return
+        return 0
 
     # Get preinstalled skills (installed by other means, just symlink them)
     preinstalled_names = get_preinstalled_skills(MANIFEST_PATH)
@@ -211,8 +218,7 @@ def main():
     active_names |= preinstalled_names
 
     # Optionally update from upstream first
-    if args.update:
-        update_all_skills(dry_run=args.dry_run)
+    update_ok = update_from_upstream(args)
 
     # Get currently installed skills in canonical store
     installed_names = get_installed_skills(CANONICAL_STORE)
@@ -330,6 +336,8 @@ def main():
     for violation in result["violations"]:
         logger.warning("Reconciliation postcondition failed: %s", violation)
 
+    return 0 if update_ok else 1
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

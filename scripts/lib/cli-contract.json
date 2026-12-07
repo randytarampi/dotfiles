@@ -982,7 +982,8 @@
       "enforcement": "strict",
       "accepted_flags": [
         "--help",
-        "--dry-run"
+        "--dry-run",
+        "--strict"
       ],
       "positional_operand": null,
       "child_scripts": []

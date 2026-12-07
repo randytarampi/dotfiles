@@ -5,6 +5,14 @@ setup() {
   export NO_COLOR=1
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME"
+  # Optional lanes must not inherit the invoking host's gates; each test opts in
+  # explicitly (or exercises the skipped path) with the stubs it provides.
+  export DOTFILES_RUN_PLANNOTATOR_SETUP=0
+  export DOTFILES_RUN_SKILLS_SETUP=0
+  export DOTFILES_RUN_PASEO_PLUGINS_SETUP=0
+  export DOTFILES_RUN_PASEO_DAEMON_SETUP=0
+  export DOTFILES_RUN_OMLX_SETUP=0
+  export DOTFILES_RUN_OPENCODE_PLUGIN_UPDATE=0
 }
 
 @test "update-system skips when its gate is disabled" {
@@ -44,7 +52,7 @@ setup_managed_opencode() {
   # Stub nvm.sh so the npm-globals lane succeeds deterministically on any
   # host (a brew-nvm on the owner machine masked this in local runs).
   mkdir -p "$HOME/.nvm"
-  cat > "$HOME/.nvm/nvm.sh" <<'NVMSH'
+  cat >"$HOME/.nvm/nvm.sh" <<'NVMSH'
 nvm() {
   case "$1 $2" in
     "version default") printf "v22.1.0\n" ;;
@@ -58,16 +66,16 @@ NVMSH
   # Script 07 invokes the OMO installer via npx or bunx; never let this
   # isolated update-lane test invoke a real package manager or the network.
   for tool in brew sudo apt-get apt dpkg dnf pacman winget npm npx bunx uv pipx pi junie ollama omllx curl; do
-    printf '#!/bin/sh\nprintf "%%s|%%s\\n" "$(basename "$0")" "$*" >> "%s"\nexit 0\n' "$BATS_TEST_TMPDIR/calls" > "$bin/$tool"
+    printf '#!/bin/sh\nprintf "%%s|%%s\\n" "$(basename "$0")" "$*" >> "%s"\nexit 0\n' "$BATS_TEST_TMPDIR/calls" >"$bin/$tool"
     chmod +x "$bin/$tool"
   done
   # PATH opencode: stale v1 shadow that records any invocation.
-  printf '#!/bin/sh\nprintf "opencode 1.19.5\\n"\nprintf "%%s PATHV1 %%s\\n" "$(basename "$0")" "$*" >> "%s"\nexit 0\n' "$BATS_TEST_TMPDIR/calls" > "$bin/opencode"
+  printf '#!/bin/sh\nprintf "opencode 1.19.5\\n"\nprintf "%%s PATHV1 %%s\\n" "$(basename "$0")" "$*" >> "%s"\nexit 0\n' "$BATS_TEST_TMPDIR/calls" >"$bin/opencode"
   chmod +x "$bin/opencode"
   # Managed v2 binary: records, answers probes and plugin checks.
-  printf '#!/bin/sh\nprintf "%%s MANAGED %%s\\n" "$(basename "$0")" "$*" >> "%s"\nif [ "$1" = --version ]; then printf "opencode v2.2.5\\n"; exit 0; fi\nif [ "$1" = plugin ] && [ "$2" = check ]; then n="$3"; n="${n%%@latest}"; n="${n%%#*}"; n="${n##*/}"; printf "%%s 2.2.5 (current)\\n" "$n"; exit 0; fi\ncat >/dev/null\nexit 0\n' "$BATS_TEST_TMPDIR/calls" > "$HOME/.opencode/bin/opencode"
+  printf '#!/bin/sh\nprintf "%%s MANAGED %%s\\n" "$(basename "$0")" "$*" >> "%s"\nif [ "$1" = --version ]; then printf "opencode v2.2.5\\n"; exit 0; fi\nif [ "$1" = plugin ] && [ "$2" = check ]; then n="$3"; n="${n%%@latest}"; n="${n%%#*}"; n="${n##*/}"; printf "%%s 2.2.5 (current)\\n" "$n"; exit 0; fi\ncat >/dev/null\nexit 0\n' "$BATS_TEST_TMPDIR/calls" >"$HOME/.opencode/bin/opencode"
   chmod +x "$HOME/.opencode/bin/opencode"
-  : > "$BATS_TEST_TMPDIR/calls"
+  : >"$BATS_TEST_TMPDIR/calls"
 }
 
 @test "opencode upgrade lane uses the managed binary, never the PATH v1" {
@@ -86,16 +94,22 @@ NVMSH
   calls="$(cat "$BATS_TEST_TMPDIR/calls")"
   [[ "$calls" == *"MANAGED upgrade"* ]]
   [[ "$calls" == *"MANAGED --version"* ]]
-  ! grep -q "PATHV1 upgrade" "$BATS_TEST_TMPDIR/calls"
+  if grep -q "PATHV1 upgrade" "$BATS_TEST_TMPDIR/calls"; then
+    printf 'unexpected PATH v1 upgrade\n' >&2
+    return 1
+  fi
   # Install-time adds ran through the managed binary (update gate still off:
   # adds + version probes only, no update rechecks by design).
   [[ "$calls" == *"MANAGED plugin add"* ]]
-  ! grep -q "MANAGED plugin update" "$BATS_TEST_TMPDIR/calls"
+  if grep -q "MANAGED plugin update" "$BATS_TEST_TMPDIR/calls"; then
+    printf 'unexpected plugin update with the update gate off\n' >&2
+    return 1
+  fi
   [[ "$output" == *"Failed (0): none"* ]]
 
   # Same environment with the plugin-update gate on: adds + per-spec checks
   # + updates + convergence rechecks, all managed, still no PATH v1.
-  : > "$BATS_TEST_TMPDIR/calls"
+  : >"$BATS_TEST_TMPDIR/calls"
   run env DOTFILES_RUN_UPDATE_SYSTEM_SETUP=1 DOTFILES_RUN_OPENCODE_TOOLS_SETUP=1 \
     DOTFILES_RUN_OPENCODE_PLUGIN_UPDATE=1 \
     PATH="$BATS_TEST_TMPDIR/stubbin:$HOME/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" \
@@ -123,10 +137,9 @@ NVMSH
   ! grep -q "MANAGED upgrade" "$BATS_TEST_TMPDIR/calls"
 }
 
-
 @test "opencode lane rejects a failed version probe that prints valid-looking v2" {
   setup_managed_opencode
-  cat > "$HOME/.opencode/bin/opencode" <<'SH'
+  cat >"$HOME/.opencode/bin/opencode" <<'SH'
 #!/bin/sh
 if [ "$1" = "--version" ]; then
   printf 'opencode v2.2.5\n'
@@ -152,7 +165,7 @@ SH
 
 @test "opencode lane records a failing managed upgrade as a failure" {
   setup_managed_opencode
-  printf '#!/bin/sh\nif [ "$1" = --version ]; then printf "opencode v2.2.5\\n"; exit 0; fi\nexit 1\n' > "$HOME/.opencode/bin/opencode"
+  printf '#!/bin/sh\nif [ "$1" = --version ]; then printf "opencode v2.2.5\\n"; exit 0; fi\nexit 1\n' >"$HOME/.opencode/bin/opencode"
   chmod +x "$HOME/.opencode/bin/opencode"
   run env DOTFILES_RUN_UPDATE_SYSTEM_SETUP=1 DOTFILES_RUN_OPENCODE_TOOLS_SETUP=1 \
     PATH="$BATS_TEST_TMPDIR/stubbin:$HOME/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" \
