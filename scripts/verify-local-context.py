@@ -10,18 +10,19 @@ It is an on-demand qualification tool, not a deploy step. The default is a
 preview; --apply performs local inference.
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib.util
 import ipaddress
 import json
 import os
 import secrets
-import subprocess  # nosec B404 - fixed ps/sysctl probes, no shell.
 import sys
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -30,12 +31,40 @@ sys.path.insert(0, str(SCRIPT_DIR / "lib"))
 
 local_engines = importlib.import_module("local_engines")
 paseo_http = importlib.import_module("paseo_http")
+local_capabilities = importlib.import_module("local_capabilities")
+local_context_metrics = importlib.import_module("local_context_metrics")
+omlx = importlib.import_module("omlx")
 
 MAX_RESPONSE_BYTES = 2_000_000
 SENTENCE = "The quick brown fox jumps over the lazy dog. "
 DEFAULT_PROMPT_TOKENS = 200_000
 DEFAULT_MAX_OUTPUT = 8192
 DEFAULT_TOTAL_LIMIT = 262_144
+
+
+@dataclass(frozen=True)
+class ProbeConfig:
+    model: str
+    prompt_tokens: int = DEFAULT_PROMPT_TOKENS
+    max_output: int = DEFAULT_MAX_OUTPUT
+    total_limit: int = DEFAULT_TOTAL_LIMIT
+    timeout: int = 600
+    calibration_repetitions: int = 2000
+
+
+@dataclass(frozen=True)
+class ProbeRun:
+    request: object
+    memory: object
+    port: int | None
+
+
+@dataclass(frozen=True)
+class PreparedProbe:
+    request: object
+    run: object
+    fingerprint: str | None
+    error: str | None
 
 
 def _endpoint():
@@ -46,13 +75,6 @@ def _endpoint():
     api_key = os.environ.get(api_key_env or "", "").strip() or None
     origin = base_url.rstrip("/")
     return f"{origin}/chat/completions", api_key, origin
-
-
-def _endpoint_or_error():
-    try:
-        return _endpoint()
-    except Exception as error:
-        raise RuntimeError(f"oMLX endpoint unavailable: {error}") from error
 
 
 def _validate_url(url):
@@ -86,6 +108,19 @@ def _post_json(url, payload, api_key, timeout):
     return json.loads(raw.decode("utf-8"))
 
 
+def model_status(model, origin, status_fn=None):
+    """Reuse the #445 exact-model preflight before sending a large prompt."""
+    reader = omlx.get_omlx_model_status if status_fn is None else status_fn
+    status = reader(model)
+    if not isinstance(status, dict) or status.get("id") != model:
+        return None, "model status unavailable or id mismatch"
+    if status.get("model_type") not in {"llm", "vlm"}:
+        return None, "model is not a chat model"
+    if local_capabilities.fingerprint(status, origin) is None:
+        return None, "model status cannot be fingerprinted"
+    return status, None
+
+
 def build_prompt(marker, repetitions):
     """Build a marker + filler prompt with a retention question at the end."""
     return (
@@ -115,155 +150,143 @@ def _choice(payload):
     return choice, message
 
 
-def _memory_snapshot():
-    """Best-effort oMLX RSS and system swap, without third-party packages."""
-    result = {"omlx_rss_gib": None, "swap_used_mib": None}
+def _calibrate(config, request, marker):
     try:
-        pid = subprocess.check_output(  # nosec B603 - fixed argv.
-            ["pgrep", "-f", "omlx-server"], text=True, timeout=5
-        ).split()[0]
-        rss_kib = subprocess.check_output(  # nosec B603 - fixed argv.
-            ["ps", "-o", "rss=", "-p", pid], text=True, timeout=5
-        ).strip()
-        if rss_kib:
-            result["omlx_rss_gib"] = round(int(rss_kib) / 1024 / 1024, 2)
-    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        pass
-    if sys.platform == "darwin":
-        try:
-            output = subprocess.check_output(  # nosec B603 - fixed argv.
-                ["sysctl", "vm.swapusage"], text=True, timeout=5
-            )
-            used = output.split("used = ", 1)[1].split("M", 1)[0].strip()
-            result["swap_used_mib"] = float(used)
-        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-            pass
+        response = request(
+            {
+                "model": config.model,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": build_prompt(marker, config.calibration_repetitions),
+                    }
+                ],
+                "max_tokens": 8,
+                "stream": False,
+            }
+        )
+    except (OSError, ValueError) as error:
+        return None, f"calibration failed: {error}"
+    prompt_tokens = _usage(response).get("prompt_tokens") or 0
+    if prompt_tokens <= 0:
+        return None, "calibration returned no prompt tokens"
+    return prompt_tokens / config.calibration_repetitions, None
+
+
+def _request_result(config, run, repetitions, marker):
+    before = run.memory(run.port)
+    started = time.monotonic()
+    try:
+        response = run.request(
+            {
+                "model": config.model,
+                "messages": [
+                    {"role": "user", "content": build_prompt(marker, repetitions)}
+                ],
+                "max_tokens": config.max_output,
+                "stream": False,
+            }
+        )
+    except (OSError, ValueError) as error:
+        elapsed = time.monotonic() - started
+        return (
+            None,
+            elapsed,
+            before,
+            run.memory(run.port),
+            f"context request failed: {error}",
+        )
+    return response, time.monotonic() - started, before, run.memory(run.port), None
+
+
+def _base_result(config, calibration_marker, marker):
+    estimated_total = config.prompt_tokens + config.max_output
+    return {
+        "model": config.model,
+        "requested_prompt_tokens": config.prompt_tokens,
+        "requested_max_output": config.max_output,
+        "estimated_prompt_plus_reserve": estimated_total,
+        "policy_ceiling": config.total_limit,
+        "estimated_over_policy_ceiling": estimated_total > config.total_limit,
+        "calibration_marker": calibration_marker,
+        "qualification_marker": marker,
+    }
+
+
+def _valid_accounting(result):
+    prompt = result.get("prompt_tokens")
+    completion = result.get("completion_tokens")
+    total = result.get("total_tokens")
+    return bool(prompt and completion and total == prompt + completion)
+
+
+def _judge(result):
+    if result.get("error"):
+        status = "refused" if "context request" in result["error"] else "failed"
+    elif result.get("finish_reason") != "stop":
+        status = "failed"
+    elif not result.get("marker_returned") or not _valid_accounting(result):
+        status = "failed"
+    elif result.get("observed_over_policy_ceiling"):
+        status = "over_policy_accepted"
     else:
-        try:
-            information = Path("/proc/meminfo").read_text(encoding="utf-8")
-            values = {}
-            for line in information.splitlines():
-                key, _, value = line.partition(":")
-                if key in {"SwapTotal", "SwapFree"}:
-                    values[key] = int(value.split()[0])
-            if "SwapTotal" in values and "SwapFree" in values:
-                result["swap_used_mib"] = round(
-                    (values["SwapTotal"] - values["SwapFree"]) / 1024, 2
-                )
-        except (OSError, ValueError, IndexError):
-            pass
+        status = "qualified"
+    return status
+
+
+def _finish(result, error=None):
+    if error:
+        result["error"] = error
+    result["status"] = _judge(result)
+    result["success"] = result["status"] == "qualified"
     return result
 
 
-def _calibration_prompt(marker, repetitions):
-    return build_prompt(marker, repetitions)
-
-
-def _probe_request(request_fn, payload, label):
+def _prepare(config, request_fn):
+    if request_fn is not None:
+        return PreparedProbe(
+            request_fn,
+            ProbeRun(request_fn, local_context_metrics.memory_snapshot, None),
+            None,
+            None,
+        )
     try:
-        return request_fn(payload), None
-    except (OSError, ValueError, urllib.error.HTTPError) as error:
-        return None, f"{label} failed: {error}"
-
-
-def probe_context(
-    model,
-    prompt_tokens,
-    max_output,
-    *,
-    total_limit=DEFAULT_TOTAL_LIMIT,
-    request_fn=None,
-    timeout=600,
-    calibration_repetitions=2000,
-    memory_fn=_memory_snapshot,
-    marker=None,
-):
-    """Measure one prompt-plus-output request against ``model``.
-
-    ``request_fn`` receives the JSON payload and returns the parsed response.
-    When omitted, the exact oMLX OpenAI endpoint is used.
-    """
-    if prompt_tokens < 1 or max_output < 1:
-        raise ValueError("prompt and output budgets must be positive")
-    marker = marker or "DEC2026-" + secrets.token_hex(6).upper()
-    if request_fn is None:
-        url, api_key, _origin = _endpoint_or_error()
-
-        def request(payload):
-            return _post_json(url, payload, api_key, timeout)
-
-    else:
-        request = request_fn
-
-    calibration, error = _probe_request(
-        request,
-        {
-            "model": model,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": _calibration_prompt(marker, calibration_repetitions),
-                }
-            ],
-            "max_tokens": 8,
-            "stream": False,
-        },
-        "calibration",
-    )
+        url, api_key, origin = _endpoint()
+    except (RuntimeError, OSError, ValueError) as error:
+        return PreparedProbe(None, None, None, str(error))
+    status, error = model_status(config.model, origin)
     if error:
-        return {"model": model, "error": error}
-    calibration_tokens = _usage(calibration).get("prompt_tokens") or 0
-    tokens_per_rep = calibration_tokens / calibration_repetitions
-    if tokens_per_rep <= 0:
-        return {"model": model, "error": "calibration returned no prompt tokens"}
-    repetitions = max(1, int(prompt_tokens / tokens_per_rep))
-    before = memory_fn()
-    started = time.monotonic()
-    response, error = _probe_request(
-        request,
-        {
-            "model": model,
-            "messages": [
-                {"role": "user", "content": build_prompt(marker, repetitions)}
-            ],
-            "max_tokens": max_output,
-            "stream": False,
-        },
-        "context request",
+        return PreparedProbe(None, None, None, error)
+    port = urllib.parse.urlsplit(origin).port
+    run = ProbeRun(
+        lambda payload: _post_json(url, payload, api_key, config.timeout),
+        local_context_metrics.memory_snapshot,
+        port,
     )
-    elapsed = time.monotonic() - started
-    after = memory_fn()
-    result = {
-        "model": model,
-        "requested_prompt_tokens": prompt_tokens,
-        "requested_max_output": max_output,
-        "requested_total": prompt_tokens + max_output,
-        "policy_ceiling": total_limit,
-        "over_policy_ceiling": prompt_tokens + max_output > total_limit,
-        "calibration_tokens_per_repetition": round(tokens_per_rep, 4),
-        "repetitions": repetitions,
-        "elapsed_s": round(elapsed, 2),
-        "memory_before": before,
-        "memory_after": after,
-    }
-    if error:
-        result["error"] = error
-        return result
+    return PreparedProbe(
+        run.request, run, local_capabilities.fingerprint(status, origin)[:12], None
+    )
+
+
+def _apply_response(config, result, response, elapsed, marker):
     choice, message = _choice(response)
     if choice is None or message is None:
-        result["error"] = "malformed response envelope"
-        return result
+        return "malformed response envelope"
     usage = _usage(response)
     content = message.get("content") or ""
+    prompt_tokens = usage.get("prompt_tokens")
+    completion_tokens = usage.get("completion_tokens")
+    observed_reserve = (prompt_tokens or 0) + config.max_output
     result.update(
         {
-            "prompt_tokens": usage.get("prompt_tokens"),
-            "completion_tokens": usage.get("completion_tokens"),
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
             "total_tokens": usage.get("total_tokens"),
-            "prompt_tokens_per_s": (
-                round((usage.get("prompt_tokens") or 0) / elapsed, 2)
-                if elapsed
-                else None
+            "observed_prompt_plus_reserve": observed_reserve,
+            "observed_total_consumed": (prompt_tokens or 0) + (completion_tokens or 0),
+            "observed_over_policy_ceiling": observed_reserve > config.total_limit,
+            "end_to_end_tokens_per_s": (
+                round((prompt_tokens or 0) / elapsed, 2) if elapsed else None
             ),
             "finish_reason": choice.get("finish_reason"),
             "marker_returned": isinstance(content, str) and marker in content,
@@ -272,7 +295,61 @@ def probe_context(
             ),
         }
     )
-    return result
+    return None
+
+
+def probe_context(config, *, request_fn=None, memory_fn=None, marker=None):
+    """Measure one prompt-plus-output request against ``config.model``.
+
+    ``request_fn`` receives the JSON payload and returns the parsed response.
+    When omitted, the exact oMLX OpenAI endpoint is used and its live status is
+    validated before any large prompt is sent.
+    """
+    if config.prompt_tokens < 1 or config.max_output < 1:
+        raise ValueError("prompt and output budgets must be positive")
+    calibration_marker = "CAL-" + secrets.token_hex(6).upper()
+    marker = marker or "DEC2026-" + secrets.token_hex(6).upper()
+    result = _base_result(config, calibration_marker, marker)
+    prepared = _prepare(config, request_fn)
+    if prepared.fingerprint:
+        result["fingerprint"] = prepared.fingerprint
+    if prepared.error:
+        return _finish(result, prepared.error)
+    run = ProbeRun(
+        prepared.request,
+        memory_fn or prepared.run.memory,
+        prepared.run.port,
+    )
+    tokens_per_rep, error = _calibrate(config, prepared.request, calibration_marker)
+    if error:
+        return _finish(result, error)
+    repetitions = max(1, int(config.prompt_tokens / tokens_per_rep))
+    response, elapsed, before, after, error = _request_result(
+        config, run, repetitions, marker
+    )
+    result.update(
+        {
+            "calibration_tokens_per_repetition": round(tokens_per_rep, 4),
+            "repetitions": repetitions,
+            "elapsed_s": round(elapsed, 2),
+            "memory_before": before,
+            "memory_after": after,
+        }
+    )
+    if error:
+        return _finish(result, error)
+    error = _apply_response(config, result, response, elapsed, marker)
+    return _finish(result, error)
+
+
+def _positive_int(value):
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"{value!r} is not an integer") from error
+    if parsed < 1:
+        raise argparse.ArgumentTypeError(f"{value!r} must be positive")
+    return parsed
 
 
 def _parse_args(argv):
@@ -286,63 +363,56 @@ def _parse_args(argv):
     parser.add_argument("--model", required=True, help="Exact oMLX model id")
     parser.add_argument(
         "--prompt-tokens",
-        type=int,
+        type=_positive_int,
         default=DEFAULT_PROMPT_TOKENS,
         help="Target prompt tokens (default 200000)",
     )
     parser.add_argument(
         "--max-output",
-        type=int,
+        type=_positive_int,
         default=DEFAULT_MAX_OUTPUT,
         help="Output budget sent with the prompt (default 8192)",
     )
     parser.add_argument(
         "--total-limit",
-        type=int,
+        type=_positive_int,
         default=DEFAULT_TOTAL_LIMIT,
         help="Policy ceiling used only to label the request (default 262144)",
     )
     parser.add_argument(
         "--calibration-repetitions",
-        type=int,
+        type=_positive_int,
         default=2000,
         help="Filler repetitions used to estimate tokens (default 2000)",
     )
-    parser.add_argument("--timeout", type=int, default=600)
-    parser.add_argument(
+    parser.add_argument("--timeout", type=_positive_int, default=600)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--apply", action="store_true", help="Run the probe and print a report"
     )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Preview without probing"
-    )
-    parser.add_argument("--json", action="store_true", help="Emit JSON only")
+    mode.add_argument("--dry-run", action="store_true", help="Preview without probing")
     return parser, parser.parse_args(argv)
 
 
-def _validate_args(parser, args):
-    if args.apply and args.dry_run:
-        parser.error("--apply and --dry-run are mutually exclusive")
-    if args.prompt_tokens < 1:
-        parser.error("--prompt-tokens must be positive")
-    if args.max_output < 1:
-        parser.error("--max-output must be positive")
-    if args.total_limit < 1:
-        parser.error("--total-limit must be positive")
-    if args.calibration_repetitions < 1:
-        parser.error("--calibration-repetitions must be positive")
-    if args.timeout < 1:
-        parser.error("--timeout must be positive")
+def _config_from_args(args):
+    return ProbeConfig(
+        model=args.model,
+        prompt_tokens=args.prompt_tokens,
+        max_output=args.max_output,
+        total_limit=args.total_limit,
+        timeout=args.timeout,
+        calibration_repetitions=args.calibration_repetitions,
+    )
 
 
-def _preview(args):
-    requested_total = args.prompt_tokens + args.max_output
-    over = requested_total > args.total_limit
+def _preview(config):
+    over = config.prompt_tokens + config.max_output > config.total_limit
     lines = [
-        f"model: {args.model}",
-        f"target prompt: {args.prompt_tokens} tokens",
-        f"output budget: {args.max_output} tokens",
-        f"requested total: {requested_total} tokens",
-        f"policy ceiling: {args.total_limit} tokens",
+        f"model: {config.model}",
+        f"target prompt: {config.prompt_tokens} tokens",
+        f"output budget: {config.max_output} tokens",
+        f"requested total: {config.prompt_tokens + config.max_output} tokens",
+        f"policy ceiling: {config.total_limit} tokens",
         (
             "status: over the policy ceiling"
             if over
@@ -353,56 +423,15 @@ def _preview(args):
     print("\n".join(lines))
 
 
-def _render_text(result):
-    lines = [
-        f"model: {result.get('model')}",
-        f"requested: {result.get('requested_prompt_tokens')} prompt + "
-        f"{result.get('requested_max_output')} output = "
-        f"{result.get('requested_total')} tokens",
-        f"policy ceiling: {result.get('policy_ceiling')} tokens",
-        (
-            "over policy ceiling: yes"
-            if result.get("over_policy_ceiling")
-            else "over policy ceiling: no"
-        ),
-    ]
-    if result.get("error"):
-        lines.append(f"error: {result['error']}")
-        return "\n".join(lines)
-    lines.extend(
-        [
-            f"measured: {result.get('prompt_tokens')} prompt + "
-            f"{result.get('completion_tokens')} completion = "
-            f"{result.get('total_tokens')} tokens",
-            f"finish reason: {result.get('finish_reason')}",
-            f"marker returned: {'yes' if result.get('marker_returned') else 'no'}",
-            f"elapsed: {result.get('elapsed_s')} s",
-            f"oMLX RSS after: {result.get('memory_after', {}).get('omlx_rss_gib')} GiB",
-            f"swap after: {result.get('memory_after', {}).get('swap_used_mib')} MiB",
-        ]
-    )
-    return "\n".join(lines)
-
-
 def main(argv=None):
-    parser, args = _parse_args(argv)
-    _validate_args(parser, args)
+    _, args = _parse_args(argv)
+    config = _config_from_args(args)
     if not args.apply:
-        _preview(args)
+        _preview(config)
         return 0
-    result = probe_context(
-        args.model,
-        args.prompt_tokens,
-        args.max_output,
-        total_limit=args.total_limit,
-        timeout=args.timeout,
-        calibration_repetitions=args.calibration_repetitions,
-    )
-    if args.json:
-        print(json.dumps(result, indent=2, sort_keys=True))
-    else:
-        print(_render_text(result))
-    return 0 if "error" not in result and result.get("marker_returned") else 1
+    result = probe_context(config)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result.get("success") else 1
 
 
 if __name__ == "__main__":
