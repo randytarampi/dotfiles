@@ -18,7 +18,7 @@ def test_new_lanes_are_gated_and_invoked():
         'run_update "Plannotator" bash "$SCRIPT_DIR/update-plannotator.sh" --strict'
         in text
     )
-    assert 'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then' in text
+    assert 'elif python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then' in text
     assert (
         'if ! python3 "$SCRIPT_DIR/configure-paseo-daemon.py" >/dev/null 2>&1; then'
         in text
@@ -40,7 +40,7 @@ def test_lane_order_follows_prerequisites():
     npm = text.index('run_update "npm globals"')
     daemon = text.index('run_update "Paseo daemon"')
     plugins = text.index(
-        'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then'
+        'elif python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then'
     )
     opencode = text.index('ran_lanes+=("opencode plugins")')
     skills = text.index('run_update "skills"')
