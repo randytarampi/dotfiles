@@ -9,9 +9,18 @@ source "$LIB_DIR/common.sh"
 # shellcheck disable=SC1091
 source "$LIB_DIR/common_args.sh"
 export COMMON_USAGE="$0"
-export COMMON_HELP_TEXT="Install the pinned Plannotator CLI release when the installed version differs."
+export COMMON_HELP_TEXT="Install the pinned Plannotator CLI release when the installed version differs (--strict fails on update errors)."
 export COMMON_STRICT=1
-parse_common_args "$@"
+STRICT=0
+PARSED_ARGS=()
+for arg in "$@"; do
+  if [[ "$arg" == "--strict" ]]; then
+    STRICT=1
+  else
+    PARSED_ARGS+=("$arg")
+  fi
+done
+parse_common_args ${PARSED_ARGS[@]+"${PARSED_ARGS[@]}"}
 
 if [[ "${DOTFILES_RUN_PLANNOTATOR_SETUP:-0}" != "1" ]]; then
   info "DOTFILES_RUN_PLANNOTATOR_SETUP='${DOTFILES_RUN_PLANNOTATOR_SETUP:-0}' — skipping plannotator update"
@@ -119,6 +128,7 @@ if [[ "$INSTALL_FAILED" != "skip" ]]; then
     else
       warn "plannotator installation failed — not found on PATH after install"
     fi
+    if [[ "$STRICT" == "1" ]]; then exit 1; fi
     exit 0
   fi
 
@@ -127,5 +137,6 @@ if [[ "$INSTALL_FAILED" != "skip" ]]; then
     ok "plannotator installed/updated: ${INSTALLED_VERSION} at $(command -v plannotator)"
   else
     warn "plannotator install may have failed — not found on PATH after install"
+    if [[ "$STRICT" == "1" ]]; then exit 1; fi
   fi
 fi

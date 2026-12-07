@@ -287,7 +287,7 @@ All gates follow the `DOTFILES_RUN_*_SETUP` naming pattern and default to `0` (o
 | `DOTFILES_RUN_OPENCODE_TOOLS_SETUP` | 0 | Scripts 07, 08 (OpenCode plugins + CLI tools) |
 | `DOTFILES_RUN_OPENCODE_MEMORY_SETUP` | retired | Legacy gate ignored by current OpenCode plugin manifest; shared Basic Memory MCP follows `DOTFILES_RUN_MCP_SETUP` |
 | `DOTFILES_RUN_CONTEXT_MODE_SETUP` | 0 | Opt-in `context-mode@latest` OpenCode plugin (Scripts 07 and 16); requires Node >=24.15.0; adds `ctx_execute`, `ctx_batch`, `ctx_index` and `ctx_purge` approvals plus a `ctx_upgrade` denial. See [Context Mode](context-mode.md). |
-| `DOTFILES_RUN_PLANNOTATOR_SETUP` | 0 | Script 09 (Plannotator CLI) |
+| `DOTFILES_RUN_PLANNOTATOR_SETUP` | 0 | Script 09 + update-system (Plannotator CLI refresh through its version-aware updater) |
 | `DOTFILES_RUN_MERIDIAN_SETUP` | 0 | Script 11 (Meridian launchd) |
 | `DOTFILES_RUN_CLAUDE_SETUP` | 0 | Standalone Claude CLI LiteLLM launcher; enable explicitly to use `scripts/claude-litellm` |
 | `DOTFILES_RUN_CADDY_SETUP` | 0 | Scripts 21-25 (migration, ddns-route53, acme.sh, Caddy, Plannotator) |
@@ -306,8 +306,10 @@ All gates follow the `DOTFILES_RUN_*_SETUP` naming pattern and default to `0` (o
 | `DOTFILES_RUN_XCODE_SETUP` | 0 | Optional Xcode app-identity-checked LiteLLM credential materialization; also requires gateway setup and proxy gates. No IDE settings injection or runtime qualification. |
 | `DOTFILES_RUN_CURSOR_SETUP` | 0 | Opt-in Cursor.app identity-checked LiteLLM virtual key only; also requires proxy and LiteLLM setup. GUI routing remains manual and unverified. |
 | `DOTFILES_RUN_OPENWEBUI_BACKUP_SETUP` | 0 | Script 32 (daily Open WebUI backup timer; requires Open WebUI gate) |
-| `DOTFILES_RUN_SKILLS_SETUP` | 0 | Script 28 + `configure-all.sh` (skills distribution via configure-skills.py) |
+| `DOTFILES_RUN_SKILLS_SETUP` | 0 | Script 28 + `configure-all.sh` (skills distribution via configure-skills.py); update-system refreshes upstream content with `--update` |
 | `DOTFILES_RUN_UPDATE_SYSTEM_SETUP` | 0 | `update-system.sh` (manual cross-platform system/package updater) |
+| `DOTFILES_RUN_PASEO_DAEMON_SETUP` | 0 | update-system (Paseo daemon Node/CLI drift check; restarts a running daemon through its supervisor) |
+| `DOTFILES_RUN_PASEO_PLUGINS_SETUP` | 0 | update-system (Paseo plugin registry reconciliation + native plugin update after the daemon refresh); plugin code runs unsandboxed in the daemon |
 | `DOTFILES_RUN_SKILLS_AWS_SETUP` | 0 | Activate the AWS skills category globally |
 | `DOTFILES_RUN_SKILLS_MONGODB_SETUP` | 0 | Activate the MongoDB skills category globally |
 | `DOTFILES_RUN_SKILLS_PRISMA_SETUP` | 0 | Activate the Prisma skills category globally |

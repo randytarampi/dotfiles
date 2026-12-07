@@ -165,7 +165,7 @@ else
 fi
 
 if [[ "${DOTFILES_RUN_PLANNOTATOR_SETUP:-0}" == "1" ]]; then
-  run_update "Plannotator" bash "$SCRIPT_DIR/update-plannotator.sh"
+  run_update "Plannotator" bash "$SCRIPT_DIR/update-plannotator.sh" --strict
 else
   skipped_lanes+=("Plannotator")
 fi
