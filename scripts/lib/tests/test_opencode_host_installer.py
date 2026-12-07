@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import os
+import plistlib
+import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -159,6 +161,16 @@ def test_web_template_uses_stable_absolute_destination():
     assert 'OPENCODE_BIN="$HOME/.opencode/bin/opencode"' in template
     assert "command -v opencode" not in template
     assert 'exec "${OPENCODE_BIN}" serve' in template
+
+
+def test_web_launchagent_plist_is_well_formed_xml():
+    template = (
+        ROOT / ".chezmoiscripts/run_onchange_26-install-opencode-web.sh.tmpl"
+    ).read_text()
+    body = template.split('cat >"$PLIST_PATH" <<EOF', 1)[1].split("\nEOF", 1)[0]
+    payload = plistlib.loads(re.sub(r"\{\{.*?\}\}", "x", body).strip().encode())
+    assert payload["Label"] == "com.opencode.web"
+    assert "set -a && source" in payload["ProgramArguments"][2]
 
 
 def test_host_template_invokes_the_helper_explicitly():

@@ -1,5 +1,6 @@
 """Tests for Codex configuration reconciliation."""
 
+import html
 import importlib.util
 import os
 import shutil
@@ -417,7 +418,7 @@ def test_opencode_launch_consumer_executes_bridge_before_fake_child(tmp_path, so
             REPO_ROOT / ".chezmoiscripts/run_onchange_26-install-opencode-web.sh.tmpl"
         ).read_text(encoding="utf-8")
         command = template.split("<string>-lc</string>", 1)[1].split("</string>", 1)[0]
-        command = command.strip().removeprefix("<string>")
+        command = html.unescape(command.strip().removeprefix("<string>"))
         helper = REPO_ROOT / "dot_dotfiles/shell/litellm-opencode-env.sh"
         home = tmp_path / "home"
         key_path = home / ".local/share/litellm/clients/opencode.key"

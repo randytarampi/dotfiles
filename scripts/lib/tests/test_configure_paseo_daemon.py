@@ -247,6 +247,21 @@ def test_launchd_label_is_none_without_a_paseo_agent(tmp_path):
     assert module.launchd_label(tmp_path) is None
 
 
+def test_launchd_label_skips_malformed_plists(tmp_path):
+    agents = tmp_path / "Library/LaunchAgents"
+    agents.mkdir(parents=True)
+    (agents / "com.opencode.web.plist").write_text(
+        "<plist><string>a && b</string></plist>"
+    )
+    assert module.launchd_label(tmp_path) is None
+    (agents / "ai.paseo.daemon.plist").write_bytes(
+        plistlib.dumps(
+            {"Label": "ai.paseo.daemon", "ProgramArguments": ["paseo", "daemon run"]}
+        )
+    )
+    assert module.launchd_label(tmp_path) == "ai.paseo.daemon"
+
+
 def test_restart_prefers_launchd_and_falls_back_to_native(tmp_path):
     agents = tmp_path / "Library/LaunchAgents"
     agents.mkdir(parents=True)
