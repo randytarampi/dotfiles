@@ -910,6 +910,9 @@ def test_registry_identities_have_exact_qualified_aliases(monkeypatch):
     # The free preset's sole openrouter/nvidia reference was retargeted to
     # opencode/nemotron-3.5-lightning-free for keyless machines; restore an
     # openrouter canary here if a keyed free reference returns to the registry.
+    # These are Groq/NVIDIA model IDs that happen to start with `openai/`;
+    # the provider-aware registry collector must not classify them as OpenAI.
+    expected -= {"openai/gpt-oss-120b", "openai/gpt-oss-20b"}
     verified = {
         ref
         for ref in expected
@@ -975,6 +978,20 @@ def test_registry_collector_handles_fallback_and_provider_owned_nested_id():
         "openrouter/openai/gpt-x",
         "openai/gpt-5.4-mini",
     }
+
+
+def test_provider_owned_model_prefix_is_not_reinterpreted_as_cloud_provider():
+    fixture = {
+        "groups": {
+            "groq": {
+                "provider": "groq",
+                "primaryModel": "openai/gpt-oss-120b",
+                "fasterProvider": "nvidia-nim",
+                "fasterModel": "openai/gpt-oss-20b",
+            }
+        }
+    }
+    assert litellm_config._collect_model_refs(fixture) == set()
 
 
 def test_markdown_model_collector_uses_captured_model_cell_refs():

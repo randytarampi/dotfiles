@@ -1458,7 +1458,7 @@ def _collect_model_refs(source):
                         refs.add(f"google/models/{model.removeprefix('models/')}")
                     else:
                         refs.add(f"{model_provider}/{model}")
-                elif model.startswith(prefixes):
+                elif model_provider is None and model.startswith(prefixes):
                     refs.add(model)
             for key, child in value.items():
                 if key == "fallback":

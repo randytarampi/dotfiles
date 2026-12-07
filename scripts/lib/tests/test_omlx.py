@@ -746,6 +746,43 @@ def test_configure_opencode_two_mode_gate_is_fail_closed_and_rewrites_alias(tmp_
         )
 
 
+def test_configure_opencode_maps_ollama_cloud_allowlist_to_served_stub():
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    models = {
+        "ollama-cloud/beam": {"id": "ollama-cloud/beam", "name": "ollama-cloud/beam"},
+        "ollama-cloud/gpt-oss:20b": {
+            "id": "ollama-cloud/gpt-oss:20b",
+            "name": "ollama-cloud/gpt-oss:20b",
+        },
+        "ollama-cloud/kimi-k3.1-pro": {
+            "id": "ollama-cloud/kimi-k3.1-pro",
+            "name": "ollama-cloud/kimi-k3.1-pro",
+        },
+    }
+    catalogue = {
+        "ollama/beam:cloud",
+        "ollama/gpt-oss:20b-cloud",
+        "ollama-cloud/kimi-k3.1-pro",
+    }
+    remapped = configure_opencode._remap_ollama_cloud_stub_aliases(models, catalogue)
+    assert set(remapped) == {
+        "ollama/beam:cloud",
+        "ollama/gpt-oss:20b-cloud",
+        "ollama-cloud/kimi-k3.1-pro",
+    }
+    assert remapped["ollama/beam:cloud"]["id"] == "ollama/beam:cloud"
+
+
+def test_configure_opencode_skips_specialized_local_models():
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    assert configure_opencode._is_local_specialized("ollama", "strands-decider:2b")
+    assert configure_opencode._is_local_specialized(
+        "omlx", "mlx-community--S3TokenizerV2"
+    )
+    assert not configure_opencode._is_local_specialized("ollama", "gemma4:12b-mxfp8")
+    assert not configure_opencode._is_local_specialized("openai", "openai/gpt-oss-120b")
+
+
 def test_configure_opencode_gate_filters_unserved_when_catalogue_responds(
     tmp_path, caplog
 ):

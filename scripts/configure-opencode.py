@@ -41,6 +41,11 @@ from litellm_route_preflight import (  # noqa: E402 -- scripts/lib bootstrap.
     authorize_gateway_client,
 )
 from model_catalogues import get_models  # noqa: E402 -- scripts/lib bootstrap.
+from ai_models import (  # noqa: E402 -- scripts/lib bootstrap.
+    is_ollama_decision_model_name,
+    is_specialized_model_name,
+)
+from litellm_config import _registry_model_refs  # noqa: E402 -- scripts/lib bootstrap.
 from opencode_config import (  # noqa: E402 -- local import follows bootstrap.
     get_available_tiers,
     build_tier_args,
@@ -471,6 +476,30 @@ def _apply_routed_model_limits(model_identity, model):
     return model
 
 
+def _is_local_specialized(provider_name, model_id):
+    """True for local engine entries the gateway intentionally does not serve."""
+    return provider_name in ("ollama", "omlx") and (
+        is_specialized_model_name(model_id) or is_ollama_decision_model_name(model_id)
+    )
+
+
+def _remap_ollama_cloud_stub_aliases(models, catalogue_ids):
+    """Expose an allowlisted cloud model through its served daemon stub alias."""
+    for identity in list(models):
+        if not identity.startswith("ollama-cloud/") or identity in catalogue_ids:
+            continue
+        name = identity.split("/", 1)[1]
+        for stub in (f"ollama/{name}:cloud", f"ollama/{name}-cloud"):
+            if stub in catalogue_ids:
+                entry = models.pop(identity)
+                entry["id"] = stub
+                if entry.get("name") == identity:
+                    entry["name"] = stub
+                models.setdefault(stub, entry)
+                break
+    return models
+
+
 def apply_litellm_client_gate(config: dict) -> None:
     """Map canonical model references to gateway-only or direct transports."""
     # The gateway keys Anthropic allowlist models under the meridian owner
@@ -502,6 +531,8 @@ def apply_litellm_client_gate(config: dict) -> None:
     models = {}
     for provider_name, provider in providers.items():
         for model_id, model in (provider.get("models", {}) or {}).items():
+            if _is_local_specialized(provider_name, model_id):
+                continue
             owner = inventory_owner(provider_name)
             identity = (
                 f"google/models/{model_id.removeprefix('models/')}"
@@ -572,13 +603,27 @@ def apply_litellm_client_gate(config: dict) -> None:
             # get_models returns None for any fetch/auth failure; never
             # convert that to an empty allowlist (UNKNOWN discipline).
             raise ValueError("gateway catalogue unavailable")
+        models = _remap_ollama_cloud_stub_aliases(models, catalogue_ids)
+        selected_refs = _registry_model_refs()
         unserved = sorted(set(models) - catalogue_ids)
-        if unserved:
+        selected_unserved = [
+            identity for identity in unserved if identity in selected_refs
+        ]
+        inventory_unserved = [
+            identity for identity in unserved if identity not in selected_refs
+        ]
+        if selected_unserved:
             logger.warning(
-                "Dropped %d selection(s) the gateway does not serve: %s",
-                len(unserved),
-                ", ".join(unserved),
+                "Dropped %d registry selection(s) the gateway does not serve: %s",
+                len(selected_unserved),
+                ", ".join(selected_unserved),
             )
+        if inventory_unserved:
+            logger.info(
+                "Skipped %d allowlist model(s) the gateway does not serve on this host",
+                len(inventory_unserved),
+            )
+            logger.debug("Unserved allowlist models: %s", ", ".join(inventory_unserved))
         models = {
             identity: entry
             for identity, entry in models.items()
