@@ -29,7 +29,7 @@ if [[ "${DOTFILES_RUN_UPDATE_SYSTEM_SETUP:-0}" != "1" ]]; then
 fi
 
 if [[ "$COMMON_DRY_RUN" == "1" ]]; then
-  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, Paseo daemon, uv tools, pipx tools, pi, opencode, junie, ollama models, omlx models"
+  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, Paseo daemon, Plannotator, Paseo plugins, uv tools, pipx tools, pi, opencode, skills, junie, ollama models, omlx models"
   exit 0
 fi
 
@@ -157,6 +157,19 @@ else
   skipped_lanes+=("Paseo daemon")
 fi
 
+if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]] && command -v paseo >/dev/null 2>&1; then
+  run_update "Paseo plugins" python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply
+  run_update "Paseo plugin updates" paseo plugin update --all --yes
+else
+  skipped_lanes+=("Paseo plugins")
+fi
+
+if [[ "${DOTFILES_RUN_PLANNOTATOR_SETUP:-0}" == "1" ]]; then
+  run_update "Plannotator" bash "$SCRIPT_DIR/update-plannotator.sh"
+else
+  skipped_lanes+=("Plannotator")
+fi
+
 if command -v uv >/dev/null 2>&1; then
   run_update "uv tools" uv tool upgrade --all
 else
@@ -227,6 +240,12 @@ if [[ "${DOTFILES_RUN_OPENCODE_TOOLS_SETUP:-0}" == "1" ]]; then
   fi
 else
   skipped_lanes+=("opencode")
+fi
+
+if [[ "${DOTFILES_RUN_SKILLS_SETUP:-0}" == "1" ]]; then
+  run_update "skills" python3 "$SCRIPT_DIR/configure-skills.py" --update
+else
+  skipped_lanes+=("skills")
 fi
 
 if command -v junie >/dev/null 2>&1; then
