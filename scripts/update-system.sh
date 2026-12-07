@@ -158,8 +158,17 @@ else
 fi
 
 if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]] && command -v paseo >/dev/null 2>&1; then
-  run_update "Paseo plugins" python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply
-  run_update "Paseo plugin updates" paseo plugin update --all --yes
+  # Native bulk updates must not run after an incomplete or refused
+  # reconciliation: plugins execute unsandboxed inside the daemon.
+  if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
+    ran_lanes+=("Paseo plugins")
+    run_update "Paseo plugin updates" paseo plugin update --all --yes
+  else
+    failures=$((failures + 1))
+    failed_lanes+=("Paseo plugins")
+    warn "Paseo plugin reconciliation failed; skipping native plugin updates"
+    skipped_lanes+=("Paseo plugin updates")
+  fi
 else
   skipped_lanes+=("Paseo plugins")
 fi

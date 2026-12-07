@@ -511,31 +511,38 @@ APP_KEYS = {
 IDE_APP_BUNDLES = {
     "jetbrains": ("JetBrains Toolbox.app", "com.jetbrains.toolbox"),
     "vscode": ("Visual Studio Code.app", "com.microsoft.VSCode"),
-    "cursor": ("Cursor.app", "com.todesktop.230313mzl4w4u92"),
+    "cursor": ("Grok Build.app", "com.todesktop.230313mzl4w4u92"),
     "xcode": ("Xcode.app", "com.apple.dt.Xcode"),
 }
 
 
+# Production Cursor is now distributed as Grok Build. Preserve the legacy
+# bundle name while requiring the same verified production bundle identifier.
+IDE_APP_BUNDLE_ALIASES = {"cursor": ("Cursor.app",)}
+
+
 def ide_app_installed(client, roots=None):
-    """Require an actual app directory and its expected macOS bundle identity."""
+    """Require a recognized app directory with the expected bundle identity."""
     app_name, bundle_id = IDE_APP_BUNDLES[client]
     if roots is None:
         roots = (Path("/Applications"), Path.home() / "Applications")
+    names = (app_name, *IDE_APP_BUNDLE_ALIASES.get(client, ()))
     for root in roots:
-        app = Path(root) / app_name
-        info = app / "Contents/Info.plist"
-        if app.is_symlink() or not app.is_dir() or info.is_symlink():
-            continue
-        try:
-            with info.open("rb") as source:
-                metadata = plistlib.load(source)
-            if (
-                isinstance(metadata, dict)
-                and metadata.get("CFBundleIdentifier") == bundle_id
-            ):
-                return True
-        except (OSError, plistlib.InvalidFileException, ValueError, TypeError):
-            continue
+        for name in names:
+            app = Path(root) / name
+            info = app / "Contents/Info.plist"
+            if app.is_symlink() or not app.is_dir() or info.is_symlink():
+                continue
+            try:
+                with info.open("rb") as source:
+                    metadata = plistlib.load(source)
+                if (
+                    isinstance(metadata, dict)
+                    and metadata.get("CFBundleIdentifier") == bundle_id
+                ):
+                    return True
+            except (OSError, plistlib.InvalidFileException, ValueError, TypeError):
+                continue
     return False
 
 

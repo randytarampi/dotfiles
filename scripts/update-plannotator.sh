@@ -133,8 +133,18 @@ if [[ "$INSTALL_FAILED" != "skip" ]]; then
   fi
 
   if command -v plannotator >/dev/null 2>&1; then
-    INSTALLED_VERSION="$(plannotator --version 2>&1 || echo "unknown")"
-    ok "plannotator installed/updated: ${INSTALLED_VERSION} at $(command -v plannotator)"
+    if INSTALLED_VERSION="$(plannotator --version 2>&1)"; then
+      RESOLVED_INSTALLED="${INSTALLED_VERSION##* }"
+      RESOLVED_INSTALLED="${RESOLVED_INSTALLED#v}"
+      if [[ "$STRICT" == "1" && "$RESOLVED_INSTALLED" != "$PLANNOTATOR_VERSION" ]]; then
+        warn "plannotator still reports ${RESOLVED_INSTALLED} after installing ${PLANNOTATOR_VERSION}"
+        exit 1
+      fi
+      ok "plannotator installed/updated: ${INSTALLED_VERSION} at $(command -v plannotator)"
+    else
+      warn "plannotator version probe failed after install"
+      if [[ "$STRICT" == "1" ]]; then exit 1; fi
+    fi
   else
     warn "plannotator install may have failed — not found on PATH after install"
     if [[ "$STRICT" == "1" ]]; then exit 1; fi

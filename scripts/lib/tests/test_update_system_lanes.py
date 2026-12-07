@@ -1,6 +1,5 @@
 """Source contract for the gated update-system lanes."""
 
-import os
 from pathlib import Path
 import subprocess
 
@@ -20,7 +19,7 @@ def test_new_lanes_are_gated_and_invoked():
         in text
     )
     assert (
-        'run_update "Paseo plugins" python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply'
+        'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then'
         in text
     )
     assert 'run_update "Paseo plugin updates" paseo plugin update --all --yes' in text
@@ -39,7 +38,7 @@ def test_lane_order_follows_prerequisites():
     text = content()
     npm = text.index('run_update "npm globals"')
     daemon = text.index('run_update "Paseo daemon"')
-    plugins = text.index('run_update "Paseo plugins"')
+    plugins = text.index('if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then')
     opencode = text.index('ran_lanes+=("opencode plugins")')
     skills = text.index('run_update "skills"')
     assert npm < daemon < plugins
@@ -81,3 +80,85 @@ def test_plannotator_strict_mode_reports_update_failure(tmp_path):
         check=False,
     )
     assert loose.returncode == 0, loose.stderr
+
+
+def _run_isolated_paseo_lane(reconcile_code):
+    """Execute the actual shell lane with inert commands; no host services."""
+    text = content()
+    start = text.index('if [[ "' + '$' + '{DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}"')
+    end = text.index('if [[ "' + '$' + '{DOTFILES_RUN_PLANNOTATOR_SETUP:-0}"', start)
+    lane = text[start:end]
+    harness = """
+set -euo pipefail
+DOTFILES_RUN_PASEO_PLUGINS_SETUP=1
+SCRIPT_DIR=/unused
+failures=0
+ran_lanes=()
+skipped_lanes=()
+failed_lanes=()
+warn() { :; }
+python3() { return "$RECONCILE_CODE"; }
+paseo() { printf 'PASEO_UPDATE_CALLED\n'; }
+run_update() {
+  local lane="$1"
+  shift
+  if "$@"; then
+    ran_lanes+=("$lane")
+  else
+    failures=$((failures + 1))
+    failed_lanes+=("$lane")
+  fi
+}
+""" + lane + """
+printf 'RESULT failures=%s skipped=%s\n' "$failures" "$skipped_lanes"
+"""
+    return subprocess.run(
+        ["bash", "-c", harness],
+        env={"PATH": "/usr/bin:/bin", "RECONCILE_CODE": str(reconcile_code)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_plugin_update_skipped_after_reconcile_failure():
+    result = _run_isolated_paseo_lane(1)
+    assert result.returncode == 0, result.stderr
+    assert "PASEO_UPDATE_CALLED" not in result.stdout
+    assert "RESULT failures=1 skipped=Paseo plugin updates" in result.stdout
+
+
+def test_plugin_update_runs_only_after_successful_reconciliation():
+    result = _run_isolated_paseo_lane(0)
+    assert result.returncode == 0, result.stderr
+    assert "PASEO_UPDATE_CALLED" in result.stdout
+    assert "RESULT failures=0 skipped=" in result.stdout
+
+
+def test_plannotator_strict_mode_requires_installed_version_readback(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in {
+        "gh": "#!/bin/sh\nprintf 'v0.29.1\\n'\n",
+        "curl": "#!/bin/sh\nprintf '#!/bin/sh\\nexit 0\\n'\n",
+        "plannotator": "#!/bin/sh\nprintf 'plannotator 0.29.0\\n'\n",
+    }.items():
+        executable = bin_dir / name
+        executable.write_text(body, encoding="utf-8")
+        executable.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "HOME": str(home),
+        "DOTFILES_RUN_PLANNOTATOR_SETUP": "1",
+    }
+    strict = subprocess.run(
+        ["bash", str(PLANNOTATOR), "--strict"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert strict.returncode == 1, strict.stdout + strict.stderr
+    assert "still reports" in strict.stdout + strict.stderr
