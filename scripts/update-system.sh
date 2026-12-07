@@ -158,9 +158,13 @@ else
 fi
 
 if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]] && command -v paseo >/dev/null 2>&1; then
-  # Native bulk updates must not run after an incomplete or refused
-  # reconciliation: plugins execute unsandboxed inside the daemon.
-  if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
+  # A failed daemon refresh or UNKNOWN Node identity leaves native plugin
+  # operations unsafe even when their independent gate is enabled.
+  if ! python3 "$SCRIPT_DIR/configure-paseo-daemon.py" >/dev/null 2>&1; then
+    warn "Paseo daemon drift or unknown identity; skipping plugin changes"
+    warned_lanes+=("Paseo plugins (daemon not current)")
+    skipped_lanes+=("Paseo plugins" "Paseo plugin updates")
+  elif python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
     ran_lanes+=("Paseo plugins")
     run_update "Paseo plugin updates" paseo plugin update --all --yes
   else

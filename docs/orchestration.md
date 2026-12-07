@@ -309,7 +309,7 @@ All gates follow the `DOTFILES_RUN_*_SETUP` naming pattern and default to `0` (o
 | `DOTFILES_RUN_SKILLS_SETUP` | 0 | Script 28 + `configure-all.sh` (skills distribution via configure-skills.py); update-system refreshes upstream content with `--update` |
 | `DOTFILES_RUN_UPDATE_SYSTEM_SETUP` | 0 | `update-system.sh` (manual cross-platform system/package updater) |
 | `DOTFILES_RUN_PASEO_DAEMON_SETUP` | 0 | update-system (Paseo daemon Node/CLI drift check; restarts a running daemon through its supervisor) |
-| `DOTFILES_RUN_PASEO_PLUGINS_SETUP` | 0 | update-system (Paseo plugin registry reconciliation + native plugin update after the daemon refresh); plugin code runs unsandboxed in the daemon |
+| `DOTFILES_RUN_PASEO_PLUGINS_SETUP` | 0 | update-system (Paseo plugin registry reconciliation + native plugin update after the daemon refresh); plugin code runs unsandboxed in the daemon; update-system refuses bulk updates when daemon identity is stale/UNKNOWN or reconciliation fails |
 | `DOTFILES_RUN_SKILLS_AWS_SETUP` | 0 | Activate the AWS skills category globally |
 | `DOTFILES_RUN_SKILLS_MONGODB_SETUP` | 0 | Activate the MongoDB skills category globally |
 | `DOTFILES_RUN_SKILLS_PRISMA_SETUP` | 0 | Activate the Prisma skills category globally |
