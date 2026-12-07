@@ -232,3 +232,59 @@ def test_existing_insecure_parent_is_refused_without_chmod(tmp_path, status):
             cache_path=insecure / "cache.json",
         )
     assert insecure.stat().st_mode & 0o777 == before
+
+
+def test_changed_enable_thinking_invalidates(tmp_path, status):
+    cache = tmp_path / "capabilities.json"
+    qualified = dict(status, enable_thinking=True)
+    local_capabilities.record_result(
+        "omlx",
+        qualified,
+        True,
+        ["completion", "tools", "thinking"],
+        endpoint=ENDPOINT,
+        cache_path=cache,
+    )
+    changed = dict(qualified, enable_thinking=False)
+    assert not local_capabilities.qualified_capabilities(
+        "omlx", changed, endpoint=ENDPOINT, cache_path=cache
+    )
+
+
+def test_read_rejects_world_readable_cache_file(tmp_path, status):
+    cache = tmp_path / "capabilities.json"
+    local_capabilities.record_result(
+        "omlx", status, True, ["completion"], endpoint=ENDPOINT, cache_path=cache
+    )
+    cache.chmod(0o644)
+    assert local_capabilities.load_cache(cache)["models"] == {}
+    assert not local_capabilities.qualified_capabilities(
+        "omlx", status, endpoint=ENDPOINT, cache_path=cache
+    )
+
+
+def test_read_rejects_insecure_parent(tmp_path, status):
+    parent = tmp_path / "local-capabilities"
+    parent.mkdir(mode=0o700)
+    cache = parent / "cache.json"
+    local_capabilities.record_result(
+        "omlx", status, True, ["completion"], endpoint=ENDPOINT, cache_path=cache
+    )
+    parent.chmod(0o755)
+    assert local_capabilities.load_cache(cache)["models"] == {}
+    assert not local_capabilities.qualified_capabilities(
+        "omlx", status, endpoint=ENDPOINT, cache_path=cache
+    )
+
+
+def test_read_rejects_symlinked_or_non_regular_cache(tmp_path, status):
+    cache = tmp_path / "capabilities.json"
+    local_capabilities.record_result(
+        "omlx", status, True, ["completion"], endpoint=ENDPOINT, cache_path=cache
+    )
+    link = tmp_path / "link.json"
+    link.symlink_to(cache)
+    assert local_capabilities.load_cache(link)["models"] == {}
+    directory = tmp_path / "directory.json"
+    directory.mkdir()
+    assert local_capabilities.load_cache(directory)["models"] == {}
