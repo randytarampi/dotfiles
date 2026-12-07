@@ -222,8 +222,9 @@ def probe_model(model_id, *, request_fn=None, timeout=120, marker=None):
             {
                 "role": "user",
                 "content": (
-                    f"Reply with the probe_token {marker} from the tool result "
-                    "and a one-line summary. Do not invent a different token."
+                    "Use only the tool result above. Reply with its probe_token "
+                    "and a one-line summary. Do not use any token from this "
+                    "instruction."
                 ),
             },
         ]
@@ -254,15 +255,19 @@ def probe_model(model_id, *, request_fn=None, timeout=120, marker=None):
     return True, capabilities, ""
 
 
-def _status_for(name):
+def _status_for(name, origin):
     omlx = _load_omlx()
     status = omlx.get_omlx_model_status(name)
     if not isinstance(status, dict) or status.get("id") != name:
         return None
+    if status.get("model_type") not in {"llm", "vlm"}:
+        return None
+    if local_capabilities.fingerprint(status, origin) is None:
+        return None
     return status
 
 
-def _selected_models(args):
+def _selected_models(args, origin):
     omlx = _load_omlx()
     if args.model:
         names = args.model
@@ -274,7 +279,7 @@ def _selected_models(args):
         ]
     else:
         return []
-    return [(name, _status_for(name)) for name in names]
+    return [(name, _status_for(name, origin)) for name in names]
 
 
 def _origin():
@@ -388,7 +393,7 @@ def main(argv=None):
     if not origin:
         print("oMLX endpoint is unavailable", file=sys.stderr)
         return 1
-    models = _selected_models(args)
+    models = _selected_models(args, origin)
     if not models:
         parser.error("no matching oMLX chat models")
     cache_path = Path(args.cache or local_capabilities.CACHE_PATH)

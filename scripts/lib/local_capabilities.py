@@ -199,7 +199,10 @@ def qualified_capabilities(provider, status, endpoint=None, now=None, cache_path
 
 def _private_parent(path):
     parent = path.parent
-    parent.mkdir(parents=True, exist_ok=True)
+    if parent.is_symlink():
+        raise ValueError(f"cache parent is a symlink: {parent}")
+    if not parent.exists():
+        parent.mkdir(parents=True, mode=0o700)
     info = parent.lstat()
     if stat.S_ISLNK(info.st_mode):
         raise ValueError(f"cache parent is a symlink: {parent}")

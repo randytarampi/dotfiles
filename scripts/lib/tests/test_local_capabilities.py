@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import os
 
 import pytest
 
@@ -194,3 +195,40 @@ def test_record_preserves_other_entries(tmp_path, status):
         "omlx/Qwen4-35B-A3B-oQ4e-mtp",
         "omlx/other-model",
     }
+
+
+def test_first_run_creates_private_directory_under_umask_022(tmp_path, status):
+    old_umask = os.umask(0o022)
+    try:
+        cache = tmp_path / "fresh" / "local-capabilities" / "cache.json"
+        local_capabilities.record_result(
+            "omlx",
+            status,
+            True,
+            ["completion"],
+            endpoint=ENDPOINT,
+            cache_path=cache,
+        )
+    finally:
+        os.umask(old_umask)
+    assert oct(cache.parent.stat().st_mode & 0o777) == "0o700"
+
+
+def test_existing_insecure_parent_is_refused_without_chmod(tmp_path, status):
+    insecure = tmp_path / "insecure"
+    old_umask = os.umask(0o022)
+    try:
+        insecure.mkdir(mode=0o755)
+    finally:
+        os.umask(old_umask)
+    before = insecure.stat().st_mode & 0o777
+    with pytest.raises(ValueError):
+        local_capabilities.record_result(
+            "omlx",
+            status,
+            True,
+            ["completion"],
+            endpoint=ENDPOINT,
+            cache_path=insecure / "cache.json",
+        )
+    assert insecure.stat().st_mode & 0o777 == before
