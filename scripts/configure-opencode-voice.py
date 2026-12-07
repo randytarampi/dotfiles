@@ -1005,25 +1005,38 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                 if voice_model:
                     provider, _, model = voice_model.partition("/")
                     candidates = [(provider, voice_model, Qualification.DISCOVERED)]
-                    locator = _service_locator(
-                        Operation.CLEANUP_LLM,
-                        candidates,
-                        (
-                            "gateway"
-                            if os.environ.get("DOTFILES_USE_LITELLM_PROXY", "0").lower()
-                            in ("1", "true")
-                            else "direct"
-                        ),
-                        state.get("selections", {}).get(Operation.CLEANUP_LLM.value),
-                        endpoint=(
-                            local_endpoint_for(provider, "openai") or (None, None)
-                        )[0],
-                        credential_required=False,
-                    )
-                    rendered = _render_locator(locator)
-                    if rendered:
-                        voice_config = local_voice_provider(rendered["model"])
-                        locators[Operation.CLEANUP_LLM.value] = locator
+                    if gateway_gate is True:
+                        # Local model selection still needs a *served* gateway
+                        # alias and the runtime OpenCode key. A direct engine
+                        # endpoint cannot be labelled as a gateway transport.
+                        direct = local_endpoint_for(provider, "openai")
+                        _configure_tier_remote(
+                            voice_config,
+                            locators,
+                            provider,
+                            voice_model,
+                            direct[0] if direct else None,
+                            direct[1] if direct else None,
+                            gateway_gate,
+                        )
+                    else:
+                        locator = _service_locator(
+                            Operation.CLEANUP_LLM,
+                            candidates,
+                            "direct",
+                            state.get("selections", {}).get(
+                                Operation.CLEANUP_LLM.value
+                            ),
+                            endpoint=(
+                                local_endpoint_for(provider, "openai")
+                                or (None, None)
+                            )[0],
+                            credential_required=False,
+                        )
+                        rendered = _render_locator(locator)
+                        if rendered:
+                            voice_config = local_voice_provider(rendered["model"])
+                            locators[Operation.CLEANUP_LLM.value] = locator
         except (OSError, ValueError, RuntimeError, KeyError) as error:
             logger.warning(
                 "Local voice model resolution failed; retaining configured tier model: %s",
@@ -1071,10 +1084,13 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                 model_ref = item["name"]
                 bare_model = strip_provider_prefix(model_ref)
                 if use_gateway:
-                    wire_model = (
-                        _gateway_alias(provider, bare_model, gateway_auth.value)
-                        or bare_model
+                    wire_model = _gateway_alias(
+                        provider, bare_model, gateway_auth.value
                     )
+                    if not wire_model:
+                        # A missing gateway alias must not accidentally probe
+                        # a different provider's same-named bare model.
+                        continue
                 else:
                     wire_model = bare_model
                 candidates.append((provider, model_ref, Qualification.DISCOVERED))
@@ -1201,7 +1217,16 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         else:
             for key in ("sttEndpoint", "sttModel", "sttApiKeyEnv"):
                 voice_config.pop(key, None)
-    elif not stt_configured and resolved_transport == "local":
+    elif (
+        not stt_configured
+        and resolved_transport == "local"
+        and (
+            gateway_gate is not True
+            or resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
+        )
+    ):
+        # A saved/local STT preference must not bypass an explicit gateway
+        # gate when even the scoped client credential is absent.
         configure_local_stt(use_gateway=False)
 
     # This plugin synthesizes through local Piper; HTTP TTS belongs to

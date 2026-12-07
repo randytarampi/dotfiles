@@ -217,3 +217,93 @@ def test_stt_falls_back_to_direct_omlx_when_gateway_lacks_asr(
     assert config["sttEndpoint"] == "http://127.0.0.1:11427/v1"
     assert config["sttModel"] == "Qwen3-ASR-1.7B-8bit"
     assert config["sttApiKeyEnv"] == "OMLX_API_KEY"
+
+
+def test_gateway_missing_key_never_installs_direct_stt_via_local_preference(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+    _install_gateway_stt(monkeypatch, voice, served_inventory)
+    monkeypatch.delenv("LITELLM_OPENCODE_KEY", raising=False)
+    config = voice.get_voice_config(
+        "pro", options={"probe_routes": True, "stt_transport": "local"}
+    )
+    assert "sttEndpoint" not in config
+    assert "sttModel" not in config
+
+
+def test_unserved_alias_never_routes_to_unqualified_bare_gateway_model(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+    _install_gateway_stt(
+        monkeypatch, voice, served_inventory, alias="unused"
+    )
+    monkeypatch.setattr(voice, "_gateway_alias", lambda *_: None)
+    config = voice.get_voice_config("pro", options={"probe_routes": True})
+    assert config["sttEndpoint"] == "http://127.0.0.1:11427/v1"
+    assert config["sttModel"] == "Qwen3-ASR-1.7B-8bit"
+
+
+def test_cleanup_llm_local_override_uses_served_gateway_alias(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("DOTFILES_USE_LOCAL_OLLAMA", "true")
+    monkeypatch.setenv("LITELLM_OPENCODE_KEY", "test-key")
+    monkeypatch.setattr(voice, "_configured_litellm_port", lambda: served_inventory)
+    monkeypatch.setattr(voice, "check_ollama_daemon", lambda: (False, False))
+    monkeypatch.setattr(voice, "list_local_ollama_models", lambda: ["gemma4:12b-mxfp8"])
+    monkeypatch.setattr(voice, "resolve_roles_from_list", lambda *_a, **_kw: {})
+    monkeypatch.setattr(
+        voice.tier_registry, "apply_placeholder_overrides", lambda *_a: None
+    )
+    monkeypatch.setattr(
+        voice.tier_registry,
+        "materialize_role_models",
+        lambda *_a, **_kw: {"librarian": "ollama/gemma4:12b-mxfp8"},
+    )
+    monkeypatch.setattr(
+        voice, "_gateway_alias",
+        lambda provider, model, key=None: f"{provider}/{model.split('/', 1)[-1]}",
+    )
+    monkeypatch.setattr(
+        voice, "local_endpoint_for", lambda *_: ("http://127.0.0.1:11434/v1", None)
+    )
+    monkeypatch.setattr(voice, "active_engines", lambda: [])
+    monkeypatch.setattr(voice, "audio_models", lambda _: [])
+    config = voice.get_voice_config("plus")
+    assert config["endpoint"] == f"http://127.0.0.1:{served_inventory}/v1"
+    assert config["model"] == "ollama/gemma4:12b-mxfp8"
+    assert config["apiKeyEnv"] == "LITELLM_OPENCODE_KEY"
+    assert config["_voice_state"]["selections"]["cleanup_llm"]["transport"] == "gateway"
+
+
+def test_cleanup_llm_does_not_claim_runtime_key_from_gateway_inventory(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("DOTFILES_USE_LOCAL_OLLAMA", "true")
+    monkeypatch.setenv("LITELLM_OPENCODE_KEY", "")
+    monkeypatch.setattr(voice, "check_ollama_daemon", lambda: (False, False))
+    monkeypatch.setattr(voice, "list_local_ollama_models", lambda: ["gemma4:12b-mxfp8"])
+    monkeypatch.setattr(voice, "resolve_roles_from_list", lambda *_a, **_kw: {})
+    monkeypatch.setattr(
+        voice.tier_registry, "apply_placeholder_overrides", lambda *_a: None
+    )
+    monkeypatch.setattr(
+        voice.tier_registry,
+        "materialize_role_models",
+        lambda *_a, **_kw: {"librarian": "ollama/gemma4:12b-mxfp8"},
+    )
+    monkeypatch.setattr(voice, "_gateway_alias", lambda *_: "ollama/gemma4:12b-mxfp8")
+    monkeypatch.setattr(
+        voice, "local_endpoint_for", lambda *_: ("http://127.0.0.1:11434/v1", None)
+    )
+    monkeypatch.setattr(voice, "active_engines", lambda: [])
+    monkeypatch.setattr(voice, "audio_models", lambda _: [])
+    config = voice.get_voice_config("plus")
+    assert "model" not in config
+    assert "endpoint" not in config
