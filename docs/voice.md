@@ -11,7 +11,7 @@ OpenCode voice support is provided by [`@renjfk/opencode-voice`](https://github.
 - **TUI-only**: The plugin only hooks into the TUI, not the desktop app or VSCode extension
 - **Configured in `cli.json`** (OpenCode v2's global TUI-client-only plugin file): written by `configure-opencode-voice.py`; the manifest-driven spec lives in `cli_plugins` in `configs/opencode/opencode-plugins.json`, and tier options are attached by the writer
 - **Tier-aware**: Voice LLM endpoint and STT backend are selected based on the active preset
-- **Local-first**: Default uses local Ollama + whisper-cli; cloud STT is an upgrade when API keys are available
+- **Gateway-first speech**: When `DOTFILES_USE_LITELLM_PROXY=1` and the gateway serves an audio model, STT uses the LiteLLM route (`omlx/Qwen3-ASR-1.7B-8bit` on this host) with the scoped client key. Direct oMLX/Ollama and OpenAI Whisper are fallbacks used only when proxying is disabled or no served audio route exists. Paseo and Open WebUI follow the same order; OpenCode voice TTS remains local Piper because the plugin ignores HTTP TTS.
 
 ---
 
@@ -25,6 +25,8 @@ Two transition guarantees:
 - **tui.json clean-up is conditional**: only after a successful cli.json write with a route actually installed, only the writer's own managed entries are removed (the current spec plus the previously managed `@renjfk/opencode-voice`), never unrelated keys or the file itself.
 
 Voice capture submits speech immediately to STT; unlike the editable v1 composer flow, there is no pending transcript to edit before submission. This describes submission timing only, not verified cancellation or optional TTS behaviour.
+
+Gateway-first routing applies before the backend column below: when proxy mode is enabled and the gateway serves an audio model, that route wins. The table describes the fallback when no gateway audio route is available.
 
 | Tier | Voice LLM | STT Backend |
 |------|-----------|-------------|
@@ -44,11 +46,11 @@ Voice capture submits speech immediately to STT; unlike the editable v1 composer
 
 **Meridian detection**: `is_meridian_configured()` from `constants.py` controls Meridian routing for voice. If it returns true, the Anthropic tier uses Meridian as the voice LLM endpoint. Otherwise it falls back to direct Anthropic API.
 
-**Cloud STT upgrade**: When `OPENAI_API_KEY` is available, non-OpenAI tiers add `sttEndpoint`/`sttModel`/`sttApiKeyEnv` pointing to OpenAI's `/v1/audio/transcriptions`. Tiers already using OpenAI for the LLM use OpenAI STT by default.
+**Cloud STT upgrade**: In gateway mode, discovery resolves the served `audio_stt` alias through LiteLLM (for example `omlx/Qwen3-ASR-1.7B-8bit`) and writes `sttEndpoint`/`sttModel`/`sttApiKeyEnv` for that route. If no gateway audio route is available, the configurator falls back to the direct oMLX route when the scoped gateway credential is present, then to OpenAI `/v1/audio/transcriptions` or local whisper for tiers that request them.
 
 **Local Ollama model selection**: All `local-*` tiers reuse the shared tier registry (`scripts/lib/tier_registry.py`) model discovery — they pick the best local model for voice based on capability heuristics (preferring audio/vision-capable models). Cloud tiers respect `DOTFILES_USE_LOCAL_OLLAMA` (default: true) to control whether local models replace the cloud LLM endpoint.
 
-**Normalization LLM selection** uses the shared local pool when the applicable local-selection policy allows it. STT selection is separate: when enabled and reachable, discovery selects an oMLX `audio_stt` model. `DOTFILES_USE_LOCAL_OMLX=false` opts out of the oMLX STT path.
+**Normalization LLM selection** uses the shared local pool when the applicable local-selection policy allows it. STT selection is separate: in gateway mode it selects the served oMLX `audio_stt` alias; otherwise it discovers a direct oMLX `audio_stt` model. `DOTFILES_USE_LOCAL_OMLX=false` opts out of the oMLX STT path.
 
 The installed `opencode-voice` consumer (0.11.5) keeps Piper as its default TTS engine. The voice script's endpoint, model and API-key options configure LLM text normalization, not synthesis; it does not emit HTTP TTS settings and logs this limitation honestly. (The earlier 0.5.0–0.6.0 consumers registered no TTS options at all; the 0.11.5 consumer's exact synthesis surface still needs live revalidation after migration — recorded in the migration plan as a machine phase check.) Local HTTP TTS is consumed by the separate Open WebUI audio bundle; `DOTFILES_VOICE_TTS_VOICE` is its named-speaker input, defaulting to `serena` (used only for Qwen3-TTS-family models). The bundle uses the first discovered `audio_tts` model that is not known-unqualified. Discovery or a successful probe alone does not establish a consumer outcome; see the acceptance ledger in [chat-frontend.md](chat-frontend.md) for the delivered, probe-qualified and consumer-verified distinctions. Chatterbox multilingual v3 requires voice- cloning conditionals and is not default-selected. Piper cannot be configured away with this voice consumer; the config reflects its unavoidable Piper use. The detailed audio probe record is local-only session evidence and is not tracked; the committed acceptance ledger in [chat-frontend.md](chat-frontend.md) records the shareable outcome and evidence status.
 

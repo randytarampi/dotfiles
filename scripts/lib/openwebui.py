@@ -436,6 +436,7 @@ def compute_desired_state(probe_routes=False, read_only=False):
     audio = _desired_audio_settings(
         probe_routes=probe_routes,
         selection_records=audio_selection,
+        read_only=read_only,
     )
     explicitly_disabled = (
         os.environ.get("DOTFILES_RUN_OMLX_SETUP") == "0" or "omlx" in disabled
@@ -758,7 +759,9 @@ def _served_wire_alias(provider, model, endpoint, key_value):
     return None
 
 
-def _desired_audio_settings(probe_routes=False, selection_records=None):
+def _desired_audio_settings(
+    probe_routes=False, selection_records=None, read_only=False
+):
     """Return the owned speech settings, or None when oMLX is unavailable."""
     if "omlx" in _disabled() or "omlx" not in active_engines():
         return None
@@ -774,7 +777,7 @@ def _desired_audio_settings(probe_routes=False, selection_records=None):
     ]
     gateway = constants.get_litellm_proxy_mode()
     gateway_endpoint = _litellm_endpoint() if gateway else None
-    gateway_key = _litellm_key_value() if gateway and probe_routes else None
+    gateway_key = _litellm_key_value() if gateway and not read_only else None
     key_reference = LITELLM_OPENWEBUI_KEY_PATH if gateway else endpoint[1]
     if gateway and gateway_key:
         # P1.1 canonical-alias resolution: cross-engine id collisions leave
@@ -813,7 +816,7 @@ def _desired_audio_settings(probe_routes=False, selection_records=None):
     )
     locator_options = (
         {"gateway_route": (gateway_endpoint, key_reference, gateway_key)}
-        if gateway and probe_routes
+        if gateway and gateway_key
         else {}
     )
     stt = _audio_locator(

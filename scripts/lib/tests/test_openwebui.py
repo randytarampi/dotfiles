@@ -1040,7 +1040,7 @@ def test_read_only_audio_probe_path_does_not_resolve_gateway_credential(monkeypa
     monkeypatch.setattr(
         route_probes, "probe_stt", lambda *_a, **_kw: pytest.fail("read-only probe")
     )
-    bundle = openwebui._desired_audio_settings(selection_records={})
+    bundle = openwebui._desired_audio_settings(selection_records={}, read_only=True)
     assert bundle is None
 
 
@@ -6676,3 +6676,42 @@ def test_entrypoint_reports_redacted_partial_apply(monkeypatch, tmp_path, caplog
     assert "applied: [audio]" in joined
     assert "planned: [audio]" in joined
     assert "Recovery: re-run make deploy" in joined
+
+
+def test_gateway_audio_apply_without_probe_uses_gateway_route(monkeypatch):
+    monkeypatch.setattr(openwebui, "_disabled", lambda: set())
+    monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
+    monkeypatch.setattr(
+        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+    )
+    monkeypatch.setattr(
+        openwebui,
+        "audio_models",
+        lambda *_: [{"name": "asr", "model_type": "audio_stt"}],
+    )
+    monkeypatch.setattr(openwebui.constants, "get_litellm_proxy_mode", lambda: True)
+    monkeypatch.setattr(openwebui, "_litellm_endpoint", lambda: "http://proxy/v1")
+    monkeypatch.setattr(openwebui, "_litellm_key_value", lambda: "scoped-secret")
+    monkeypatch.setattr(
+        openwebui,
+        "_served_wire_alias",
+        lambda provider, model, endpoint, key: f"{provider}/{model}",
+    )
+    monkeypatch.setattr(
+        openwebui,
+        "_qualify_candidates",
+        lambda candidates, operation, endpoint, key_reference, probe, **kwargs: (
+            [
+                (provider, model, openwebui.Qualification.PROTOCOL_PROBED)
+                for provider, model, _ in candidates
+            ],
+            {},
+        ),
+    )
+    monkeypatch.setattr(openwebui, "_read_audio_selection", lambda: None)
+    monkeypatch.setattr(openwebui, "_read_audio_projection", lambda: {})
+    monkeypatch.setattr(openwebui, "_read_embedding_state", lambda: {})
+    bundle = openwebui._desired_audio_settings(probe_routes=False, read_only=False)
+    assert bundle["settings"]["stt"]["OPENAI_API_BASE_URL"] == "http://proxy/v1"
+    assert bundle["settings"]["stt"]["MODEL"] == "omlx/asr"
+    assert bundle["settings"]["stt"]["OPENAI_API_KEY"] == "scoped-secret"
