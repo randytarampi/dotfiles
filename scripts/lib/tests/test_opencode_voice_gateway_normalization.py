@@ -37,6 +37,7 @@ def served_inventory(monkeypatch, tmp_path):
                         {"id": "opencode/deepseek-ai/model-x"},
                         {"id": "opencode/muse-spark-1.3-contributor-free"},
                         {"id": "opencode/big-pickle"},
+                        {"id": "omlx/Qwen3-ASR-1.7B-8bit"},
                     ]
                 }
             ).encode()
@@ -160,3 +161,59 @@ def test_free_tier_direct_preserves_interior_slash_and_strict_gateway_has_no_dir
     monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
     strict = voice.get_voice_config("free")
     assert "endpoint" not in strict
+
+
+def _ok_probe(endpoint, model, key_reference, key_value=None, **kwargs):
+    return type("Result", (), {"status": "ok", "notes": ("HTTP 200",)})()
+
+
+def _install_gateway_stt(
+    monkeypatch, voice, served_inventory, *, alias=None, probe=None
+):
+    monkeypatch.setattr(voice, "_configured_litellm_port", lambda: served_inventory)
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("LITELLM_OPENCODE_KEY", "test-key")
+    monkeypatch.setattr(voice, "check_ollama_daemon", lambda: (False, False))
+    monkeypatch.setattr(voice, "active_engines", lambda: ["omlx"])
+    monkeypatch.setattr(voice, "resolve_engine", lambda _: {"audio_opt_out_env": None})
+    monkeypatch.setattr(
+        voice,
+        "audio_models",
+        lambda _: [{"name": "Qwen3-ASR-1.7B-8bit", "model_type": "audio_stt"}],
+    )
+    monkeypatch.setattr(
+        voice,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
+    )
+    if alias is not None:
+        monkeypatch.setattr(voice, "_gateway_alias", lambda *_: alias)
+    import route_probes
+
+    monkeypatch.setattr(route_probes, "probe_stt", probe or _ok_probe)
+
+
+def test_stt_prefers_gateway_served_omlx_asr(monkeypatch, served_inventory):
+    voice = load_script()
+    _install_gateway_stt(monkeypatch, voice, served_inventory)
+    config = voice.get_voice_config("pro", options={"probe_routes": True})
+    assert config["sttEndpoint"] == f"http://127.0.0.1:{served_inventory}/v1"
+    assert config["sttModel"] == "omlx/Qwen3-ASR-1.7B-8bit"
+    assert config["sttApiKeyEnv"] == "LITELLM_OPENCODE_KEY"
+
+
+def test_stt_falls_back_to_direct_omlx_when_gateway_lacks_asr(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+
+    def probe(endpoint, *args, **kwargs):
+        status = "ok" if "11427" in endpoint else "not_found"
+        return type("Result", (), {"status": status, "notes": (status,)})()
+
+    _install_gateway_stt(monkeypatch, voice, served_inventory, alias=None, probe=probe)
+    monkeypatch.setattr(voice, "_gateway_alias", lambda *_: None)
+    config = voice.get_voice_config("pro", options={"probe_routes": True})
+    assert config["sttEndpoint"] == "http://127.0.0.1:11427/v1"
+    assert config["sttModel"] == "Qwen3-ASR-1.7B-8bit"
+    assert config["sttApiKeyEnv"] == "OMLX_API_KEY"

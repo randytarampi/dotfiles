@@ -6,10 +6,11 @@ OpenCode Voice Plugin Configurator.
 Generates ~/.config/opencode/cli.json with tier-aware voice plugin configuration.
 Cleans its managed voice entries from tui.json after a successful cli.json write.
 Supports:
-  - Local Ollama LLM + whisper-cli STT (pro, local, pro-plus fallback)
-  - Ollama Cloud LLM + whisper-cli STT (pro, pro-plus)
-  - OpenAI LLM + OpenAI STT (plus, plus-anthropic)
-  - Anthropic/Meridian LLM + OpenAI STT (anthropic, pro-plus-anthropic)
+  - Gateway-first STT through LiteLLM-served oMLX ASR when proxying is enabled
+  - Local Ollama LLM + whisper-cli STT fallback (pro, local, pro-plus fallback)
+  - Ollama Cloud LLM + whisper-cli STT fallback (pro, pro-plus)
+  - OpenAI LLM + OpenAI STT fallback (plus, plus-anthropic)
+  - Anthropic/Meridian LLM + OpenAI STT fallback (anthropic, pro-plus-anthropic)
 
 Usage:
   configure-opencode-voice.py [--preset TIER] [--dry-run] [--show-secrets] [--no-backup]
@@ -1030,16 +1031,28 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
             )
 
     # ── STT config ──────────────────────────────────────────────────
-    # Cloud tiers use OpenAI Whisper for STT when OPENAI_API_KEY is available.
-    # Local/Ollama Cloud tiers use whisper-cli (local).
-    # plus/plus-anthropic use OpenAI STT (bundled with their OpenAI LLM endpoint).
+    # Gateway mode prefers the served oMLX ASR alias through LiteLLM. Direct
+    # oMLX is the fallback when the gateway key is present but no audio alias
+    # is served; OpenAI Whisper and local whisper-cli remain the transport
+    # policies for tiers that explicitly use them.
 
     has_openai_key = bool(os.environ.get("OPENAI_API_KEY", ""))
     probe_reasons = {}
 
-    def configure_local_stt():
+    def configure_local_stt(use_gateway=None):
+        use_gateway = gateway_gate is True if use_gateway is None else use_gateway
         candidates = []
         metadata = {}
+        gateway_endpoint = (
+            f"http://127.0.0.1:{_configured_litellm_port() or 4000}/v1"
+            if use_gateway
+            else None
+        )
+        gateway_auth = (
+            resolve_client_auth("LITELLM_OPENCODE_KEY") if use_gateway else None
+        )
+        if use_gateway and (gateway_auth is None or not gateway_auth.authorized):
+            return False
         for provider in active_engines():
             engine = resolve_engine(provider)
             opt_out_env = engine.get("audio_opt_out_env") if engine else None
@@ -1056,101 +1069,101 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                 continue
             for item in models:
                 model_ref = item["name"]
+                bare_model = strip_provider_prefix(model_ref)
+                if use_gateway:
+                    wire_model = (
+                        _gateway_alias(provider, bare_model, gateway_auth.value)
+                        or bare_model
+                    )
+                else:
+                    wire_model = bare_model
                 candidates.append((provider, model_ref, Qualification.DISCOVERED))
-                metadata[(provider, model_ref)] = (endpoint, item)
-        if candidates:
-            if probe_routes:
-                from route_probes import qualification_from_probe, probe_stt
+                metadata[(provider, model_ref)] = (endpoint, item, wire_model)
+        if not candidates:
+            return False
+        if probe_routes:
+            from route_probes import qualification_from_probe, probe_stt
 
-                probed = []
-                gateway_probe_endpoint = (
-                    f"http://127.0.0.1:{_configured_litellm_port() or 4000}/v1"
-                    if gateway_gate is True
-                    else None
+            probed = []
+            for provider, model_ref, _ in candidates:
+                endpoint, _item, wire_model = metadata[(provider, model_ref)]
+                key_ref = "LITELLM_OPENCODE_KEY" if use_gateway else endpoint[1]
+                if key_ref == "LITELLM_OPENCODE_KEY":
+                    key_value = resolve_client_auth(key_ref).value
+                elif key_ref:
+                    key_value = os.environ.get(key_ref, "")
+                else:
+                    key_value = None
+                result = probe_stt(
+                    gateway_endpoint or endpoint[0],
+                    wire_model,
+                    key_ref,
+                    key_value=key_value,
                 )
-                for provider, model_ref, _ in candidates:
-                    endpoint, _item = metadata[(provider, model_ref)]
-                    key_ref = (
-                        "LITELLM_OPENCODE_KEY"
-                        if gateway_probe_endpoint
-                        else endpoint[1]
-                    )
-                    if key_ref == "LITELLM_OPENCODE_KEY":
-                        key_value = resolve_client_auth(key_ref).value
-                    elif key_ref:
-                        key_value = os.environ.get(key_ref, "")
-                    else:
-                        key_value = None
-                    result = probe_stt(
-                        gateway_probe_endpoint or endpoint[0],
-                        strip_provider_prefix(model_ref),
-                        key_ref,
-                        key_value=key_value,
-                    )
-                    probed.append(
-                        (provider, model_ref, qualification_from_probe(result))
-                    )
-                    probe_reasons[(provider, model_ref)] = (
-                        "; ".join(result.notes) or result.status
-                    )
-                candidates = probed
-            previous = state.get("selections", {}).get(Operation.STT.value)
-            selection = _select_voice_candidate(
-                Operation.STT, candidates, previously_selected=previous
-            )
-            if selection.provider is None:
-                if selection.qualification is Qualification.UNKNOWN:
-                    voice_config["_voice_unresolved"] = True
-                return
-            endpoint, item = metadata[(selection.provider, selection.model)]
-            route_endpoint = (
-                f"http://127.0.0.1:{_configured_litellm_port() or 4000}/v1"
-                if gateway_gate is True
-                else endpoint[0]
-            )
-            locator = _service_locator(
-                Operation.STT,
-                candidates,
-                "gateway" if gateway_gate else "direct",
-                previous,
-                selection=selection,
-                endpoint=route_endpoint,
-                wire_model=strip_provider_prefix(item["name"]),
-                key_reference=(
-                    "LITELLM_OPENCODE_KEY" if gateway_gate is True else endpoint[1]
-                ),
-                credential_reference=(
-                    "LITELLM_OPENCODE_KEY" if gateway_gate is True else None
-                ),
-                credential_present=(
-                    resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
-                    if gateway_gate is True
-                    else bool(endpoint[1] and os.environ.get(endpoint[1], "").strip())
-                ),
-                credential_required=(gateway_gate is True),
-            )
-            endpoint, item = metadata[
-                (locator.selection.provider, locator.selection.model)
-            ]
-            rendered = _render_locator(locator)
-            if rendered:
-                voice_config.update(
-                    sttEndpoint=rendered["endpoint"], sttModel=rendered["wire_model"]
+                probed.append((provider, model_ref, qualification_from_probe(result)))
+                probe_reasons[(provider, model_ref)] = (
+                    "; ".join(result.notes) or result.status
                 )
-                if locator.route.key_reference:
-                    voice_config["sttApiKeyEnv"] = locator.route.key_reference
-                locators[Operation.STT.value] = locator
-                if (selection.provider, selection.model) in probe_reasons:
-                    locators[Operation.STT.value + "_probe_reason"] = probe_reasons[
-                        (selection.provider, selection.model)
-                    ]
-            else:
-                if locator.selection.qualification is Qualification.UNKNOWN:
-                    voice_config["_voice_unresolved"] = True
-                for key in ("sttEndpoint", "sttModel", "sttApiKeyEnv"):
-                    voice_config.pop(key, None)
+            candidates = probed
+        previous = state.get("selections", {}).get(Operation.STT.value)
+        selection = _select_voice_candidate(
+            Operation.STT, candidates, previously_selected=previous
+        )
+        if selection.provider is None:
+            if selection.qualification is Qualification.UNKNOWN:
+                voice_config["_voice_unresolved"] = True
+            return False
+        endpoint, item, wire_model = metadata[(selection.provider, selection.model)]
+        route_endpoint = gateway_endpoint or endpoint[0]
+        locator = _service_locator(
+            Operation.STT,
+            candidates,
+            "gateway" if use_gateway else "direct",
+            previous,
+            selection=selection,
+            endpoint=route_endpoint,
+            wire_model=wire_model,
+            key_reference=("LITELLM_OPENCODE_KEY" if use_gateway else endpoint[1]),
+            credential_reference=("LITELLM_OPENCODE_KEY" if use_gateway else None),
+            credential_present=(
+                gateway_auth.authorized
+                if use_gateway
+                else bool(endpoint[1] and os.environ.get(endpoint[1], "").strip())
+            ),
+            credential_required=use_gateway,
+        )
+        endpoint, item, wire_model = metadata[
+            (locator.selection.provider, locator.selection.model)
+        ]
+        rendered = _render_locator(locator)
+        if rendered:
+            voice_config.update(
+                sttEndpoint=rendered["endpoint"], sttModel=rendered["wire_model"]
+            )
+            if locator.route.key_reference:
+                voice_config["sttApiKeyEnv"] = locator.route.key_reference
+            voice_config.pop("_voice_unresolved", None)
+            locators[Operation.STT.value] = locator
+            if (selection.provider, selection.model) in probe_reasons:
+                locators[Operation.STT.value + "_probe_reason"] = probe_reasons[
+                    (selection.provider, selection.model)
+                ]
+            return True
+        if locator.selection.qualification is Qualification.UNKNOWN:
+            voice_config["_voice_unresolved"] = True
+        for key in ("sttEndpoint", "sttModel", "sttApiKeyEnv"):
+            voice_config.pop(key, None)
+        return False
 
-    if resolved_transport == "openai":
+    stt_configured = False
+    if gateway_gate is True:
+        stt_configured = configure_local_stt(use_gateway=True)
+        if (
+            not stt_configured
+            and resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
+        ):
+            stt_configured = configure_local_stt(use_gateway=False)
+    if not stt_configured and resolved_transport == "openai":
         candidate = [("openai", "whisper-1", Qualification.DISCOVERED)]
         locator = _service_locator(
             Operation.STT,
@@ -1188,8 +1201,8 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         else:
             for key in ("sttEndpoint", "sttModel", "sttApiKeyEnv"):
                 voice_config.pop(key, None)
-    elif resolved_transport == "local":
-        configure_local_stt()
+    elif not stt_configured and resolved_transport == "local":
+        configure_local_stt(use_gateway=False)
 
     # This plugin synthesizes through local Piper; HTTP TTS belongs to
     # Open WebUI (and the STT API endpoint serves ASR, not speech).

@@ -2653,11 +2653,14 @@ def main():
             pass
         else:
             # Omit --stt-transport so tier changes preserve the saved microphone policy.
+            # Qualify STT during deploy so a gateway-served oMLX ASR alias is
+            # installed instead of omitting the route as unprobed.
             voice_args = [
                 sys.executable,
                 os.path.join(SCRIPT_DIR, "configure-opencode-voice.py"),
                 "--preset",
                 args.preset,
+                "--probe-routes",
             ] + forward_common_args(args)
             voice_args += forward_model_override_args(args)
             voice_args += forward_min_reasoning_embedding_arg(args)
