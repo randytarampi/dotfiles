@@ -307,6 +307,7 @@ def test_cleanup_llm_does_not_claim_runtime_key_from_gateway_inventory(
     assert "model" not in config
     assert "endpoint" not in config
 
+
 def test_gateway_auth_rejection_cannot_trigger_direct_audio_fallback(
     monkeypatch, served_inventory
 ):
@@ -341,9 +342,7 @@ def test_gateway_stt_probe_auth_rejection_does_not_fall_back(
             },
         )()
 
-    _install_gateway_stt(
-        monkeypatch, voice, served_inventory, probe=rejected_probe
-    )
+    _install_gateway_stt(monkeypatch, voice, served_inventory, probe=rejected_probe)
     config = voice.get_voice_config(
         "pro", options={"probe_routes": True, "stt_transport": "local"}
     )
@@ -367,6 +366,7 @@ def test_file_only_client_key_never_admits_gateway_stt_in_voice_plugin(
         assert "sttEndpoint" not in config
         assert "sttModel" not in config
         assert "sttApiKeyEnv" not in config
+
 
 def test_unknown_gateway_inventory_is_not_an_absent_audio_alias(
     monkeypatch, served_inventory

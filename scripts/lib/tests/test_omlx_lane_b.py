@@ -925,9 +925,7 @@ def test_voice_stt_render_uses_resolved_route_credentials(
             "audio_models",
             return_value=[{"name": "omlx/whisper-picked", "model_type": "audio_stt"}],
         ),
-        patch.object(
-            voice, "_gateway_alias", return_value="omlx/whisper-picked"
-        ),
+        patch.object(voice, "_gateway_alias", return_value="omlx/whisper-picked"),
         patch.object(
             voice,
             "local_endpoint_for",
@@ -946,9 +944,7 @@ def test_voice_stt_render_uses_resolved_route_credentials(
         ),
     ):
         config = voice.get_voice_config("anthropic", {"stt_transport": "local"})
-    expected_wire = (
-        "omlx/whisper-picked" if gate == "1" else "whisper-picked"
-    )
+    expected_wire = "omlx/whisper-picked" if gate == "1" else "whisper-picked"
     assert config["sttEndpoint"] == endpoint
     assert config["sttModel"] == expected_wire
     assert config["sttApiKeyEnv"] == key_name
