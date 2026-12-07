@@ -45,6 +45,7 @@ NON_TRACKED_SCRIPTS = {
     "scripts/verify-iterm2.py",  # Makefile-only verification tool
     "scripts/verify-local-service-readiness.py",  # Read-only anonymous loopback diagnostic; explicit operator gate, never a deployed config input
     "scripts/verify-local-capabilities.py",  # On-demand owner-gated probe; writes a private cache, never a deployed config input
+    "scripts/verify-local-context.py",  # On-demand owner-gated effective-context probe; never a deployed config input
     "scripts/summarize-local-utility-benchmarks.py",  # Offline operator-supplied JSON summarizer; reads local benchmark evidence, never a deployed config input
     "scripts/check-plugin-consistency.py",  # Makefile-only verification tool
     "scripts/precommit-text-hygiene.py",  # Staged-file commit hook helper; never a chezmoi deploy or config input

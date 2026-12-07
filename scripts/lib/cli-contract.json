@@ -1400,6 +1400,29 @@
       "child_scripts": []
     },
     {
+      "path": "scripts/verify-local-context.py",
+      "capabilities": [
+        "public",
+        "inspect"
+      ],
+      "enforcement": "strict",
+      "failure_policy": "report",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--apply",
+        "--model",
+        "--prompt-tokens",
+        "--max-output",
+        "--total-limit",
+        "--calibration-repetitions",
+        "--timeout",
+        "--json"
+      ],
+      "positional_operand": null,
+      "child_scripts": []
+    },
+    {
       "path": "scripts/configure-litellm-venv.py",
       "capabilities": [
         "public",

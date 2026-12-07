@@ -138,6 +138,17 @@ Four different numbers are involved in long-context support: the model's archite
 
 On 6 December 2026 a 128 GB M3 Max admitted a 262,167-token prompt to `Qwen4-35B-A3B-oQ4e-mtp` (1 output token, 178 s, about 643 prompt tokens/s, no swap), while the oMLX global sampling setting remained at 32,768. That is dated evidence for one model on one host, not a fleet guarantee or a reason to raise a default.
 
+The client path needs separate evidence. OpenCode's native auto-compaction is disabled so DCP remains the sole automatic compactor, and OpenCode can still accept an oversized single attachment instead of refusing it. Pi has its own compaction settings and its overflow recovery must be qualified per host. Use the on-demand probe to measure the model/server admission path:
+
+```bash
+scripts/verify-local-context.py --model <exact-omlx-id> \
+  --prompt-tokens 200000 --max-output 8192 --apply
+scripts/verify-local-context.py --model <exact-omlx-id> \
+  --prompt-tokens 229376 --max-output 32768 --apply
+```
+
+The probe reports prompt, completion and total tokens, elapsed time, finish reason, marker retention, oMLX RSS and swap. It does not prove that a client refused or compacted an over-cap request; record that client path separately. It never runs during deployment and does not change configuration.
+
 ### Owner-qualified tool and thinking capabilities
 
 oMLX 0.8.5 can report `thinking_default: null` and no tool fields even when a model does call tools and emit reasoning. Strict admission treats that as unknown rather than inferring support from the model type. An owner can bridge the gap with the on-demand probe:
