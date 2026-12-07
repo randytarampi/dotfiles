@@ -421,6 +421,7 @@ DESKTOP_DEV_CASK_HINTS = (
     "opencode-desktop",
     "ollama-app",
     "codexbar",
+    "grok-build-app",
     "itermai",
     "siliconscope",
     "mx-power-gadget",
