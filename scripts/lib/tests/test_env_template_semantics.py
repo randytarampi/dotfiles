@@ -24,8 +24,9 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # changed, added or reordered.
 # 2026-11-27: retire the redundant Linux package sub-gate; the environment
 # template is byte-identical to the pre-#406 version at 440e04d9.
+# Refreshed for the LiteLLM 1.108.26 and Open WebUI 0.13.5 pin bumps.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "95114d75af380fb16c2cd710baee2055d9a9e3036b8a684b19a6a56daf404b45"
+    "5181bb743392b262e358135ba04aafaa9f5cab131e091a26cda1ceb15c0f4ee8"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 

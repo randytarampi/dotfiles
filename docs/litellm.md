@@ -1,6 +1,6 @@
 # LiteLLM Proxy
 
-> **Release alignment (18 November 2026):** OpenAI GPT-6.2 Sol/Astra replaces the preceding Sol/Astra API IDs. LiteLLM 1.108.11 LTS is the intended gateway pin; a configured alias is not proof of actual inference.
+> **Release alignment (18 November 2026):** OpenAI GPT-6.2 Sol/Astra replaces the preceding Sol/Astra API IDs. LiteLLM 1.108.26 is the current gateway pin; a configured alias is not proof of actual inference.
 > LiteLLM gateway configuration, keys, and environment contract. See [AGENTS.md](../AGENTS.md) for the lean agent guidance index.
 
 
@@ -182,7 +182,7 @@ Without `HERMES_HOME`, the generator targets `~/.hermes/config.yaml`. `--dry-run
 
 ## November 2026: LiteLLM 1.108.11 LTS upgrade
 
-The existing gated virtual environment is now pinned to **1.108.11** ([upstream LTS release](https://github.com/BerriAI/litellm/releases/tag/v1.108.11)) via `litellm[proxy]==${VERSION}`, not a moving Docker `lts` tag. The source pin does not install anything until an authorized host deployment. No gateway data, services or credentials were modified by this PR.
+The gated virtual environment was pinned to **1.108.11** ([upstream LTS release](https://github.com/BerriAI/litellm/releases/tag/v1.108.11)) at that upgrade via `litellm[proxy]==${VERSION}`, not a moving Docker `lts` tag; the current pin is **1.108.26**. The source pin does not install anything until an authorized host deployment. No gateway data, services or credentials were modified by this PR.
 
 The LTS includes fixes pertinent to this repository: large-body 429 retry memory consumption, truncated/null Gemini tool-call history, `/v1/responses` parameter typing, streamed Anthropic thinking signatures and aborted Messages streams, OpenRouter terminal stream choices and SSO TLS redirects. It also prevents team administrators from writing `os.environ/` values into team model settings. These are fixes, not evidence that any individual consumer works or needs a new product opt-in.
 
@@ -190,7 +190,7 @@ The LTS includes fixes pertinent to this repository: large-body 429 retry memory
 
 **Owner-host acceptance:** capture installed version/health and private backups of database, `service.env` and client key metadata, without sharing credentials. Deploy the gated service, then verify exact installed LTS, unchanged client-key hashes, proxy aliases, authenticated Responses tool calls and streamed Messages/thinking/tool use; explicit missing-key/401 and 429/upstream-error paths; no unexpected paid egress; and two idempotent reconciliations. For rollback use the former pin **with its matching database backup**, never automatic key rotation or blind downgrade of an already migrated database.
 
-**Cost-source precedence:** GPT-6.2 Sol/Astra authoritative short/long-context rates are checked into `configs/litellm/model-rates.json` and must override stale models.dev prices for those six base/flex/fast identities during gateway configuration and bundled-cost-map reconciliation. Other model rates retain existing models.dev precedence. The standard 30-minute and 12-hour cache-write rates differ. LiteLLM 1.108.11 selects its `cache_creation_input_token_cost_above_1hr` field from Anthropic-style `ephemeral_1h_input_tokens`, NOT OpenAI's `prompt_cache_retention=12h`; we deliberately do not populate it with OpenAI's 12-hour price. **Requests selecting 12-hour retention can be undercounted** by the current cost reports; do not use them for spend-sensitive accounting until an actual 12-hour-request cost path and billing receipt are qualified. Even the >272K cost fields require a real response/usage receipt. See [official model pricing](https://developers.openai.com/api/docs/pricing).
+**Cost-source precedence:** GPT-6.2 Sol/Astra authoritative short/long-context rates are checked into `configs/litellm/model-rates.json` and must override stale models.dev prices for those six base/flex/fast identities during gateway configuration and bundled-cost-map reconciliation. Other model rates retain existing models.dev precedence. The standard 30-minute and 12-hour cache-write rates differ. LiteLLM 1.108.26 selects its `cache_creation_input_token_cost_above_1hr` field from Anthropic-style `ephemeral_1h_input_tokens`, NOT OpenAI's `prompt_cache_retention=12h`; we deliberately do not populate it with OpenAI's 12-hour price. **Requests selecting 12-hour retention can be undercounted** by the current cost reports; do not use them for spend-sensitive accounting until an actual 12-hour-request cost path and billing receipt are qualified. Even the >272K cost fields require a real response/usage receipt. See [official model pricing](https://developers.openai.com/api/docs/pricing).
 
 
 ### Managed launch generation (subscription route preflight)
