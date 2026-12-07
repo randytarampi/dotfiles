@@ -34,7 +34,6 @@ local_engines = importlib.import_module("local_engines")
 paseo_http = importlib.import_module("paseo_http")
 local_capabilities = importlib.import_module("local_capabilities")
 local_context_metrics = importlib.import_module("local_context_metrics")
-omlx = importlib.import_module("omlx")
 
 MAX_RESPONSE_BYTES = 2_000_000
 SENTENCE = "The quick brown fox jumps over the lazy dog. "
@@ -69,6 +68,13 @@ class PreparedProbe:
     error: str | None
 
 
+@dataclass(frozen=True)
+class ProbeFailure:
+    kind: str
+    message: str
+    http_status: int | None = None
+
+
 def _endpoint():
     endpoint = local_engines.local_endpoint_for("omlx", "openai")
     if not endpoint:
@@ -76,6 +82,7 @@ def _endpoint():
     base_url, api_key_env = endpoint
     api_key = os.environ.get(api_key_env or "", "").strip() or None
     origin = base_url.rstrip("/")
+    _validate_url(origin)
     return f"{origin}/chat/completions", api_key, origin
 
 
@@ -84,6 +91,10 @@ def _validate_url(url):
     scheme = parts.scheme.lower()
     if scheme not in {"http", "https"}:
         raise ValueError(f"unsupported probe scheme: {scheme or 'missing'}")
+    if parts.username or parts.password:
+        raise ValueError("probe endpoint must not contain userinfo")
+    if parts.query or parts.fragment:
+        raise ValueError("probe endpoint must not contain query or fragment")
     host = parts.hostname
     if host == "localhost":
         return
@@ -110,10 +121,38 @@ def _post_json(url, payload, api_key, timeout):
     return json.loads(raw.decode("utf-8"))
 
 
-def model_status(model, origin, status_fn=None):
-    """Reuse the #445 exact-model preflight before sending a large prompt."""
-    reader = omlx.get_omlx_model_status if status_fn is None else status_fn
-    status = reader(model)
+def _get_json(url, api_key, timeout):
+    _validate_url(url)
+    request = urllib.request.Request(url, method="GET")
+    if api_key:
+        request.add_header("Authorization", f"Bearer {api_key}")
+    with paseo_http.open_credentialed(request, timeout) as response:
+        raw = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise ValueError("probe response exceeded the size limit")
+    return json.loads(raw.decode("utf-8"))
+
+
+def model_status(model, origin, api_key, timeout, status_fn=None):
+    """Reuse the #445 exact-model preflight against the validated origin."""
+    if status_fn is not None:
+        status = status_fn(model)
+    else:
+        payload = _get_json(f"{origin}/models/status", api_key, timeout)
+        entries = (
+            payload.get("data") or payload.get("models", [])
+            if isinstance(payload, dict)
+            else []
+        )
+        status = next(
+            (
+                entry
+                for entry in entries
+                if isinstance(entry, dict)
+                and model in (entry.get("id"), entry.get("model_alias"))
+            ),
+            None,
+        )
     if not isinstance(status, dict) or status.get("id") != model:
         return None, "model status unavailable or id mismatch"
     if status.get("model_type") not in {"llm", "vlm"}:
@@ -152,18 +191,48 @@ def _choice(payload):
     return choice, message
 
 
+CONTEXT_LIMIT_TERMS = (
+    "context length",
+    "context window",
+    "maximum context",
+    "prompt too long",
+    "too many tokens",
+    "exceeds the maximum",
+    "exceeded max context",
+    "input is too long",
+)
+
+
+def _context_limit_evidence(error):
+    reason = str(error.reason).lower()
+    try:
+        body = error.read(4096).decode("utf-8", "replace").lower()
+    except Exception:
+        body = ""
+    return any(term in reason or term in body for term in CONTEXT_LIMIT_TERMS)
+
+
 def _classify_request_error(error):
     if isinstance(error, urllib.error.HTTPError):
-        if 400 <= error.code < 500:
-            return "refused", f"HTTP {error.code}: {error.reason}"
-        return "server_error", f"HTTP {error.code}: {error.reason}"
+        code = error.code
+        if code in {401, 403}:
+            kind = "auth_error"
+        elif code == 429:
+            kind = "rate_limited"
+        elif code in {400, 413, 422} and _context_limit_evidence(error):
+            kind = "context_refused"
+        elif 400 <= code < 500:
+            kind = "http_error"
+        else:
+            kind = "server_error"
+        return ProbeFailure(kind, f"HTTP {code}: {error.reason}", code)
     if isinstance(error, TimeoutError):
-        return "timeout", str(error) or "request timed out"
+        return ProbeFailure("timeout", str(error) or "request timed out")
     if isinstance(error, urllib.error.URLError):
-        return "transport_error", str(error.reason)
+        return ProbeFailure("transport_error", str(error.reason))
     if isinstance(error, OSError):
-        return "transport_error", str(error)
-    return "malformed_response", str(error)
+        return ProbeFailure("transport_error", str(error))
+    return ProbeFailure("malformed_response", str(error))
 
 
 def _calibrate(config, request, marker):
@@ -182,12 +251,19 @@ def _calibrate(config, request, marker):
             }
         )
     except (OSError, ValueError) as error:
-        kind, message = _classify_request_error(error)
-        return None, kind, f"calibration {message}"
-    prompt_tokens = _usage(response).get("prompt_tokens") or 0
-    if prompt_tokens <= 0:
-        return None, "malformed_response", "calibration returned no prompt tokens"
-    return prompt_tokens / config.calibration_repetitions, None, None
+        failure = _classify_request_error(error)
+        return None, ProbeFailure(
+            failure.kind,
+            f"calibration {failure.message}",
+            failure.http_status,
+        )
+    prompt_tokens = _usage(response).get("prompt_tokens")
+    if type(prompt_tokens) is not int or prompt_tokens <= 0:
+        return None, ProbeFailure(
+            "malformed_response",
+            "calibration returned malformed prompt token accounting",
+        )
+    return prompt_tokens / config.calibration_repetitions, None
 
 
 def _request_result(config, run, repetitions, marker):
@@ -206,21 +282,23 @@ def _request_result(config, run, repetitions, marker):
         )
     except (OSError, ValueError) as error:
         elapsed = time.monotonic() - started
-        kind, message = _classify_request_error(error)
+        failure = _classify_request_error(error)
         return (
             None,
             elapsed,
             before,
             run.memory(run.port),
-            kind,
-            f"context request {message}",
+            ProbeFailure(
+                failure.kind,
+                f"context request {failure.message}",
+                failure.http_status,
+            ),
         )
     return (
         response,
         time.monotonic() - started,
         before,
         run.memory(run.port),
-        None,
         None,
     )
 
@@ -261,7 +339,9 @@ def _undersized(result):
 
 
 def _judge(result):
-    if result.get("error_kind"):
+    if result.get("error_phase") == "calibration":
+        status = "calibration_failed"
+    elif result.get("error_kind"):
         status = result["error_kind"]
     elif result.get("error"):
         status = "failed"
@@ -278,11 +358,14 @@ def _judge(result):
     return status
 
 
-def _finish(result, error=None, kind=None):
-    if error:
-        result["error"] = error
-    if kind:
-        result["error_kind"] = kind
+def _finish(result, failure=None, phase=None):
+    if failure:
+        result["error"] = failure.message
+        result["error_kind"] = failure.kind
+        if failure.http_status is not None:
+            result["error_http_status"] = failure.http_status
+    if phase:
+        result["error_phase"] = phase
     result["status"] = _judge(result)
     result["success"] = result["status"] == "qualified"
     return result
@@ -300,7 +383,7 @@ def _prepare(config, request_fn):
         url, api_key, origin = _endpoint()
     except (RuntimeError, OSError, ValueError) as error:
         return PreparedProbe(None, None, None, str(error))
-    status, error = model_status(config.model, origin)
+    status, error = model_status(config.model, origin, api_key, config.timeout)
     if error:
         return PreparedProbe(None, None, None, error)
     port = urllib.parse.urlsplit(origin).port
@@ -322,22 +405,31 @@ def _apply_response(config, result, response, elapsed, marker):
     content = message.get("content") or ""
     prompt_tokens = usage.get("prompt_tokens")
     completion_tokens = usage.get("completion_tokens")
-    observed_reserve = (prompt_tokens or 0) + config.max_output
+    total_tokens = usage.get("total_tokens")
     result.update(
         {
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
-            "total_tokens": usage.get("total_tokens"),
-            "observed_prompt_plus_reserve": observed_reserve,
-            "observed_total_consumed": (prompt_tokens or 0) + (completion_tokens or 0),
-            "observed_over_policy_ceiling": observed_reserve > config.total_limit,
-            "end_to_end_tokens_per_s": (
-                round((prompt_tokens or 0) / elapsed, 2) if elapsed else None
-            ),
+            "total_tokens": total_tokens,
             "finish_reason": choice.get("finish_reason"),
             "marker_returned": isinstance(content, str) and marker in content,
             "content_prefix": (
                 content[:160].replace("\n", " ") if isinstance(content, str) else ""
+            ),
+        }
+    )
+    if type(prompt_tokens) is not int or type(completion_tokens) is not int:
+        return "usage fields must be integers"
+    if type(total_tokens) is not int:
+        return "total_tokens must be an integer"
+    observed_reserve = prompt_tokens + config.max_output
+    result.update(
+        {
+            "observed_prompt_plus_reserve": observed_reserve,
+            "observed_total_consumed": prompt_tokens + completion_tokens,
+            "observed_over_policy_ceiling": observed_reserve > config.total_limit,
+            "end_to_end_tokens_per_s": (
+                round(prompt_tokens / elapsed, 2) if elapsed else None
             ),
         }
     )
@@ -360,19 +452,17 @@ def probe_context(config, *, request_fn=None, memory_fn=None, marker=None):
     if prepared.fingerprint:
         result["fingerprint"] = prepared.fingerprint
     if prepared.error:
-        return _finish(result, prepared.error)
+        return _finish(result, ProbeFailure("failed", prepared.error))
     run = ProbeRun(
         prepared.request,
         memory_fn or prepared.run.memory,
         prepared.run.port,
     )
-    tokens_per_rep, error_kind, error = _calibrate(
-        config, prepared.request, calibration_marker
-    )
-    if error_kind or error:
-        return _finish(result, error, error_kind)
+    tokens_per_rep, failure = _calibrate(config, prepared.request, calibration_marker)
+    if failure:
+        return _finish(result, failure, "calibration")
     repetitions = max(1, int(config.prompt_tokens / tokens_per_rep))
-    response, elapsed, before, after, error_kind, error = _request_result(
+    response, elapsed, before, after, failure = _request_result(
         config, run, repetitions, marker
     )
     result.update(
@@ -384,10 +474,12 @@ def probe_context(config, *, request_fn=None, memory_fn=None, marker=None):
             "memory_after": after,
         }
     )
-    if error_kind or error:
-        return _finish(result, error, error_kind)
+    if failure:
+        return _finish(result, failure, "request")
     error = _apply_response(config, result, response, elapsed, marker)
-    return _finish(result, error, "malformed_response" if error else None)
+    if error:
+        return _finish(result, ProbeFailure("malformed_response", error), "request")
+    return _finish(result)
 
 
 def _positive_int(value):

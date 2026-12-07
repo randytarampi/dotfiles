@@ -1,6 +1,7 @@
 """Effective-context probe behavior, with no live inference."""
 
 import importlib.util
+import io
 import sys
 import urllib.error
 from pathlib import Path
@@ -46,6 +47,16 @@ def _response(prompt_tokens, content, finish_reason="stop", completion_tokens=12
 
 def _memory(port=None):
     return {"omlx_pid": 123, "omlx_rss_gib": 20.0, "swap_used_mib": 0.0}
+
+
+def _http_error(code, body=b""):
+    return urllib.error.HTTPError(
+        "http://127.0.0.1:1/v1/chat/completions",
+        code,
+        "HTTP error",
+        hdrs=None,
+        fp=io.BytesIO(body),
+    )
 
 
 def test_build_prompt_keeps_marker_at_the_start():
@@ -111,18 +122,21 @@ def test_probe_marks_a_request_above_the_policy_ceiling():
     assert result["success"] is False
 
 
-def test_probe_reports_an_explicit_server_refusal_without_claiming_success():
+def _raise_after_calibration(error):
     def request(payload):
         if payload["max_tokens"] == 8:
             return _response(2000, "calibration")
-        raise urllib.error.HTTPError(
-            "http://127.0.0.1:1/v1/chat/completions",
-            400,
-            "Bad Request",
-            hdrs=None,
-            fp=None,
-        )
+        raise error
 
+    return request
+
+
+def test_probe_reports_explicit_context_refusal_without_claiming_success():
+    request = _raise_after_calibration(
+        _http_error(
+            400, b'{"error":"prompt too long: exceeds the maximum context length"}'
+        )
+    )
     result = probe.probe_context(
         _config(),
         request_fn=request,
@@ -130,11 +144,51 @@ def test_probe_reports_an_explicit_server_refusal_without_claiming_success():
         marker="DEC2026-TEST",
     )
 
-    assert result["status"] == "refused"
+    assert result["status"] == "context_refused"
     assert result["success"] is False
-    assert result["error_kind"] == "refused"
+    assert result["error_kind"] == "context_refused"
+    assert result["error_http_status"] == 400
     assert "HTTP 400" in result["error"]
-    assert "marker_returned" not in result
+
+
+def test_probe_distinguishes_authentication_and_rate_limit_http_errors():
+    for code, expected in ((401, "auth_error"), (429, "rate_limited")):
+        result = probe.probe_context(
+            _config(),
+            request_fn=_raise_after_calibration(_http_error(code)),
+            memory_fn=_memory,
+            marker="DEC2026-TEST",
+        )
+        assert result["status"] == expected
+        assert result["error_http_status"] == code
+        assert result["success"] is False
+
+
+def test_probe_distinguishes_unrelated_400_from_context_refusal():
+    result = probe.probe_context(
+        _config(),
+        request_fn=_raise_after_calibration(
+            _http_error(400, b'{"error":"bad request"}')
+        ),
+        memory_fn=_memory,
+        marker="DEC2026-TEST",
+    )
+
+    assert result["status"] == "http_error"
+    assert result["error_http_status"] == 400
+
+
+def test_probe_keeps_calibration_http_errors_out_of_the_refusal_status():
+    def request(payload):
+        raise _http_error(400, b'{"error":"prompt too long: maximum context length"}')
+
+    result = probe.probe_context(
+        _config(), request_fn=request, memory_fn=_memory, marker="DEC2026-TEST"
+    )
+
+    assert result["status"] == "calibration_failed"
+    assert result["error_phase"] == "calibration"
+    assert result["success"] is False
 
 
 def test_probe_distinguishes_timeout_from_refusal():
@@ -180,6 +234,38 @@ def test_probe_rejects_a_malformed_final_response():
     assert result["status"] == "malformed_response"
     assert result["success"] is False
     assert result["error"] == "malformed response envelope"
+
+
+def test_probe_rejects_string_usage_fields_before_arithmetic():
+    def request(payload):
+        if payload["max_tokens"] == 8:
+            return _response(2000, "calibration")
+        response = _response(200000, "DEC2026-TEST")
+        response["usage"]["prompt_tokens"] = "200000"
+        return response
+
+    result = probe.probe_context(
+        _config(), request_fn=request, memory_fn=_memory, marker="DEC2026-TEST"
+    )
+
+    assert result["status"] == "malformed_response"
+    assert result["success"] is False
+    assert result["error"] == "usage fields must be integers"
+
+
+def test_probe_rejects_malformed_calibration_usage():
+    def request(payload):
+        response = _response(2000, "calibration")
+        response["usage"]["prompt_tokens"] = "2000"
+        return response
+
+    result = probe.probe_context(
+        _config(), request_fn=request, memory_fn=_memory, marker="DEC2026-TEST"
+    )
+
+    assert result["status"] == "calibration_failed"
+    assert result["error_phase"] == "calibration"
+    assert result["success"] is False
 
 
 def test_probe_rejects_undersized_prompt_accounting():
@@ -252,17 +338,46 @@ def test_model_status_rejects_id_type_and_fingerprint_mismatches(monkeypatch):
     status = {"id": "Qwen4", "model_type": "llm"}
 
     monkeypatch.setattr(probe.local_capabilities, "fingerprint", lambda *_: "abc")
-    assert probe.model_status("Qwen4", "http://127.0.0.1:1/v1", lambda _: status) == (
-        status,
-        None,
-    )
-
-    assert probe.model_status("other", "http://127.0.0.1:1/v1", lambda _: status)[1]
     assert probe.model_status(
-        "Qwen4", "http://127.0.0.1:1/v1", lambda _: {"id": "Qwen4", "model_type": "x"}
+        "Qwen4", "http://127.0.0.1:1/v1", None, 5, lambda _: status
+    ) == (status, None)
+
+    assert probe.model_status(
+        "other", "http://127.0.0.1:1/v1", None, 5, lambda _: status
+    )[1]
+    assert probe.model_status(
+        "Qwen4",
+        "http://127.0.0.1:1/v1",
+        None,
+        5,
+        lambda _: {"id": "Qwen4", "model_type": "x"},
     )[1]
     monkeypatch.setattr(probe.local_capabilities, "fingerprint", lambda *_: None)
-    assert probe.model_status("Qwen4", "http://127.0.0.1:1/v1", lambda _: status)[1]
+    assert probe.model_status(
+        "Qwen4", "http://127.0.0.1:1/v1", None, 5, lambda _: status
+    )[1]
+
+
+def test_external_endpoint_override_blocks_status_and_inference(monkeypatch):
+    calls = []
+    monkeypatch.setenv("OMLX_API_KEY", "dummy-key")
+    monkeypatch.setattr(
+        probe.local_engines,
+        "local_endpoint_for",
+        lambda *_: ("https://example.com/v1", "OMLX_API_KEY"),
+    )
+    monkeypatch.setattr(
+        probe,
+        "model_status",
+        lambda *args, **kwargs: calls.append(args) or (None, "no"),
+    )
+
+    result = probe.probe_context(_config())
+
+    assert calls == []
+    assert result["status"] == "failed"
+    assert "loopback" in result["error"]
+    assert result["success"] is False
 
 
 def test_validate_url_accepts_loopback_and_rejects_external_hosts():
@@ -270,6 +385,10 @@ def test_validate_url_accepts_loopback_and_rejects_external_hosts():
     probe._validate_url("http://localhost:11427/v1/chat/completions")
     with pytest.raises(ValueError, match="loopback"):
         probe._validate_url("https://example.com/v1/chat/completions")
+    with pytest.raises(ValueError, match="userinfo"):
+        probe._validate_url("http://user:pass@127.0.0.1:11427/v1/chat/completions")
+    with pytest.raises(ValueError, match="query or fragment"):
+        probe._validate_url("http://127.0.0.1:11427/v1/chat/completions?token=x")
 
 
 def test_preview_includes_budget_and_preview_only(capsys):
