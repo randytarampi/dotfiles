@@ -18,6 +18,7 @@ import shutil
 import subprocess  # nosec B404 - fixed native Paseo argv; no shell.
 import sys
 import time
+import xml.parsers.expat
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
@@ -174,7 +175,13 @@ def launchd_label(home):
     for unit in sorted(directory.glob("*.plist")):
         try:
             payload = plistlib.loads(unit.read_bytes())
-        except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            plistlib.InvalidFileException,
+            xml.parsers.expat.ExpatError,
+        ):
             continue
         if not isinstance(payload, dict):
             continue
