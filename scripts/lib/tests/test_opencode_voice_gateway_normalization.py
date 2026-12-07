@@ -367,3 +367,43 @@ def test_file_only_client_key_never_admits_gateway_stt_in_voice_plugin(
         assert "sttEndpoint" not in config
         assert "sttModel" not in config
         assert "sttApiKeyEnv" not in config
+
+def test_unknown_gateway_inventory_is_not_an_absent_audio_alias(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+    _install_gateway_stt(monkeypatch, voice, served_inventory)
+
+    def unknown(*_args):
+        unknown.last_error = "gateway unavailable"
+        return None
+
+    monkeypatch.setattr(voice, "_gateway_alias", unknown)
+    config = voice.get_voice_config(
+        "pro", options={"probe_routes": True, "stt_transport": "local"}
+    )
+    assert "sttEndpoint" not in config
+
+
+def test_gateway_audio_rate_limit_does_not_trigger_direct_fallback(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+
+    def rate_limited(*_args, **_kwargs):
+        return type(
+            "Result",
+            (),
+            {
+                "status": "unavailable",
+                "notes": ("rate limited",),
+                "http_status": 429,
+                "auth_failure": None,
+            },
+        )()
+
+    _install_gateway_stt(monkeypatch, voice, served_inventory, probe=rate_limited)
+    config = voice.get_voice_config(
+        "pro", options={"probe_routes": True, "stt_transport": "local"}
+    )
+    assert "sttEndpoint" not in config
