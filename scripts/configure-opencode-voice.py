@@ -479,10 +479,14 @@ def _gateway_alias(provider, model, key=None):
             401: "gateway unauthorized",
             403: "gateway forbidden",
             429: "gateway rate limited",
-        }.get(status[0])
-        if status
-        else None
+        }.get(status[0], "gateway unavailable")
+        if status and models is None
+        else ("gateway unavailable" if models is None else None)
     )
+    if models is None:
+        # An unknown or failed inventory is NOT evidence that a selected
+        # model is absent; do not authorize a silent direct route.
+        return None
     wanted = f"{provider}/{model}"
     models = models or []
     owner_for_lookup = {
@@ -1050,10 +1054,10 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
 
     has_openai_key = bool(os.environ.get("OPENAI_API_KEY", ""))
     probe_reasons = {}
-    gateway_auth_denied = False
+    gateway_fallback_blocked = False
 
     def configure_local_stt(use_gateway=None):
-        nonlocal gateway_auth_denied
+        nonlocal gateway_fallback_blocked
         use_gateway = gateway_gate is True if use_gateway is None else use_gateway
         candidates = []
         metadata = {}
@@ -1096,11 +1100,10 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                         provider, bare_model, gateway_auth.value
                     )
                     if not wire_model:
-                        if getattr(_gateway_alias, "last_error", None) in (
-                            "gateway unauthorized",
-                            "gateway forbidden",
-                        ):
-                            gateway_auth_denied = True
+                        if getattr(_gateway_alias, "last_error", None):
+                            # All failed/unknown gateway inventories, not only
+                            # 401/403, forbid an implicit policy bypass.
+                            gateway_fallback_blocked = True
                         # A missing gateway alias must not accidentally probe
                         # a different provider's same-named bare model.
                         continue
@@ -1129,11 +1132,17 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                     key_ref,
                     key_value=key_value,
                 )
-                if use_gateway and getattr(result, "auth_failure", None) in (
-                    "unauthorized",
-                    "forbidden",
+                http_status = getattr(result, "http_status", None)
+                if use_gateway and (
+                    getattr(result, "auth_failure", None)
+                    in ("unauthorized", "forbidden")
+                    or getattr(result, "status", None) == "unknown"
+                    or (
+                        isinstance(http_status, int)
+                        and (http_status == 429 or http_status >= 500)
+                    )
                 ):
-                    gateway_auth_denied = True
+                    gateway_fallback_blocked = True
                 probed.append((provider, model_ref, qualification_from_probe(result)))
                 probe_reasons[(provider, model_ref)] = (
                     "; ".join(result.notes) or result.status
@@ -1194,7 +1203,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         stt_configured = configure_local_stt(use_gateway=True)
         if (
             not stt_configured
-            and not gateway_auth_denied
+            and not gateway_fallback_blocked
             and bool(os.environ.get("LITELLM_OPENCODE_KEY", "").strip())
             and resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
         ):
@@ -1243,7 +1252,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         and (
             gateway_gate is not True
             or (
-                not gateway_auth_denied
+                not gateway_fallback_blocked
                 and bool(os.environ.get("LITELLM_OPENCODE_KEY", "").strip())
                 and resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
             )
