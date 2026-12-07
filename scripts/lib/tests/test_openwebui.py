@@ -6715,3 +6715,75 @@ def test_gateway_audio_apply_without_probe_uses_gateway_route(monkeypatch):
     assert bundle["settings"]["stt"]["OPENAI_API_BASE_URL"] == "http://proxy/v1"
     assert bundle["settings"]["stt"]["MODEL"] == "omlx/asr"
     assert bundle["settings"]["stt"]["OPENAI_API_KEY"] == "scoped-secret"
+
+
+def test_gateway_audio_reuses_real_saved_binding_without_probe(monkeypatch):
+    """Reuse requires a current engine build, exact key and recent route proof."""
+    key_ref = "LITELLM_OPENWEBUI_KEY"
+    endpoint = "http://127.0.0.1:4000/v1"
+    model = "omlx/asr"
+    record = {
+        "provider": "omlx",
+        "model": model,
+        "qualification": "protocol_probed",
+        "reason": "HTTP 200",
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "route_evidence": openwebui._route_binding(
+            "omlx",
+            model,
+            openwebui.Operation.STT,
+            endpoint,
+            key_ref,
+            "test-build",
+            credential_digest=openwebui._credential_digest("scoped-key"),
+        ),
+    }
+    monkeypatch.setattr(openwebui, "_read_audio_selection", lambda: {"stt": record})
+    monkeypatch.setattr(openwebui, "_read_embedding_state", lambda: {})
+    builds = []
+    monkeypatch.setattr(
+        openwebui,
+        "_route_engine_build",
+        lambda *_: builds.append("build") or "test-build",
+    )
+
+    def never_probe(*_args, **_kwargs):
+        pytest.fail("saved-route reuse must not probe or mutate the route")
+
+    expected = [("omlx", model, openwebui.Qualification.PROTOCOL_PROBED)]
+    candidates = [("omlx", model, openwebui.Qualification.DISCOVERED)]
+    selected, provenance = openwebui._qualify_candidates(
+        candidates,
+        openwebui.Operation.STT,
+        endpoint,
+        key_ref,
+        never_probe,
+        key_value="scoped-key",
+    )
+    assert selected == expected
+    assert provenance[("omlx", model)]["route_evidence"] == record["route_evidence"]
+    assert builds == ["build"]
+
+    # A rotated key does not reuse an old binding; no background probe occurs.
+    rotated, _ = openwebui._qualify_candidates(
+        candidates,
+        openwebui.Operation.STT,
+        endpoint,
+        key_ref,
+        never_probe,
+        key_value="rotated-key",
+    )
+    assert rotated == candidates
+
+    # Read-only callers cannot read a key or fetch build metadata for reuse.
+    builds.clear()
+    readonly, _ = openwebui._qualify_candidates(
+        candidates,
+        openwebui.Operation.STT,
+        endpoint,
+        key_ref,
+        never_probe,
+        key_value=None,
+    )
+    assert readonly == candidates
+    assert builds == []
