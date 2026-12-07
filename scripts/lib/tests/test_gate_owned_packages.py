@@ -28,6 +28,15 @@ def test_context_mode_is_not_in_package_manifests():
     )
 
 
+def test_grok_build_app_cask_is_classified_as_desktop_dev():
+    sync = _load_sync_module()
+    entry = sync.BrewEntry("cask", "grok-build-app", None, 'cask "grok-build-app"')
+    assert sync.classify_entry(entry) == "desktop_dev"
+    manifest = (ROOT / "Brewfile.desktop.dev").read_text(encoding="utf-8")
+    assert 'cask "grok-build-app"' in manifest
+    assert 'cask "cursor"' not in manifest
+
+
 def test_sync_skips_context_mode_but_adopts_normal_npm(tmp_path):
     sync = _load_sync_module()
     context = sync.BrewEntry("npm", "context-mode", None, 'npm "context-mode"')
