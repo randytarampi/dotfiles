@@ -236,9 +236,7 @@ def test_unserved_alias_never_routes_to_unqualified_bare_gateway_model(
     monkeypatch, served_inventory
 ):
     voice = load_script()
-    _install_gateway_stt(
-        monkeypatch, voice, served_inventory, alias="unused"
-    )
+    _install_gateway_stt(monkeypatch, voice, served_inventory, alias="unused")
     monkeypatch.setattr(voice, "_gateway_alias", lambda *_: None)
     config = voice.get_voice_config("pro", options={"probe_routes": True})
     assert config["sttEndpoint"] == "http://127.0.0.1:11427/v1"
@@ -265,7 +263,8 @@ def test_cleanup_llm_local_override_uses_served_gateway_alias(
         lambda *_a, **_kw: {"librarian": "ollama/gemma4:12b-mxfp8"},
     )
     monkeypatch.setattr(
-        voice, "_gateway_alias",
+        voice,
+        "_gateway_alias",
         lambda provider, model, key=None: f"{provider}/{model.split('/', 1)[-1]}",
     )
     monkeypatch.setattr(

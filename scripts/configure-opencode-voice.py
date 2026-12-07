@@ -1028,8 +1028,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                                 Operation.CLEANUP_LLM.value
                             ),
                             endpoint=(
-                                local_endpoint_for(provider, "openai")
-                                or (None, None)
+                                local_endpoint_for(provider, "openai") or (None, None)
                             )[0],
                             credential_required=False,
                         )
