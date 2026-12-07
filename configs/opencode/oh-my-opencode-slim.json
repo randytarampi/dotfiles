@@ -830,7 +830,7 @@
     },
     "omo-slim-opencode-zen-free": {
       "orchestrator": {
-        "model": "opencode/glm-5.3-flash-free",
+        "model": "opencode/mimo-v2.6-flash-free",
         "variant": "high",
         "temperature": 0.4,
         "skills": [
@@ -1192,7 +1192,7 @@
           "model": "opencode/big-pickle"
         },
         "beta": {
-          "model": "opencode/glm-5.3-flash-free"
+          "model": "opencode/mimo-v2.6-flash-free"
         },
         "gamma": {
           "model": "opencode/deepseek-v4.1-flash-free"
@@ -1687,7 +1687,7 @@
           "opencode/nemotron-3.5-lightning-free"
         ],
         "designer": [
-          "opencode/gemini-3.5-flash"
+          "opencode/nemotron-3.5-super-vl-free"
         ],
         "fixer": [
           "opencode/nemotron-3.5-lightning-free"
@@ -1707,7 +1707,7 @@
               "model": "opencode/big-pickle"
             },
             "beta": {
-              "model": "opencode/glm-5.3-flash-free"
+              "model": "opencode/mimo-v2.6-flash-free"
             },
             "gamma": {
               "model": "opencode/deepseek-v4.1-flash-free"

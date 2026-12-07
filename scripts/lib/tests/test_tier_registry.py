@@ -312,7 +312,9 @@ class TierRegistryTests(unittest.TestCase):
     def test_zen_free_candidate_models_and_strict_fallbacks(self):
         data = registry()
         preset = data["presets"]["omo-slim-opencode-zen-free"]
-        self.assertEqual(preset["orchestrator"]["model"], "opencode/glm-5.3-flash-free")
+        self.assertEqual(
+            preset["orchestrator"]["model"], "opencode/mimo-v2.6-flash-free"
+        )
         self.assertEqual(
             preset["observer"]["model"], "opencode/nemotron-3.5-super-vl-free"
         )
@@ -323,7 +325,7 @@ class TierRegistryTests(unittest.TestCase):
         council = data["_tiers"]["omo-slim-opencode-zen-free"]["council"]["presets"][
             "omo-slim-opencode-zen-free"
         ]
-        self.assertEqual(council["beta"]["model"], "opencode/glm-5.3-flash-free")
+        self.assertEqual(council["beta"]["model"], "opencode/mimo-v2.6-flash-free")
         self.assertEqual(council["gamma"]["model"], "opencode/deepseek-v4.1-flash-free")
         self.assertTrue(
             all(

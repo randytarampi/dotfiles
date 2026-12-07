@@ -184,7 +184,7 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
         )
     assert (
         registry["presets"]["omo-slim-opencode-zen-free"]["orchestrator"]["model"]
-        == "opencode/glm-5.3-flash-free"
+        == "opencode/mimo-v2.6-flash-free"
     )
 
 
