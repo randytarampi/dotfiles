@@ -4,7 +4,7 @@ These clients are configured outside this repository or require a separate owner
 
 ## Cursor
 
-Dotfiles may provision a **dedicated virtual key** for the Cursor desktop GUI, but never edits Cursor's own settings or exposes LiteLLM. On macOS, enable `DOTFILES_RUN_LITELLM_SETUP=1`, `DOTFILES_USE_LITELLM_PROXY=1` and `DOTFILES_RUN_CURSOR_SETUP=1` in the owner-managed environment, with the production `Cursor.app` bundle installed. Re-run the managed LiteLLM setup; the key is stored privately in `~/.local/share/litellm/clients/cursor.key` (mode `0600`), and the `LITELLM_CURSOR_KEY` entry is preserved in `service.env`. This creates a LiteLLM virtual key named `cursor`, not a separate LiteLLM user record.
+Dotfiles may provision a **dedicated virtual key** for the Cursor desktop GUI, but never edits Cursor's own settings or exposes LiteLLM. On macOS, enable `DOTFILES_RUN_LITELLM_SETUP=1`, `DOTFILES_USE_LITELLM_PROXY=1` and `DOTFILES_RUN_CURSOR_SETUP=1` in the owner-managed environment, with the production `Grok Build.app` bundle installed (`grok-build-app` Homebrew cask), or a legacy `Cursor.app` installation. Both must present the expected production bundle identifier `com.todesktop.230313mzl4w4u92`; a matching directory name alone is not sufficient. Re-run the managed LiteLLM setup; the key is stored privately in `~/.local/share/litellm/clients/cursor.key` (mode `0600`), and the `LITELLM_CURSOR_KEY` entry is preserved in `service.env`. This creates a LiteLLM virtual key named `cursor`, not a separate LiteLLM user record.
 
 | What to set | Where | Value shape |
 |-------------|-------|-------------|
