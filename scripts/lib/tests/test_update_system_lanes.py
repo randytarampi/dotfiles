@@ -122,7 +122,7 @@ run_update() {
 """
         + lane
         + """
-printf 'RESULT failures=%s skipped=%s\n' "$failures" "$skipped_lanes"
+printf 'RESULT failures=%s skipped=%s\n' "$failures" "${skipped_lanes[*]-}"
 """
     )
     return subprocess.run(
