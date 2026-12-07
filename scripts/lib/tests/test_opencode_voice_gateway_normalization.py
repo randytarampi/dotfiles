@@ -306,3 +306,45 @@ def test_cleanup_llm_does_not_claim_runtime_key_from_gateway_inventory(
     config = voice.get_voice_config("plus")
     assert "model" not in config
     assert "endpoint" not in config
+
+def test_gateway_auth_rejection_cannot_trigger_direct_audio_fallback(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+    _install_gateway_stt(monkeypatch, voice, served_inventory)
+
+    def rejected(*_args):
+        rejected.last_error = "gateway unauthorized"
+        return None
+
+    monkeypatch.setattr(voice, "_gateway_alias", rejected)
+    config = voice.get_voice_config(
+        "pro", options={"probe_routes": True, "stt_transport": "local"}
+    )
+    assert "sttEndpoint" not in config
+    assert "sttModel" not in config
+
+
+def test_gateway_stt_probe_auth_rejection_does_not_fall_back(
+    monkeypatch, served_inventory
+):
+    voice = load_script()
+
+    def rejected_probe(endpoint, *_args, **_kwargs):
+        return type(
+            "Result",
+            (),
+            {
+                "status": "unknown",
+                "notes": ("authentication rejected",),
+                "auth_failure": "unauthorized",
+            },
+        )()
+
+    _install_gateway_stt(
+        monkeypatch, voice, served_inventory, probe=rejected_probe
+    )
+    config = voice.get_voice_config(
+        "pro", options={"probe_routes": True, "stt_transport": "local"}
+    )
+    assert "sttEndpoint" not in config

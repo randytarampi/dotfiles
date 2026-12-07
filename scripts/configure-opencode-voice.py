@@ -1050,8 +1050,10 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
 
     has_openai_key = bool(os.environ.get("OPENAI_API_KEY", ""))
     probe_reasons = {}
+    gateway_auth_denied = False
 
     def configure_local_stt(use_gateway=None):
+        nonlocal gateway_auth_denied
         use_gateway = gateway_gate is True if use_gateway is None else use_gateway
         candidates = []
         metadata = {}
@@ -1087,6 +1089,11 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                         provider, bare_model, gateway_auth.value
                     )
                     if not wire_model:
+                        if getattr(_gateway_alias, "last_error", None) in (
+                            "gateway unauthorized",
+                            "gateway forbidden",
+                        ):
+                            gateway_auth_denied = True
                         # A missing gateway alias must not accidentally probe
                         # a different provider's same-named bare model.
                         continue
@@ -1115,6 +1122,11 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                     key_ref,
                     key_value=key_value,
                 )
+                if use_gateway and getattr(result, "auth_failure", None) in (
+                    "unauthorized",
+                    "forbidden",
+                ):
+                    gateway_auth_denied = True
                 probed.append((provider, model_ref, qualification_from_probe(result)))
                 probe_reasons[(provider, model_ref)] = (
                     "; ".join(result.notes) or result.status
@@ -1175,6 +1187,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         stt_configured = configure_local_stt(use_gateway=True)
         if (
             not stt_configured
+            and not gateway_auth_denied
             and resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
         ):
             stt_configured = configure_local_stt(use_gateway=False)
@@ -1221,7 +1234,10 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         and resolved_transport == "local"
         and (
             gateway_gate is not True
-            or resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
+            or (
+                not gateway_auth_denied
+                and resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
+            )
         )
     ):
         # A saved/local STT preference must not bypass an explicit gateway
