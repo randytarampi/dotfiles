@@ -483,20 +483,29 @@ def _is_local_specialized(provider_name, model_id):
     )
 
 
+def _ollama_cloud_served_stub(identity, available):
+    """Only reuse the same cloud model under an alias actually served by LiteLLM."""
+    if not identity.startswith("ollama-cloud/"):
+        return None
+    name = identity.split("/", 1)[1]
+    for stub in (f"ollama/{name}:cloud", f"ollama/{name}-cloud"):
+        if stub in available:
+            return stub
+    return None
+
+
 def _remap_ollama_cloud_stub_aliases(models, catalogue_ids):
     """Expose an allowlisted cloud model through its served daemon stub alias."""
     for identity in list(models):
         if not identity.startswith("ollama-cloud/") or identity in catalogue_ids:
             continue
-        name = identity.split("/", 1)[1]
-        for stub in (f"ollama/{name}:cloud", f"ollama/{name}-cloud"):
-            if stub in catalogue_ids:
-                entry = models.pop(identity)
-                entry["id"] = stub
-                if entry.get("name") == identity:
-                    entry["name"] = stub
-                models.setdefault(stub, entry)
-                break
+        stub = _ollama_cloud_served_stub(identity, catalogue_ids)
+        if stub is not None:
+            entry = models.pop(identity)
+            entry["id"] = stub
+            if entry.get("name") == identity:
+                entry["name"] = stub
+            models.setdefault(stub, entry)
     return models
 
 
@@ -666,6 +675,8 @@ def apply_litellm_client_gate(config: dict) -> None:
             else f"{inventory_owner(owner)}/{model_id}"
         )
         if identity not in models:
+            identity = _ollama_cloud_served_stub(identity, models) or identity
+        if identity not in models:
             raise RuntimeError(
                 f"OpenCode gateway alias is not configured for canonical model {value}"
             )
@@ -815,9 +826,13 @@ def apply_litellm_slim_gate(
                 f"OpenCode Slim selection has no LiteLLM gateway alias: {value}"
             )
         if not matches and owner == "ollama-cloud":
-            raise RuntimeError(
-                f"OpenCode Slim selection has no LiteLLM gateway alias: {value}"
-            )
+            served_stub = _ollama_cloud_served_stub(value, available)
+            if served_stub:
+                matches = [served_stub]
+            else:
+                raise RuntimeError(
+                    f"OpenCode Slim selection has no LiteLLM gateway alias: {value}"
+                )
         if len(matches) != 1:
             if (
                 owner == "github-copilot"

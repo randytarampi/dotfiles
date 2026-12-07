@@ -773,6 +773,63 @@ def test_configure_opencode_maps_ollama_cloud_allowlist_to_served_stub():
     assert remapped["ollama/beam:cloud"]["id"] == "ollama/beam:cloud"
 
 
+def test_selected_ollama_cloud_model_uses_only_a_served_stub(tmp_path):
+    """A selected cloud identity must follow the same mapping as inventory."""
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    inventory = {"ollama/beam:cloud": {"id": "ollama/beam:cloud"}}
+    config = {"providers": {"litellm": {"models": inventory}}}
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("test-key")
+    with patch.dict(
+        os.environ,
+        {
+            "DOTFILES_USE_LITELLM_PROXY": "1",
+            "DOTFILES_RUN_LITELLM_SETUP": "1",
+            "HOME": str(tmp_path),
+        },
+        clear=False,
+    ):
+        routed = configure_opencode.apply_litellm_slim_gate(
+            {"roles": {"orchestrator": {"model": "ollama-cloud/beam"}}},
+            config,
+        )
+        assert routed["roles"]["orchestrator"]["model"] == "litellm/ollama/beam:cloud"
+        with pytest.raises(RuntimeError, match="no LiteLLM gateway alias"):
+            configure_opencode.apply_litellm_slim_gate(
+                {"roles": {"orchestrator": {"model": "ollama-cloud/not-served"}}},
+                config,
+            )
+
+
+def test_selected_cloud_provider_config_rewrites_to_served_stub(tmp_path):
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("test-key")
+    config = {
+        "model": "ollama-cloud/beam",
+        "providers": {"ollama-cloud": {"models": {"beam": {"name": "Beam"}}}},
+    }
+    with (
+        patch.dict(
+            os.environ,
+            {
+                "DOTFILES_USE_LITELLM_PROXY": "1",
+                "DOTFILES_RUN_LITELLM_SETUP": "1",
+                "HOME": str(tmp_path),
+            },
+            clear=False,
+        ),
+        patch.object(
+            configure_opencode, "get_models", return_value={"ollama/beam:cloud"}
+        ),
+    ):
+        configure_opencode.apply_litellm_client_gate(config)
+    assert config["model"] == "litellm/ollama/beam:cloud"
+    assert "ollama/beam:cloud" in config["providers"]["litellm"]["models"]
+
+
 def test_configure_opencode_skips_specialized_local_models():
     configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
     assert configure_opencode._is_local_specialized("ollama", "strands-decider:2b")
