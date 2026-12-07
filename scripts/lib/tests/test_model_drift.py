@@ -153,6 +153,36 @@ def test_openai_lane_alias_checked_against_proxy_inventory(monkeypatch):
     assert DRIFT.check_slim(data, proxy_mode=False) == []
 
 
+def test_proxy_inventory_uses_the_service_master_key_when_env_is_absent(
+    monkeypatch,
+):
+    monkeypatch.setattr(DRIFT, "load_allowlists", lambda _: {"openai": set()})
+    monkeypatch.setattr(DRIFT, "active_engines", lambda: [])
+    monkeypatch.setattr(DRIFT, "_configured_litellm_port", lambda: 4000)
+    monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
+    monkeypatch.setattr(DRIFT, "resolve_master_key", lambda _environ: "service-key")
+    calls = []
+    monkeypatch.setattr(
+        DRIFT,
+        "get_models",
+        lambda url, api_key="": calls.append((url, api_key)),
+    )
+    DRIFT.check_slim({"model": "openai/gpt-6.2-sol-flex"}, proxy_mode=True)
+    assert calls == [("http://127.0.0.1:4000/v1/models", "service-key")]
+
+
+def test_litellm_gateway_alias_prefix_is_not_a_provider_conflict():
+    reports, violation, complete = DRIFT._compare_pi_selection(
+        Path("settings.json"),
+        ("defaultModel", "litellm", "omlx/Qwen4", True),
+        {"litellm": {"omlx/Qwen4"}},
+        {"litellm", "omlx"},
+    )
+    assert reports == []
+    assert violation is None
+    assert complete is True
+
+
 def test_openai_lane_alias_requires_available_proxy_inventory(monkeypatch):
     monkeypatch.setattr(DRIFT, "load_allowlists", lambda _: {"openai": set()})
     monkeypatch.setattr(DRIFT, "active_engines", lambda: [])

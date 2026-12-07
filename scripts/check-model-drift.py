@@ -32,6 +32,7 @@ from model_catalogues import (  # noqa: E402  # sys.path bootstrap above is inte
     _configured_litellm_port,
 )
 from constants import get_litellm_proxy_mode  # noqa: E402
+from litellm_cost import resolve_master_key  # noqa: E402
 from litellm_aliases import (  # noqa: E402 -- local imports follow scripts/lib bootstrap.
     canonical_allowlist_key,
     resolve_canonical_identity,
@@ -129,7 +130,7 @@ def check_slim(data: dict, proxy_mode=None) -> list[str]:
         proxy_models = (
             get_models(
                 f"http://127.0.0.1:{port}/v1/models",
-                api_key=os.environ.get("LITELLM_MASTER_KEY", ""),
+                api_key=resolve_master_key(os.environ),
             )
             if port
             else None
@@ -1065,7 +1066,10 @@ def _compare_pi_selection(settings_path, selection, inventories, provider_names)
             False,
         )
     qualified = model.split("/", 1)[0] if "/" in model else ""
-    if qualified in provider_names:
+    # LiteLLM model IDs are opaque aliases and may legitimately contain a
+    # provider-looking prefix (omlx/…, ollama/…); only non-gateway providers
+    # treat the prefix as an explicit provider selection.
+    if qualified in provider_names and provider != "litellm":
         if explicit_provider and provider and qualified != provider:
             return (
                 [
