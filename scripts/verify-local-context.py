@@ -20,6 +20,7 @@ import os
 import secrets
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -40,6 +41,7 @@ SENTENCE = "The quick brown fox jumps over the lazy dog. "
 DEFAULT_PROMPT_TOKENS = 200_000
 DEFAULT_MAX_OUTPUT = 8192
 DEFAULT_TOTAL_LIMIT = 262_144
+MIN_PROMPT_RATIO = 0.95
 
 
 @dataclass(frozen=True)
@@ -150,6 +152,20 @@ def _choice(payload):
     return choice, message
 
 
+def _classify_request_error(error):
+    if isinstance(error, urllib.error.HTTPError):
+        if 400 <= error.code < 500:
+            return "refused", f"HTTP {error.code}: {error.reason}"
+        return "server_error", f"HTTP {error.code}: {error.reason}"
+    if isinstance(error, TimeoutError):
+        return "timeout", str(error) or "request timed out"
+    if isinstance(error, urllib.error.URLError):
+        return "transport_error", str(error.reason)
+    if isinstance(error, OSError):
+        return "transport_error", str(error)
+    return "malformed_response", str(error)
+
+
 def _calibrate(config, request, marker):
     try:
         response = request(
@@ -166,11 +182,12 @@ def _calibrate(config, request, marker):
             }
         )
     except (OSError, ValueError) as error:
-        return None, f"calibration failed: {error}"
+        kind, message = _classify_request_error(error)
+        return None, kind, f"calibration {message}"
     prompt_tokens = _usage(response).get("prompt_tokens") or 0
     if prompt_tokens <= 0:
-        return None, "calibration returned no prompt tokens"
-    return prompt_tokens / config.calibration_repetitions, None
+        return None, "malformed_response", "calibration returned no prompt tokens"
+    return prompt_tokens / config.calibration_repetitions, None, None
 
 
 def _request_result(config, run, repetitions, marker):
@@ -189,14 +206,23 @@ def _request_result(config, run, repetitions, marker):
         )
     except (OSError, ValueError) as error:
         elapsed = time.monotonic() - started
+        kind, message = _classify_request_error(error)
         return (
             None,
             elapsed,
             before,
             run.memory(run.port),
-            f"context request failed: {error}",
+            kind,
+            f"context request {message}",
         )
-    return response, time.monotonic() - started, before, run.memory(run.port), None
+    return (
+        response,
+        time.monotonic() - started,
+        before,
+        run.memory(run.port),
+        None,
+        None,
+    )
 
 
 def _base_result(config, calibration_marker, marker):
@@ -217,16 +243,34 @@ def _valid_accounting(result):
     prompt = result.get("prompt_tokens")
     completion = result.get("completion_tokens")
     total = result.get("total_tokens")
-    return bool(prompt and completion and total == prompt + completion)
+    if type(prompt) is not int or type(completion) is not int:
+        return False
+    if type(total) is not int:
+        return False
+    return prompt > 0 and completion > 0 and total == prompt + completion
+
+
+def _undersized(result):
+    requested = result.get("requested_prompt_tokens")
+    prompt = result.get("prompt_tokens")
+    return bool(
+        type(requested) is int
+        and type(prompt) is int
+        and prompt < requested * MIN_PROMPT_RATIO
+    )
 
 
 def _judge(result):
-    if result.get("error"):
-        status = "refused" if "context request" in result["error"] else "failed"
+    if result.get("error_kind"):
+        status = result["error_kind"]
+    elif result.get("error"):
+        status = "failed"
     elif result.get("finish_reason") != "stop":
         status = "failed"
     elif not result.get("marker_returned") or not _valid_accounting(result):
         status = "failed"
+    elif _undersized(result):
+        status = "undersized"
     elif result.get("observed_over_policy_ceiling"):
         status = "over_policy_accepted"
     else:
@@ -234,9 +278,11 @@ def _judge(result):
     return status
 
 
-def _finish(result, error=None):
+def _finish(result, error=None, kind=None):
     if error:
         result["error"] = error
+    if kind:
+        result["error_kind"] = kind
     result["status"] = _judge(result)
     result["success"] = result["status"] == "qualified"
     return result
@@ -320,11 +366,13 @@ def probe_context(config, *, request_fn=None, memory_fn=None, marker=None):
         memory_fn or prepared.run.memory,
         prepared.run.port,
     )
-    tokens_per_rep, error = _calibrate(config, prepared.request, calibration_marker)
-    if error:
-        return _finish(result, error)
+    tokens_per_rep, error_kind, error = _calibrate(
+        config, prepared.request, calibration_marker
+    )
+    if error_kind or error:
+        return _finish(result, error, error_kind)
     repetitions = max(1, int(config.prompt_tokens / tokens_per_rep))
-    response, elapsed, before, after, error = _request_result(
+    response, elapsed, before, after, error_kind, error = _request_result(
         config, run, repetitions, marker
     )
     result.update(
@@ -336,10 +384,10 @@ def probe_context(config, *, request_fn=None, memory_fn=None, marker=None):
             "memory_after": after,
         }
     )
-    if error:
-        return _finish(result, error)
+    if error_kind or error:
+        return _finish(result, error, error_kind)
     error = _apply_response(config, result, response, elapsed, marker)
-    return _finish(result, error)
+    return _finish(result, error, "malformed_response" if error else None)
 
 
 def _positive_int(value):
