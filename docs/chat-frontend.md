@@ -286,7 +286,7 @@ Reads use `GET /api/v1/retrieval/embedding`; writes use `POST /api/v1/retrieval/
 
 - **Local engines:** models are discovered live through each connection's native model-list mechanism (Ollama native API; `/v1/models` for OpenAI-protocol connections). Nothing to check in; add/remove a model in Ollama/oMLX and it appears. The existing `check-model-drift` gate continues to cover OpenCode catalogs only.
 - **OpenCode tier presets are unchanged** — this system is a parallel consumer of the same engines, not a replacement for the slim.json tier registry.
-- Update pinned Open WebUI releases deliberately (change `DOTFILES_OPENWEBUI_VERSION`; the default lives at `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl` — 0.13.4 is the proposed pinned target; live-host acceptance remains unverified. Rehearse before deployment. change; check release notes for security fixes first). Since 0.12.0 the deploy template stops the service and backs up `webui.db` (+ WAL/SHM) automatically whenever the pinned version changes, before the upgrade runs. SQLite data is not always backward-compatible across versions: the first boot of a newer release migrates the database irreversibly, so rollback means restoring a pre-upgrade backup from the data directory.
+- Update pinned Open WebUI releases deliberately (change `DOTFILES_OPENWEBUI_VERSION`; the default lives at `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl` — 0.13.5 is the proposed pinned target; live-host acceptance remains unverified. Rehearse before deployment. change; check release notes for security fixes first). Since 0.12.0 the deploy template stops the service and backs up `webui.db` (+ WAL/SHM) automatically whenever the pinned version changes, before the upgrade runs. SQLite data is not always backward-compatible across versions: the first boot of a newer release migrates the database irreversibly, so rollback means restoring a pre-upgrade backup from the data directory.
 
 ### Documentation duties when touching this area
 
@@ -327,7 +327,7 @@ Reads use `GET /api/v1/retrieval/embedding`; writes use `POST /api/v1/retrieval/
 All former open questions were resolved during implementation and live-validated against `open-webui==0.11.4`:
 
 1. **Meridian:** included by explicit user authorization (Phase 4 planning) as a reconciler-managed `meridian` connection whenever `is_meridian_configured()` reports availability; no entry is created otherwise. Not a general subscription-to-API bridge.
-2. **pip-in-venv** chosen: `open-webui==${DOTFILES_OPENWEBUI_VERSION:-0.13.4}` in `~/.local/share/openwebui/venv` (Python 3.11 preferred; 3.12 fallback; 3.14 unsupported upstream). LaunchAgent behaviour verified live (KeepAlive respawn works; see the bootout/bootstrap retry note below). Early Phase 4 validation was against 0.11.4; the pinned default is 0.13.4 (target; live deployment verified on 0.12.5; upgrade rehearsal required before deployment).
+2. **pip-in-venv** chosen: `open-webui==${DOTFILES_OPENWEBUI_VERSION:-0.13.5}` in `~/.local/share/openwebui/venv` (Python 3.11 preferred; 3.12 fallback; 3.14 unsupported upstream). LaunchAgent behaviour verified live (KeepAlive respawn works; see the bootout/bootstrap retry note below). Early Phase 4 validation was against 0.11.4; the pinned default is 0.13.5 (target; live deployment verified on 0.12.5; upgrade rehearsal required before deployment).
 3. **Port** `OPENWEBUI_PORT` (default 8080, CLI option); Caddy host is
     `chat.<CADDY_DOMAIN>` follows `CADDY_ACCESS` when the service is
     gate-enabled and installed; app auth is the public-mode boundary.
@@ -377,7 +377,7 @@ Evidence vocabulary — **delivered** (reconciled and readback-verified), **prob
 
 | Product | Pin | Deployment |
 |---|---|---|
-| Open WebUI | 0.13.4 | Existing gated venv, loopback service and chat Caddy site |
+| Open WebUI | 0.13.5 | Existing gated venv, loopback service and chat Caddy site |
 | Open Terminal | 0.17.20 | Existing independent macOS gate |
 | Open WebUI Computer (cptr) | 0.9.21 (unchanged) | Existing independent macOS gate; full host access |
 | Tether | 0.1.16 recommended | **User-owned external computer**; not installed, configured or started on this host |
