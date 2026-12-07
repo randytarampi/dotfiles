@@ -926,6 +926,9 @@ def test_voice_stt_render_uses_resolved_route_credentials(
             return_value=[{"name": "omlx/whisper-picked", "model_type": "audio_stt"}],
         ),
         patch.object(
+            voice, "_gateway_alias", return_value="omlx/whisper-picked"
+        ),
+        patch.object(
             voice,
             "local_endpoint_for",
             return_value=("http://127.0.0.1:8123/v1", "OMLX_API_KEY"),
@@ -943,7 +946,9 @@ def test_voice_stt_render_uses_resolved_route_credentials(
         ),
     ):
         config = voice.get_voice_config("anthropic", {"stt_transport": "local"})
-    expected_wire = "whisper-picked"
+    expected_wire = (
+        "omlx/whisper-picked" if gate == "1" else "whisper-picked"
+    )
     assert config["sttEndpoint"] == endpoint
     assert config["sttModel"] == expected_wire
     assert config["sttApiKeyEnv"] == key_name
@@ -1185,13 +1190,14 @@ def test_voice_gateway_probe_uses_gateway_route_and_credential_scope(
     monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
     monkeypatch.setenv("LITELLM_OPENCODE_KEY", "gateway-probe-secret")
     monkeypatch.setattr(voice, "_configured_litellm_port", lambda: 4000)
+    monkeypatch.setattr(voice, "_gateway_alias", lambda *_: "omlx/voice-asr")
     config = voice.get_voice_config(
         "anthropic", {"stt_transport": "local", "probe_routes": True}
     )
     assert calls == [
         (
             "http://127.0.0.1:4000/v1",
-            "voice-asr",
+            "omlx/voice-asr",
             "LITELLM_OPENCODE_KEY",
             "gateway-probe-secret",
         )
