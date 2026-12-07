@@ -112,7 +112,7 @@ Same OpenAI anchors as `omo-slim-openai`, with the Copilot Gemini designer — a
 | observer | `openai/gpt-6-luna` | low |
 | council | `openai/gpt-6.2-sol` | high (α sol, β astra, γ luna) |
 
-Designer fallback: `opencode/gemini-3.5-flash` (same model via Zen, dodging Copilot quota). The explicit observer uses `openai/gpt-6-luna`. Requires GitHub Copilot auth via `/connect`.
+Designer fallback: `opencode/nemotron-3.5-super-vl-free` (Zen free vision model, dodging Copilot quota). The explicit observer uses `openai/gpt-6-luna`. Requires GitHub Copilot auth via `/connect`.
 
 
 ### Forty Dollars Tier (`omo-slim-forty-dollars`)
@@ -172,13 +172,13 @@ This preset is dynamically composed from fresh catalogue snapshots and route evi
 
 | Role | Model | Variant / Temp |
 |------|-------|----------------|
-| orchestrator | `glm-5.3-flash-free` | high, temp 0.4 |
+| orchestrator | `mimo-v2.6-flash-free` | high, temp 0.4 |
 | oracle | `big-pickle` | max, temp 0.4 |
 | librarian / explorer | `nemotron-3.5-lightning-free` | default variant, temp 0.2 |
 | designer | `deepseek-v4.1-flash-free` | medium, temp 0.3 |
 | fixer | `deepseek-v4.1-flash-free` | high, temp 0.2 |
 | observer | `nemotron-3.5-super-vl-free` | low, temp 0.2 |
-| council | `big-pickle` | max (α big-pickle, β glm-5.3-flash-free, γ deepseek-v4.1-flash-free) |
+| council | `big-pickle` | max (α big-pickle, β mimo-v2.6-flash-free, γ deepseek-v4.1-flash-free) |
 
 The configured fallback chains for this preset are empty (`[]`). The new free-model entries are **candidate preferences**, not evidence of authenticated inference, free billing or actual tool/image support. The dynamic-free resolver requires fresh endpoint-scoped classification and capability evidence before adopting them.
 
@@ -564,7 +564,7 @@ The `council` key in each tier's `_tiers` block of `oh-my-opencode-slim.json` de
 - **plus-anthropic**: synthesizer `claude-opus-5-5` (xhigh variant)
 - **anthropic**: synthesizer `claude-opus-5-5` (xhigh variant)
 - **omo-slim-openai / omo-slim-thirty-dollars**: synthesizer `gpt-6.2-sol` (high variant; councillors α sol, β astra, γ luna)
-- **omo-slim-opencode-zen-free**: synthesizer `big-pickle` (max variant; councillors α big-pickle, β glm-5.3-flash-free, γ deepseek-v4.1-flash-free)
+- **omo-slim-opencode-zen-free**: synthesizer `big-pickle` (max variant; councillors α big-pickle, β mimo-v2.6-flash-free, γ deepseek-v4.1-flash-free)
 - **free**: synthesizer `big-pickle` (max variant; councillors α big-pickle, β gemini-3.8-flash, γ nemotron-3.5-lightning-free)
 
 Councillors are defined per tier under `council.presets` in `oh-my-opencode-slim.json` and applied automatically by `configure-opencode-tier.py`.
