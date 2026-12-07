@@ -640,7 +640,22 @@ def _qualify_candidates(
     for provider, model, discovered in candidates:
         engine_endpoint = endpoint
         should_probe = full_probe
-        build = _route_engine_build(provider, engine_endpoint) if should_probe else None
+        prior = previous_by_identity.get((provider, model), {})
+        evidence = prior.get("route_evidence")
+        reuse_candidate = (
+            not should_probe
+            and bool(key_value)
+            and isinstance(evidence, dict)
+            and _selection_record_fresh(prior)
+        )
+        # A non-probing apply can compare a fresh saved gateway route with
+        # today's build/credential digest; a read-only invocation has no
+        # key_value and must not initiate an engine-build lookup.
+        build = (
+            _route_engine_build(provider, engine_endpoint)
+            if should_probe or reuse_candidate
+            else None
+        )
         resolved_key_value = key_value
         if should_probe and resolved_key_value is None and key_reference:
             # Direct-mode probes resolve the referenced environment value;
@@ -650,7 +665,6 @@ def _qualify_candidates(
         # Non-secret credential-generation proof: reuse must survive
         # rotations only when the digest (and everything else in the
         # binding) is byte-identical; the value itself is never stored.
-        prior = previous_by_identity.get((provider, model), {})
         binding = _route_binding(
             provider,
             model,
@@ -659,10 +673,11 @@ def _qualify_candidates(
             key_reference,
             build,
             credential_digest=(
-                _credential_digest(resolved_key_value) if should_probe else None
+                _credential_digest(resolved_key_value)
+                if should_probe or reuse_candidate
+                else None
             ),
         )
-        evidence = prior.get("route_evidence")
         if (
             not full_probe
             and _selection_record_fresh(prior)

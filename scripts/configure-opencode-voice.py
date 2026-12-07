@@ -1065,7 +1065,14 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         gateway_auth = (
             resolve_client_auth("LITELLM_OPENCODE_KEY") if use_gateway else None
         )
-        if use_gateway and (gateway_auth is None or not gateway_auth.authorized):
+        if use_gateway and (
+            gateway_auth is None
+            or not gateway_auth.authorized
+            or not os.environ.get("LITELLM_OPENCODE_KEY", "").strip()
+        ):
+            # The voice plugin resolves sttApiKeyEnv from its own process
+            # environment. A readable key file admits catalogue discovery,
+            # not a route that can authenticate in the runtime consumer.
             return False
         for provider in active_engines():
             engine = resolve_engine(provider)
@@ -1188,6 +1195,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         if (
             not stt_configured
             and not gateway_auth_denied
+            and bool(os.environ.get("LITELLM_OPENCODE_KEY", "").strip())
             and resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
         ):
             stt_configured = configure_local_stt(use_gateway=False)
@@ -1236,6 +1244,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
             gateway_gate is not True
             or (
                 not gateway_auth_denied
+                and bool(os.environ.get("LITELLM_OPENCODE_KEY", "").strip())
                 and resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
             )
         )

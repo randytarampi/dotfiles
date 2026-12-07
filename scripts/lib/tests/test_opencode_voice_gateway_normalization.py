@@ -348,3 +348,22 @@ def test_gateway_stt_probe_auth_rejection_does_not_fall_back(
         "pro", options={"probe_routes": True, "stt_transport": "local"}
     )
     assert "sttEndpoint" not in config
+
+
+def test_file_only_client_key_never_admits_gateway_stt_in_voice_plugin(
+    monkeypatch, served_inventory, tmp_path
+):
+    voice = load_script()
+    _install_gateway_stt(monkeypatch, voice, served_inventory)
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True, exist_ok=True)
+    key.write_text("test-key", encoding="utf-8")
+    monkeypatch.delenv("LITELLM_OPENCODE_KEY", raising=False)
+    assert voice.resolve_client_auth("LITELLM_OPENCODE_KEY").authorized
+    for transport in ("local", "auto"):
+        config = voice.get_voice_config(
+            "pro", options={"probe_routes": True, "stt_transport": transport}
+        )
+        assert "sttEndpoint" not in config
+        assert "sttModel" not in config
+        assert "sttApiKeyEnv" not in config
