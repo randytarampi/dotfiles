@@ -47,6 +47,7 @@ def test_memory_snapshot_reports_unknown_for_ambiguous_or_foreign_listener(
 
 def test_memory_snapshot_without_a_port_is_unknown(monkeypatch):
     monkeypatch.setattr(metrics.subprocess, "check_output", _fake_output)
+    monkeypatch.setattr(metrics.sys, "platform", "darwin")
     snapshot = metrics.memory_snapshot(port=None)
     assert snapshot["omlx_pid"] is None
     assert snapshot["omlx_rss_gib"] is None
