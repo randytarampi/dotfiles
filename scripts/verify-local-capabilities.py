@@ -231,7 +231,7 @@ def probe_model(model_id, *, request_fn=None, timeout=120, marker=None):
     )
     second, error = _safe_request(
         request,
-        {"model": model_id, "messages": messages, "max_tokens": 512, "stream": False},
+        {"model": model_id, "messages": messages, "max_tokens": 1024, "stream": False},
         "tool replay",
     )
     if error:
@@ -293,10 +293,10 @@ def _preview_one(status, origin, cache_path):
     print(
         f"{model_id}  fingerprint={str(expected)[:12]}  type={status.get('model_type')}"
     )
-    entry = local_capabilities.load_cache(cache_path)["models"].get(
-        local_capabilities.entry_key("omlx", model_id)
+    cached = local_capabilities.qualified_capabilities(
+        "omlx", status, endpoint=origin, cache_path=cache_path
     )
-    state = "fresh" if local_capabilities.entry_is_fresh(entry) else "stale/absent"
+    state = "fresh" if cached else "stale/absent/unmatched"
     print(f"  cache: {state}; preview only (use --apply to probe and write)")
 
 

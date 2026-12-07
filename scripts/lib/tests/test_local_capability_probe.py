@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
+import local_capabilities
+
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "verify_local_capabilities", ROOT / "scripts/verify-local-capabilities.py"
@@ -449,3 +451,20 @@ def test_selected_models_all_filters_to_chat(monkeypatch):
     models = probe._selected_models(args, "http://omlx")
     assert [name for name, _ in models] == ["chat"]
     assert models[0][1]["id"] == "chat"
+
+
+def test_preview_uses_the_resolver_exact_match(tmp_path, capsys):
+    status = _valid_status()
+    cache = tmp_path / "cache.json"
+    local_capabilities.record_result(
+        "omlx",
+        status,
+        True,
+        ["completion", "tools"],
+        endpoint="http://omlx",
+        cache_path=cache,
+    )
+    probe._preview_one(status, "http://omlx", cache)
+    assert "cache: fresh" in capsys.readouterr().out
+    probe._preview_one(status, "http://other", cache)
+    assert "cache: stale/absent/unmatched" in capsys.readouterr().out

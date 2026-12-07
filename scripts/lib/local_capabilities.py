@@ -38,7 +38,7 @@ except ImportError:  # pragma: no cover - Windows.
         _msvcrt = None
 
 CACHE_VERSION = 1
-FINGERPRINT_VERSION = 2
+FINGERPRINT_VERSION = 4
 PROBE_VERSION = 1
 DEFAULT_TTL_DAYS = 7
 CACHE_PATH = Path.home() / ".local/share/dotfiles/local-capabilities/cache.json"
@@ -52,12 +52,11 @@ FINGERPRINT_FIELDS = (
     "model_type",
     "config_model_type",
     "estimated_size",
-    "actual_size",
-    "resident_estimated_size",
     "model_context_length",
     "max_context_window",
     "max_tokens",
     "thinking_default",
+    "enable_thinking",
     "preserve_thinking_default",
     "reasoning_efforts",
     "reasoning_levels",
@@ -125,36 +124,84 @@ def entry_key(provider, model_id):
     return f"{provider}/{model_id}"
 
 
-def load_cache(cache_path=None, *, strict=False):
-    """Load the qualification cache, degrading reads to an empty cache.
-
-    ``strict=True`` is for writers: an existing corrupt or symlinked cache is
-    refused rather than silently overwritten.
-    """
-    path = Path(cache_path) if cache_path is not None else CACHE_PATH
-    if path.is_symlink():
-        if strict:
-            raise ValueError(f"cache path is a symlink: {path}")
-        return {"version": CACHE_VERSION, "models": {}}
+def _parent_is_private(parent):
     try:
-        raw = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return {"version": CACHE_VERSION, "models": {}}
+        info = parent.lstat()
     except OSError:
+        return False
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        return False
+    if os.name != "nt":
+        if info.st_uid != os.getuid():
+            return False
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            return False
+    return True
+
+
+def _cache_file_is_trusted(path):
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        return False
+    if os.name != "nt":
+        if info.st_uid != os.getuid():
+            return False
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o077:
+            return False
+        if not mode & 0o400:
+            return False
+    return True
+
+
+def _empty_cache():
+    return {"version": CACHE_VERSION, "models": {}}
+
+
+def _cache_path_is_trusted(path, strict):
+    if not _cache_file_is_trusted(path) or not _parent_is_private(path.parent):
         if strict:
-            raise
-        return {"version": CACHE_VERSION, "models": {}}
+            raise ValueError(f"cache path is not owner-private: {path}")
+        return False
+    return True
+
+
+def _parse_cache(raw, path, strict):
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as error:
         if strict:
             raise ValueError(f"cache is not valid JSON: {path}") from error
-        return {"version": CACHE_VERSION, "models": {}}
+        return _empty_cache()
     if not isinstance(data, dict) or not isinstance(data.get("models"), dict):
         if strict:
             raise ValueError(f"cache has unexpected shape: {path}")
-        return {"version": CACHE_VERSION, "models": {}}
+        return _empty_cache()
     return data
+
+
+def load_cache(cache_path=None, *, strict=False):
+    """Load the qualification cache, degrading reads to an empty cache.
+
+    ``strict=True`` is for writers: an existing corrupt, symlinked, foreign or
+    insecure cache is refused rather than silently overwritten. Reads also
+    fail closed when the cache file or its parent is not owner-private.
+    """
+    path = Path(cache_path) if cache_path is not None else CACHE_PATH
+    if not path.exists() and not path.is_symlink():
+        return _empty_cache()
+    if not _cache_path_is_trusted(path, strict):
+        return _empty_cache()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        if strict:
+            raise
+        return _empty_cache()
+    return _parse_cache(raw, path, strict)
 
 
 def entry_is_fresh(entry, now=None):
