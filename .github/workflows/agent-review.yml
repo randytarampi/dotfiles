@@ -18,14 +18,19 @@ on:
     types: [labeled]
 
 permissions:
+  actions: read
   contents: read
   pull-requests: write
 
 jobs:
   review:
     if: github.event.sender.type != 'Bot'
+    # Keep the owned, SHA-guarded dispatcher ref; grant the artifact permission
+    # its review jobs need. Label runs previously failed at startup.
     uses: randytarampi/dotfiles/.github/workflows/agentic-review.yml@main
     with:
       event_json: ${{ toJson(github.event) }}
       trusted_ref: 13f8f7a7dd6ca84e8218dc486add731f8785c9ac
+    # zizmor: ignore[secrets-inherit] the review agents need their provider
+    # credentials; the called workflow has no checkout of PR code.
     secrets: inherit
