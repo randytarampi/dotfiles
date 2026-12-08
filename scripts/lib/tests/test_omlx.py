@@ -198,8 +198,8 @@ def test_map_omlx_capabilities_by_model_type():
     ) == {"completion", "thinking", "tools", "vision"}
     assert omlx.map_omlx_capabilities({"model_type": "audio_stt"}) == {"stt"}
     assert omlx.map_omlx_capabilities({"model_type": "audio_tts"}) == {"tts"}
-    # speech-to-speech (mlx-audio LFM STS): audio in, speech out; not a chat seat
-    assert omlx.map_omlx_capabilities({"model_type": "audio_sts"}) == {"audio", "tts"}
+    # speech-to-speech: audio in; no consumer exposes its speech output yet
+    assert omlx.map_omlx_capabilities({"model_type": "audio_sts"}) == {"audio"}
 
 
 def test_map_omlx_capabilities_respects_explicit_tool_support():

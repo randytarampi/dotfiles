@@ -86,7 +86,9 @@ SPEECH_MODEL_TYPES = frozenset({"audio_stt", "audio_tts", "audio_sts"})
 SPEECH_CAPABILITIES_BY_MODEL_TYPE = {
     "audio_stt": frozenset({"stt"}),
     "audio_tts": frozenset({"tts"}),
-    "audio_sts": frozenset({"audio", "tts"}),
+    # No consumer exposes a speech-to-speech output route yet; keep the audio
+    # input fact and do not advertise an unroutable TTS capability.
+    "audio_sts": frozenset({"audio"}),
 }
 
 
