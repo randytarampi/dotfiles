@@ -162,10 +162,21 @@ def _request(url, body, timeout, transport, api_key_env=None):
 def _answer(status, raw):
     if status < 200 or status >= 300:
         text = raw.decode("utf-8", "replace").lower()
-        if status in (400, 415, 422) and any(
+        if any(x in text for x in ("not found", "no such model", "model_not_found")):
+            return None, "model not found"
+        modality = any(x in text for x in ("audio", "image", "video", "modality"))
+        rejection = any(
             x in text
-            for x in ("audio", "image", "modality", "unsupported", "not support")
-        ):
+            for x in (
+                "not support",
+                "unsupported",
+                "does not support",
+                "text-only",
+                "text only",
+                "supports text",
+            )
+        )
+        if status in (400, 415, 422) and modality and rejection:
             return None, "unsupported modality"
         return None, "HTTP " + str(status)
     try:
@@ -354,7 +365,10 @@ def probe_hearing(
                 provider, model, endpoint, data, timeout, transport, api_key_env
             )
             if error:
-                unknown.append(name + ": " + error)
+                if error == "unsupported modality":
+                    fail.append(name)
+                else:
+                    unknown.append(name + ": " + error)
                 continue
             evidence.append({"case": name, "answer": answer})
             if sum(k in answer for k in keywords) < 3:
@@ -450,10 +464,16 @@ def identity_from_record(provider, record, endpoint, *, version=None):
     ):
         result["id"] = record["name"]
     if provider == "ollama":
-        complete = bool(result.get("digest") and result.get("size") is not None)
+        complete = bool(
+            result.get("version")
+            and result.get("digest")
+            and result.get("size") is not None
+        )
     else:
         complete = bool(
-            result.get("model_path") and result.get("estimated_size") is not None
+            result.get("id")
+            and result.get("model_path")
+            and result.get("estimated_size") is not None
         )
     result["identity_complete"] = complete
     return result
@@ -513,15 +533,23 @@ def record_media_results(
         data = _cache_read(path)
         entries = data.setdefault("models", {})
         old = entries.get(key, {})
+        if not isinstance(old, dict):
+            old = {}
         same_identity = (
             old.get("identity") == identity
             and old.get("endpoint") == endpoint
             and old.get("probe_revision") == PROBE_REVISION
         )
-        results = dict(old.get("results", {})) if same_identity else {}
+        results = (
+            dict(old.get("results", {}))
+            if same_identity and isinstance(old.get("results"), dict)
+            else {}
+        )
+        observed = False
         expires = timestamp + datetime.timedelta(days=7)
         for name, outcome in (("vision", vision), ("audio", audio)):
             if outcome is not None and outcome.passed is not None:
+                observed = True
                 results[name] = {
                     "passed": outcome.passed,
                     "reason": outcome.reason,
@@ -529,7 +557,7 @@ def record_media_results(
                     "checked_at": timestamp.isoformat(),
                     "expires_at": expires.isoformat(),
                 }
-        if not results:
+        if not observed or not results:
             return False
         checked = [
             value["checked_at"]
@@ -591,6 +619,8 @@ def cached_media_evidence(
 def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path=None):
     path = Path(cache_path) if cache_path else DEFAULT_CACHE
     entry = _cache_read(path).get("models", {}).get(f"{provider}/{model}", {})
+    if not isinstance(entry, dict):
+        entry = {}
     current = now or datetime.datetime.now(datetime.timezone.utc)
     reasons = {}
     valid = (
@@ -608,6 +638,8 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         and all(k in identity and identity[k] == v for k, v in comparable.items())
     )
     results = entry.get("results", {}) if valid else {}
+    if not isinstance(results, dict):
+        results = {}
     out = {}
     checked = []
     for feature in ("vision", "audio"):
