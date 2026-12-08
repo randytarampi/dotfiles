@@ -192,13 +192,15 @@ def _model_context_window(model_id, local, provider="ollama"):
     return None
 
 
-def local_gateway_target(identity):
+def local_gateway_target(identity, bare_local_models=()):
     """Return (engine, model) when a gateway identity is a local-engine model.
 
     Gateway identities keep their canonical ``<engine>/<model>`` spelling, so
     the prefix is authoritative, and presence in the served catalogue is the
-    evidence that the gateway routes it. Cloud stubs and specialized helpers are
-    not chat models on a local engine and keep Pi's own metadata.
+    evidence that the gateway routes it. LiteLLM also publishes a bare
+    ``<model>`` twin for every installed local Ollama chat model, so those
+    aliases are matched against the discovered local set. Cloud stubs and
+    specialized helpers are not chat models and keep Pi's own metadata.
     """
     if (
         not isinstance(identity, str)
@@ -206,6 +208,8 @@ def local_gateway_target(identity):
         or identity.endswith("-cloud")
     ):
         return None
+    if identity in bare_local_models:
+        return None if is_specialized_model_name(identity) else ("ollama", identity)
     provider, separator, model = identity.partition("/")
     if not separator or not model or provider not in LOCAL_ENGINES:
         return None
@@ -214,7 +218,7 @@ def local_gateway_target(identity):
     return provider, model
 
 
-def gateway_model_entry(identity):
+def gateway_model_entry(identity, bare_local_models=()):
     """Build a Pi model entry for the LiteLLM gateway.
 
     Pi's OpenAI-compatible gateway transport cannot learn a model's window, and
@@ -225,7 +229,7 @@ def gateway_model_entry(identity):
     Every other gateway identity omits the override and keeps Pi's metadata.
     """
     entry = model_entry(identity, provider="litellm")
-    target = local_gateway_target(identity)
+    target = local_gateway_target(identity, bare_local_models)
     if target is None:
         return entry
     provider, model = target
@@ -846,6 +850,26 @@ def main():
             preset,
         )
         local_models = []
+    # LiteLLM also publishes a bare `<model>` twin for every installed local
+    # Ollama chat model, so Pi's gateway entries match those aliases back to the
+    # owning engine instead of falling through to Pi's 128K default. The merged
+    # pool hides an Ollama model behind an equivalent oMLX entry, so its
+    # recorded Ollama names are included too.
+    bare_local_models = set()
+    for model in local_models:
+        if not isinstance(model, dict):
+            continue
+        names = []
+        if model.get("provider") == "ollama":
+            names.append(model.get("name"))
+        names.extend(model.get("equivalent_ollama_names") or ())
+        bare_local_models.update(
+            name
+            for name in names
+            if isinstance(name, str)
+            and name
+            and not name.endswith((":cloud", "-cloud"))
+        )
     category_models = (
         tier_registry.classify_models_for_preset(
             local_models,
@@ -1354,7 +1378,7 @@ def main():
             )
         entries = []
         for identity in sorted(gateway_models):
-            entry = gateway_model_entry(identity)
+            entry = gateway_model_entry(identity, bare_local_models)
             if identity.startswith("google/models/"):
                 entry["compat"] = {"supportsStore": False}
             entries.append(entry)
