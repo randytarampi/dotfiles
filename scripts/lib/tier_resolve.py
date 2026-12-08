@@ -30,6 +30,16 @@ from local_engines import (
 
 _WARNED_MESSAGES = set()
 
+
+def _media_cache_exists():
+    """True only when the on-demand media cache exists for this home."""
+    path = getattr(local_capabilities, "MEDIA_CACHE_PATH", None)
+    try:
+        return bool(path and path.exists())
+    except OSError:
+        return False
+
+
 # A single family classifier: new candidates require positive chat capability
 # metadata; established patterns retain their previous permissive contract.
 CODE_GEN_FAMILIES = (
@@ -626,6 +636,42 @@ def resolve_roles_from_list(
             model["is_moe"] = bool(details.get("is_moe")) or bool(model.get("is_moe"))
 
         classified[cat].sort(key=_size_sort_key, reverse=True)
+
+    # Behavioural media evidence can demote a metadata-granted capability. It
+    # never promotes one: a model must already claim vision to be probed, and a
+    # failed sight check removes vision from the vision and solo candidates.
+    # The cached answer is identity-bound and expires. Import the probe layer
+    # only when a media cache exists so routine config generation pays nothing.
+    media_probe = None
+    if _media_cache_exists():
+        import media_probe as media_probe_module
+
+        media_probe = media_probe_module
+    if media_probe is not None:
+        for cat in ("reasoning", "code-gen", "lightweight", "vision", "all"):
+            for model in classified[cat]:
+                capabilities = model.get("capabilities") or []
+                if "vision" not in capabilities:
+                    continue
+                provider = model.get("provider", "ollama")
+                endpoint_info = local_endpoint_for(provider, "openai")
+                if not endpoint_info:
+                    continue
+                evidence = media_probe.cached_media_evidence(
+                    provider,
+                    model["name"],
+                    endpoint=endpoint_info[0],
+                )
+                if evidence.get("vision") is False:
+                    model["capabilities"] = [
+                        capability
+                        for capability in capabilities
+                        if capability != "vision"
+                    ]
+                    model["media_vision_rejected"] = (
+                        evidence.get("reasons", {}).get("vision")
+                        or "behavioural sight check failed"
+                    )
 
     # Hearing candidates are collected after capability enrichment and before
     # the category capability filters below: a model may accept audio input
