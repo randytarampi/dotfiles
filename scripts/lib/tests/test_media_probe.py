@@ -331,6 +331,15 @@ def test_identity_requires_a_model_binding():
         mp.identity_from_record(
             "ollama", {"digest": "abc", "size": 1}, "http://localhost/v1"
         )["identity_complete"]
+        is False
+    )
+    assert (
+        mp.identity_from_record(
+            "ollama",
+            {"digest": "abc", "size": 1},
+            "http://localhost/v1",
+            version="0.40",
+        )["identity_complete"]
         is True
     )
     assert (
@@ -440,3 +449,146 @@ def test_malformed_cache_shape_is_ignored(tmp_path):
     path = tmp_path / "media.json"
     path.write_text("[]")
     assert mp._cache_read(path) == {"models": {}}
+
+
+def test_all_unknown_rerun_is_a_no_op(tmp_path):
+    path = tmp_path / "media.json"
+    mp.record_media_results(
+        "ollama",
+        "m",
+        endpoint=COMPLETE_ID["endpoint"],
+        identity=COMPLETE_ID,
+        vision=outcome(False),
+        cache_path=path,
+    )
+    before = path.read_bytes()
+    assert (
+        mp.record_media_results(
+            "ollama",
+            "m",
+            endpoint=COMPLETE_ID["endpoint"],
+            identity=COMPLETE_ID,
+            vision=None,
+            audio=None,
+            cache_path=path,
+        )
+        is False
+    )
+    assert path.read_bytes() == before
+
+
+def test_malformed_nested_results_fail_closed(tmp_path):
+    path = tmp_path / "media.json"
+    path.parent.chmod(0o700)
+    payload = {
+        "models": {
+            "ollama/m": {
+                "provider": "ollama",
+                "model": "m",
+                "endpoint": COMPLETE_ID["endpoint"],
+                "identity": COMPLETE_ID,
+                "probe_revision": mp.PROBE_REVISION,
+                "results": [],
+            }
+        }
+    }
+    path.write_text(json.dumps(payload))
+    path.chmod(0o600)
+    result = mp.qualified_media(
+        "ollama",
+        "m",
+        endpoint=COMPLETE_ID["endpoint"],
+        identity=COMPLETE_ID,
+        cache_path=path,
+    )
+    assert result["vision"] is None and result["audio"] is None
+
+
+def test_model_not_found_is_unknown_not_a_modality_failure():
+    assert (
+        mp.probe_hearing(
+            "ollama",
+            "m",
+            endpoint="http://localhost/v1",
+            transport=lambda *a: (
+                400,
+                b"requested model named audio-chat was not found",
+            ),
+        ).passed
+        is None
+    )
+
+
+def test_modality_rejection_during_a_speech_fixture_fails(monkeypatch):
+    monkeypatch.setattr(
+        mp,
+        "load_speech_fixtures",
+        lambda: (
+            [
+                ("a.wav", b"a", ["deploy", "migration", "retry"]),
+                ("b.wav", b"b", ["revenue", "churn", "flat"]),
+            ],
+            None,
+        ),
+    )
+    answers = [
+        "Silence.",
+        "A beep.",
+        "Water flowing.",
+        "A beep, then water flowing.",
+        "Water flowing, then a beep.",
+    ]
+
+    def transport(url, body, headers, timeout):
+        if answers:
+            return (
+                200,
+                json.dumps(
+                    {"choices": [{"message": {"content": answers.pop(0)}}]}
+                ).encode(),
+            )
+        return 400, b"audio modality unsupported"
+
+    result = mp.probe_hearing(
+        "ollama", "m", endpoint="http://localhost/v1", transport=transport
+    )
+    assert result.passed is False
+    assert "a.wav" in result.reason
+
+
+def test_model_not_found_during_a_speech_fixture_is_unknown(monkeypatch):
+    monkeypatch.setattr(
+        mp,
+        "load_speech_fixtures",
+        lambda: (
+            [
+                ("a.wav", b"a", ["deploy", "migration", "retry"]),
+                ("b.wav", b"b", ["revenue", "churn", "flat"]),
+            ],
+            None,
+        ),
+    )
+    answers = [
+        "Silence.",
+        "A beep.",
+        "Water flowing.",
+        "A beep, then water flowing.",
+        "Water flowing, then a beep.",
+    ]
+
+    def transport(url, body, headers, timeout):
+        if answers:
+            return (
+                200,
+                json.dumps(
+                    {"choices": [{"message": {"content": answers.pop(0)}}]}
+                ).encode(),
+            )
+        return 400, b"requested model named audio-chat was not found"
+
+    assert (
+        mp.probe_hearing(
+            "ollama", "m", endpoint="http://localhost/v1", transport=transport
+        ).passed
+        is None
+    )
