@@ -78,6 +78,7 @@ from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
     get_model_details,
 )
 from local_engines import (  # noqa: E402 -- local import follows bootstrap.
+    LOCAL_ENGINES,
     engine_gate_active,
     local_endpoint_for,
     resolve_engine,
@@ -189,6 +190,51 @@ def _model_context_window(model_id, local, provider="ollama"):
         native = _native_context(model_id, provider)
         return resolve_effective_context_window(native, provider)
     return None
+
+
+def local_gateway_target(identity):
+    """Return (engine, model) when a gateway identity is a local-engine model.
+
+    Gateway identities keep their canonical ``<engine>/<model>`` spelling, so
+    the prefix is authoritative, and presence in the served catalogue is the
+    evidence that the gateway routes it. Cloud stubs and specialized helpers are
+    not chat models on a local engine and keep Pi's own metadata.
+    """
+    if (
+        not isinstance(identity, str)
+        or CLOUD_TAG in identity
+        or identity.endswith("-cloud")
+    ):
+        return None
+    provider, separator, model = identity.partition("/")
+    if not separator or not model or provider not in LOCAL_ENGINES:
+        return None
+    if is_specialized_model_name(model):
+        return None
+    return provider, model
+
+
+def gateway_model_entry(identity):
+    """Build a Pi model entry for the LiteLLM gateway.
+
+    Pi's OpenAI-compatible gateway transport cannot learn a model's window, and
+    Pi's own default is 128K, so a local model served through the gateway would
+    otherwise advertise less than its direct provider entry. Local-engine
+    identities therefore carry the same effective window: the tightest of
+    native context, the per-host client ceiling and any configured server cap.
+    Every other gateway identity omits the override and keeps Pi's metadata.
+    """
+    entry = model_entry(identity, provider="litellm")
+    target = local_gateway_target(identity)
+    if target is None:
+        return entry
+    provider, model = target
+    window = _model_context_window(model, True, provider)
+    entry["contextWindow"] = window
+    entry["maxTokens"] = resolve_output_tokens(
+        window, _model_details(model, provider).get("max_output_tokens")
+    )
+    return entry
 
 
 def _compaction_tokens(local_refs):
@@ -1308,7 +1354,7 @@ def main():
             )
         entries = []
         for identity in sorted(gateway_models):
-            entry = model_entry(identity, provider="litellm")
+            entry = gateway_model_entry(identity)
             if identity.startswith("google/models/"):
                 entry["compat"] = {"supportsStore": False}
             entries.append(entry)

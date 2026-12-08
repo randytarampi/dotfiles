@@ -81,6 +81,8 @@ For `local*` presets, `moe_codegen_reuse=True` is passed to the resolver. When t
 
 For local models, Pi advertises the minimum of the native context window (when known) and the client cap. When native context is unknown, the fallback window is 32768. The default client cap is 131072 (also the Ollama client cap when `OLLAMA_CONTEXT_LENGTH` is unset or invalid). Model `maxTokens` is derived as `max(4096, min(32768, window - 8192))`; it is not a blanket fixed value. Tier switching also passes the selected local profile family through to Pi.
 
+Under `DOTFILES_USE_LITELLM_PROXY=1`, the same effective window is advertised on the gateway entries for local-engine identities (`<engine>/<model>`), where Pi's OpenAI-compatible transport reports no window and Pi would otherwise fall back to its own 128K default. Cloud, cloud-stub and specialized-helper gateway identities omit the override and keep Pi's metadata. OpenCode already carries the local limits into its gateway provider block; Junie profiles declare no context field, so its window stays gateway- and provider-owned.
+
 ## Context Mode
 
 When `DOTFILES_RUN_CONTEXT_MODE_SETUP=1`, `configure-pi.py` includes the upstream `npm:context-mode` native package alongside `pi-mcp-adapter`, `pi-subagents`, Plannotator and rpiv extensions. Pi loads Context Mode's hooks and `ctx_*` tools in-process; no second MCP registration is needed. This is the same declarative package lane and existing setup gate as every other Pi extension. See [Context Mode](context-mode.md) for the full cross-agent architecture and verification.
