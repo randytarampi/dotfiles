@@ -19,7 +19,7 @@ def details(name, provider="ollama"):
 
 
 def evidence(results):
-    def lookup(provider, name, *, endpoint, cache_path=None):
+    def lookup(provider, name, *, endpoint, cache_path=None, api_key_env=None):
         return results.get(name, {"vision": None, "audio": None, "reasons": {}})
 
     return lookup

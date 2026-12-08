@@ -661,6 +661,7 @@ def resolve_roles_from_list(
                     provider,
                     model["name"],
                     endpoint=endpoint_info[0],
+                    api_key_env=endpoint_info[1],
                 )
                 if evidence.get("vision") is False:
                     model["capabilities"] = [

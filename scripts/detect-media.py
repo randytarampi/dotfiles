@@ -36,6 +36,7 @@ def main(argv=None):
     qualify.add_argument("--dry-run", action="store_true")
     qualify.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    media_probe.clear_identity_cache()
     if args.command == "routes":
         value = media_routes.resolve_media_routes().as_dict()
         if args.json:
@@ -68,7 +69,14 @@ def main(argv=None):
     results = []
     for provider, model, caps in candidates:
         endpoint_info = local_engines.local_endpoint_for(provider, "openai")
-        if not endpoint_info:
+        if not endpoint_info or not media_probe.is_loopback(endpoint_info[0]):
+            results.append(
+                {
+                    "provider": provider,
+                    "model": model,
+                    "state": "skipped: non-local endpoint",
+                }
+            )
             continue
         endpoint = endpoint_info[0]
         if args.dry_run:
@@ -81,18 +89,30 @@ def main(argv=None):
                 }
             )
             continue
-        identity = media_probe.engine_identity(provider, endpoint, model)
+        identity = media_probe.engine_identity(
+            provider, endpoint, model, api_key_env=endpoint_info[1]
+        )
         vision = (
-            media_probe.probe_sight(provider, model, endpoint=endpoint)
+            media_probe.probe_sight(
+                provider,
+                model,
+                endpoint=endpoint,
+                api_key_env=endpoint_info[1],
+            )
             if "vision" in caps
             else None
         )
         audio = (
-            media_probe.probe_hearing(provider, model, endpoint=endpoint)
+            media_probe.probe_hearing(
+                provider,
+                model,
+                endpoint=endpoint,
+                api_key_env=endpoint_info[1],
+            )
             if "audio" in caps
             else None
         )
-        media_probe.record_media_results(
+        written = media_probe.record_media_results(
             provider,
             model,
             endpoint=endpoint,
@@ -107,6 +127,7 @@ def main(argv=None):
                 "model": model,
                 "vision": None if vision is None else vision.passed,
                 "audio": None if audio is None else audio.passed,
+                "stored": written,
             }
         )
     if not results:
@@ -118,10 +139,7 @@ def main(argv=None):
             indent=2,
         )
         if args.json
-        else "\n".join(
-            f"{x['provider']}/{x['model']}: vision={_label(x.get('vision'))}, audio={_label(x.get('audio'))}"
-            for x in results
-        )
+        else "\n".join(_line(x) for x in results)
     )
     return (
         0
@@ -135,6 +153,18 @@ def main(argv=None):
 
 def _label(value):
     return "unknown" if value is None else "passed" if value else "failed"
+
+
+def _line(entry):
+    if entry.get("state"):
+        return f"{entry['provider']}/{entry['model']}: {entry['state']}"
+    line = (
+        f"{entry['provider']}/{entry['model']}: "
+        f"vision={_label(entry.get('vision'))}, audio={_label(entry.get('audio'))}"
+    )
+    if not entry.get("stored"):
+        line += " (not cached: incomplete identity)"
+    return line
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m1"
+PROBE_REVISION = "m2"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -100,10 +100,10 @@ def _png(rgb):
             + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
         )
 
-    raw = b"\x00" + bytes(rgb) * 2
+    raw = (b"\x00" + bytes(rgb) * 32) * 32
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 32, 32, 8, 2, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(raw))
         + chunk(b"IEND", b"")
     )
@@ -114,20 +114,49 @@ def _loopback(url):
     return host.lower() in {"localhost", "127.0.0.1", "::1"}
 
 
-def _request(url, body, timeout, transport):
+def is_loopback(url):
+    """Public form for callers that must refuse non-local endpoints."""
+    return _loopback(url)
+
+
+def clear_identity_cache():
+    """Bound identity snapshots to the caller's operation."""
+    _IDENTITY_CACHE.clear()
+
+
+def auth_headers(api_key_env):
+    """Return a bearer header when the named environment value is non-empty."""
+    if not api_key_env:
+        return {}
+    value = os.environ.get(api_key_env, "")
+    if not value:
+        return {}
+    return {"Authorization": "Bearer " + value}
+
+
+def _error_body(error):
+    try:
+        return error.read(1024 * 1024 + 1)
+    except Exception:
+        return b""
+
+
+def _request(url, body, timeout, transport, api_key_env=None):
     data = json.dumps(body).encode()
+    headers = {"Content-Type": "application/json", **auth_headers(api_key_env)}
     if transport:
-        return transport(url, data, {"Content-Type": "application/json"}, timeout)
+        return transport(url, data, headers, timeout)
     if not _loopback(url):
         raise ValueError("non-loopback endpoint refused")
-    req = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}, method="POST"
-    )
-    with paseo_http.open_credentialed(req, timeout=timeout) as response:
-        payload = response.read(1024 * 1024 + 1)
-        if len(payload) > 1024 * 1024:
-            raise ValueError("response exceeds 1 MiB")
-        return response.status, payload
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with paseo_http.open_credentialed(req, timeout=timeout) as response:
+            payload = response.read(1024 * 1024 + 1)
+            if len(payload) > 1024 * 1024:
+                raise ValueError("response exceeds 1 MiB")
+            return response.status, payload
+    except urllib.error.HTTPError as error:
+        return error.code, _error_body(error)
 
 
 def _answer(status, raw):
@@ -149,7 +178,9 @@ def _answer(status, raw):
         return None, "malformed or empty response"
 
 
-def probe_sight(provider, model, *, endpoint, transport=None, timeout=15):
+def probe_sight(
+    provider, model, *, endpoint, transport=None, timeout=15, api_key_env=None
+):
     answers = []
     for colour, rgb in (("red", (255, 0, 0)), ("blue", (0, 0, 255))):
         body = {
@@ -176,7 +207,11 @@ def probe_sight(provider, model, *, endpoint, transport=None, timeout=15):
         try:
             answer, error = _answer(
                 *_request(
-                    endpoint.rstrip("/") + "/chat/completions", body, timeout, transport
+                    endpoint.rstrip("/") + "/chat/completions",
+                    body,
+                    timeout,
+                    transport,
+                    api_key_env,
                 )
             )
         except Exception as exc:
@@ -185,8 +220,9 @@ def probe_sight(provider, model, *, endpoint, transport=None, timeout=15):
             definite = error == "unsupported modality"
             return MediaProbeOutcome(False if definite else None, error, tuple(answers))
         answers.append(answer)
-        if colour not in answer:
-            return MediaProbeOutcome(False, f"expected {colour}", tuple(answers))
+        other = "blue" if colour == "red" else "red"
+        if colour not in answer or other in answer:
+            return MediaProbeOutcome(False, f"expected only {colour}", tuple(answers))
     return MediaProbeOutcome(True, "both colours recognized", tuple(answers))
 
 
@@ -207,6 +243,20 @@ def _wav(seconds, sample):
     return out.getvalue()
 
 
+def _join_wavs(parts):
+    frames = []
+    for data in parts:
+        with wave.open(io.BytesIO(data), "rb") as source:
+            frames.append(source.readframes(source.getnframes()))
+    output = io.BytesIO()
+    with wave.open(output, "wb") as target:
+        target.setnchannels(1)
+        target.setsampwidth(2)
+        target.setframerate(16000)
+        target.writeframes(b"".join(frames))
+    return output.getvalue()
+
+
 def _stimuli():
     silence = _wav(1.5, lambda t: 0)
     tone = _wav(1.2, lambda t: math.sin(2 * math.pi * 880 * t) * 0.5)
@@ -216,17 +266,14 @@ def _stimuli():
         lambda t: (((int(t * 16000) * 1103515245 + 12345) >> 16) % 65536 - 32768)
         / 65536,
     )
-    gap = _wav(0.15, lambda t: 0)[44:]
-
-    def join(a, b):
-        return a[:44] + a[44:] + gap + b[44:]
+    gap = _wav(0.15, lambda t: 0)
 
     return [
         ("silence", silence),
         ("tone", tone),
         ("noise", noise),
-        ("tone then noise", join(tone, noise)),
-        ("noise then tone", join(noise, tone)),
+        ("tone then noise", _join_wavs([tone, gap, noise])),
+        ("noise then tone", _join_wavs([noise, gap, tone])),
     ]
 
 
@@ -251,29 +298,37 @@ def load_speech_fixtures(directory=None):
         return [], str(exc)
 
 
-def _send_audio(provider, model, endpoint, data, timeout, transport):
+def _send_audio(provider, model, endpoint, data, timeout, transport, api_key_env=None):
     url, body = build_audio_request(endpoint, model, data)
     try:
-        answer, error = _answer(*_request(url, body, timeout, transport))
+        answer, error = _answer(*_request(url, body, timeout, transport, api_key_env))
         return answer, error
     except Exception as exc:
         return None, str(exc)
 
 
-def probe_hearing(provider, model, *, endpoint, transport=None, timeout=20):
+def probe_hearing(
+    provider, model, *, endpoint, transport=None, timeout=20, api_key_env=None
+):
     evidence, fail, unknown = [], [], []
     cases = _stimuli()
     fixtures, fixture_error = load_speech_fixtures()
     for name, data in cases:
-        answer, error = _send_audio(provider, model, endpoint, data, timeout, transport)
+        answer, error = _send_audio(
+            provider, model, endpoint, data, timeout, transport, api_key_env
+        )
         if error:
-            unknown.append(name + ": " + error)
+            if error == "unsupported modality":
+                fail.append(name)
+            else:
+                unknown.append(name + ": " + error)
             continue
         evidence.append({"case": name, "answer": answer})
         speech = any(x in answer for x in SPEECH_MARKERS)
         silence = any(x in answer for x in SILENCE_MARKERS)
+        audible = any(x in answer for x in TONE_MARKERS + NOISE_MARKERS)
         if name == "silence":
-            ok = silence and not speech
+            ok = silence and not speech and not audible
         elif name == "tone":
             ok = not speech and not silence and any(x in answer for x in TONE_MARKERS)
         elif name == "noise":
@@ -289,12 +344,14 @@ def probe_hearing(provider, model, *, endpoint, transport=None, timeout=20):
             ok = ia >= 0 and ib >= 0 and ia < ib and not speech and not silence
         if not ok:
             fail.append(name)
-    if fixture_error:
-        unknown.append("speech fixtures: " + fixture_error)
+    if fixture_error or len(fixtures) < 2:
+        unknown.append(
+            "speech fixtures: " + (fixture_error or "fewer than two required clips")
+        )
     else:
         for name, data, keywords in fixtures:
             answer, error = _send_audio(
-                provider, model, endpoint, data, timeout, transport
+                provider, model, endpoint, data, timeout, transport, api_key_env
             )
             if error:
                 unknown.append(name + ": " + error)
@@ -316,7 +373,7 @@ def probe_hearing(provider, model, *, endpoint, transport=None, timeout=20):
 _IDENTITY_CACHE = {}
 
 
-def engine_identity(provider, endpoint, model):
+def engine_identity(provider, endpoint, model, *, api_key_env=None):
     key = (provider, endpoint)
     result = {"endpoint": endpoint.rstrip("/"), "identity_complete": False}
     try:
@@ -324,8 +381,8 @@ def engine_identity(provider, endpoint, model):
             root = endpoint.rstrip("/").removesuffix("/v1")
             if key not in _IDENTITY_CACHE:
                 _IDENTITY_CACHE[key] = (
-                    _get_json(root + "/api/version"),
-                    _get_json(root + "/api/tags"),
+                    _get_json(root + "/api/version", api_key_env=api_key_env),
+                    _get_json(root + "/api/tags", api_key_env=api_key_env),
                 )
             version, tags = _IDENTITY_CACHE[key]
             digest = next(
@@ -350,11 +407,15 @@ def engine_identity(provider, endpoint, model):
         elif provider == "omlx":
             if key not in _IDENTITY_CACHE:
                 _IDENTITY_CACHE[key] = _get_json(
-                    endpoint.rstrip("/").removesuffix("/v1") + "/v1/models/status"
+                    endpoint.rstrip("/").removesuffix("/v1") + "/v1/models/status",
+                    api_key_env=api_key_env,
                 )
             status = _IDENTITY_CACHE[key]
             entries = status.get("data", status.get("models", []))
-            entry = next((x for x in entries if x.get("id") == model), {})
+            entry = next(
+                (x for x in entries if model in {x.get("id"), x.get("model_alias")}),
+                {},
+            )
             result = identity_from_record(provider, entry, endpoint)
     except Exception:
         pass
@@ -364,9 +425,17 @@ def engine_identity(provider, endpoint, model):
 def identity_from_record(provider, record, endpoint, *, version=None):
     """Build JSON-safe identity from fields the local engine actually exposes."""
     fields = (
-        ("digest", "id", "size", "size_gb", "quantization")
+        ("digest", "size", "quantization")
         if provider == "ollama"
-        else ("created", "estimated_size", "quantization")
+        else (
+            "id",
+            "model_alias",
+            "model_path",
+            "estimated_size",
+            "actual_size",
+            "quantization",
+            "config_model_type",
+        )
     )
     result = {"endpoint": endpoint.rstrip("/")}
     if version is not None:
@@ -380,27 +449,42 @@ def identity_from_record(provider, record, endpoint, *, version=None):
         and record.get("name") is not None
     ):
         result["id"] = record["name"]
-    result["identity_complete"] = bool(
-        (result.get("digest") or result.get("id"))
-        if provider == "ollama"
-        else any(k in result for k in fields)
-    )
+    if provider == "ollama":
+        complete = bool(result.get("digest") and result.get("size") is not None)
+    else:
+        complete = bool(
+            result.get("model_path") and result.get("estimated_size") is not None
+        )
+    result["identity_complete"] = complete
     return result
 
 
-def _get_json(url, timeout=3):
+def _get_json(url, timeout=3, *, api_key_env=None):
     if not _loopback(url):
         raise ValueError("non-loopback endpoint refused")
-    req = urllib.request.Request(url)
-    with paseo_http.open_credentialed(req, timeout=timeout) as response:
-        raw = response.read(1024 * 1024 + 1)
-        if len(raw) > 1024 * 1024:
-            raise ValueError("response exceeds 1 MiB")
-        return json.loads(raw)
+    req = urllib.request.Request(url, headers=auth_headers(api_key_env))
+    try:
+        with paseo_http.open_credentialed(req, timeout=timeout) as response:
+            raw = response.read(1024 * 1024 + 1)
+            if len(raw) > 1024 * 1024:
+                raise ValueError("response exceeds 1 MiB")
+            return json.loads(raw)
+    except urllib.error.HTTPError as error:
+        raise ValueError("HTTP " + str(error.code)) from error
 
 
 def _cache_read(path):
-    return json.loads(path.read_text()) if path.exists() else {"models": {}}
+    if not path.exists():
+        return {"models": {}}
+    try:
+        if not _cap._cache_path_is_trusted(path, strict=False):
+            return {"models": {}}
+        payload = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {"models": {}}
+    if not isinstance(payload, dict) or not isinstance(payload.get("models", {}), dict):
+        return {"models": {}}
+    return payload
 
 
 def record_media_results(
@@ -435,23 +519,30 @@ def record_media_results(
             and old.get("probe_revision") == PROBE_REVISION
         )
         results = dict(old.get("results", {})) if same_identity else {}
+        expires = timestamp + datetime.timedelta(days=7)
         for name, outcome in (("vision", vision), ("audio", audio)):
             if outcome is not None and outcome.passed is not None:
                 results[name] = {
                     "passed": outcome.passed,
                     "reason": outcome.reason,
                     "evidence": outcome.evidence,
+                    "checked_at": timestamp.isoformat(),
+                    "expires_at": expires.isoformat(),
                 }
         if not results:
             return False
+        checked = [
+            value["checked_at"]
+            for value in results.values()
+            if isinstance(value, dict) and value.get("checked_at")
+        ]
         entries[key] = {
             "provider": provider,
             "model": model,
             "endpoint": endpoint,
             "identity": identity,
             "probe_revision": PROBE_REVISION,
-            "checked_at": timestamp.isoformat(),
-            "expires_at": (timestamp + datetime.timedelta(days=7)).isoformat(),
+            "checked_at": max(checked) if checked else timestamp.isoformat(),
             "results": results,
         }
         # Reuse the capability cache's private-directory and lock contract, but
@@ -476,7 +567,9 @@ def record_media_results(
     return True
 
 
-def cached_media_evidence(provider, model, *, endpoint, cache_path=None):
+def cached_media_evidence(
+    provider, model, *, endpoint, cache_path=None, api_key_env=None
+):
     """Read media evidence for a model, building identity only when cached.
 
     Routine tier resolution can call this without paying an engine round trip
@@ -489,7 +582,7 @@ def cached_media_evidence(provider, model, *, endpoint, cache_path=None):
         entry = None
     if not isinstance(entry, dict) or not endpoint:
         return {"vision": None, "audio": None, "reasons": {}}
-    identity = engine_identity(provider, endpoint, model)
+    identity = engine_identity(provider, endpoint, model, api_key_env=api_key_env)
     return qualified_media(
         provider, model, endpoint=endpoint, identity=identity, cache_path=path
     )
@@ -506,10 +599,6 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         and entry.get("endpoint") == endpoint
         and entry.get("probe_revision") == PROBE_REVISION
     )
-    try:
-        valid = valid and datetime.datetime.fromisoformat(entry["expires_at"]) > current
-    except Exception:
-        valid = False
     cached_identity = entry.get("identity", {})
     # A partial caller identity cannot establish equivalence with the recorded engine.
     comparable = {k: v for k, v in cached_identity.items() if k != "identity_complete"}
@@ -520,18 +609,28 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
     )
     results = entry.get("results", {}) if valid else {}
     out = {}
+    checked = []
     for feature in ("vision", "audio"):
         value = results.get(feature)
-        out[feature] = (
-            value.get("passed")
-            if isinstance(value, dict) and value.get("passed") in (True, False)
-            else None
-        )
+        feature_valid = False
         if isinstance(value, dict):
             reasons[feature] = value.get("reason")
+            try:
+                feature_valid = (
+                    datetime.datetime.fromisoformat(value["expires_at"]) > current
+                )
+            except (KeyError, TypeError, ValueError):
+                feature_valid = False
+            if feature_valid and value.get("checked_at"):
+                checked.append(value["checked_at"])
+        out[feature] = (
+            value.get("passed")
+            if feature_valid and value.get("passed") in (True, False)
+            else None
+        )
     return {
         "vision": out["vision"],
         "audio": out["audio"],
-        "checked_at": entry.get("checked_at") if valid else None,
+        "checked_at": max(checked) if checked else None,
         "reasons": reasons,
     }
