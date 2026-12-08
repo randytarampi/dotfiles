@@ -610,6 +610,25 @@ def test_resolve_roles_uses_probed_audio_capability_for_gemma4():
     assert resolved["audio"] == "ollama/gemma4:12b-mxfp8"
 
 
+def test_discovery_only_audio_capability_fills_audio_category():
+    models = [
+        {
+            "name": "omni:2b",
+            "size_gb": 3.0,
+            "provider": "ollama",
+            "capabilities": ["completion", "audio"],
+        }
+    ]
+
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={"param_count": 2, "capabilities": ["completion"]},
+    ):
+        resolved = tier_resolve.resolve_roles_from_list(models)
+    assert resolved["audio"] == "ollama/omni:2b"
+
+
 def test_gemma4_vision_model_is_name_qualified_lightweight():
     models = [
         {
