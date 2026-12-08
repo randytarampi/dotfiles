@@ -658,10 +658,14 @@ def _resolve_local_voice_model(
     records_by_ref = {
         f"{record.get('provider', 'ollama')}/{record['name']}": record
         for record in [*ollama_models, *omlx_models]
-        if record.get("name") and valid_model(record)
+        if record.get("name")
     }
     if resolution_preset == "local-solo":
-        candidate_refs = [categories.get("solo")]
+        candidate_refs = [
+            categories.get("solo"),
+            categories.get("lightweight"),
+            resolved_roles.get("librarian"),
+        ]
     else:
         # Cleanup is a text rewrite, never a speech operation: the hearing
         # (``audio``) bucket is deliberately not a candidate source. Prefer a

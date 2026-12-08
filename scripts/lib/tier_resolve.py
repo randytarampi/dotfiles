@@ -603,7 +603,9 @@ def resolve_roles_from_list(
             param_count = details.get("param_count")
             if param_count is not None:
                 model["param_count"] = param_count
-            capabilities = set(details.get("capabilities", []))
+            capabilities = set(model.get("capabilities") or []) | set(
+                details.get("capabilities", [])
+            )
             # Weight equivalence is not transport equivalence. Retain the
             # legacy bridge only for candidates outside strict admission.
             if not model["strict_code_caps"]:
@@ -631,7 +633,7 @@ def resolve_roles_from_list(
             if key in seen_hearing:
                 continue
             caps = set(model.get("capabilities") or [])
-            if "audio" in caps and ("completion" in caps or not caps):
+            if "audio" in caps and "completion" in caps:
                 seen_hearing.add(key)
                 hearing_candidates.append(model)
 
