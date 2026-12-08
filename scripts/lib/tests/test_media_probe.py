@@ -761,3 +761,10 @@ def test_unstable_actual_size_does_not_break_identity(tmp_path):
         )["vision"]
         is True
     )
+
+
+def test_loopback_rejects_userinfo_and_non_http_schemes():
+    assert mp.is_loopback("http://localhost/v1")
+    assert not mp.is_loopback("http://user:pass@127.0.0.1:11434/v1")
+    assert not mp.is_loopback("file:///etc/passwd")
+    assert not mp.is_loopback("https://remote.example/v1")
