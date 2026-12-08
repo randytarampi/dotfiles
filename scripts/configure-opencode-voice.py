@@ -68,8 +68,11 @@ from tier_resolve import (
 )
 from provider_endpoints import PROVIDER_ENDPOINTS
 from local_engines import (  # noqa: E402 -- scripts/lib bootstrap.
+    SPEECH_CAPABILITIES,
+    SPEECH_MODEL_TYPES,
     active_engines,
     audio_models,
+    engine_gate_active,
     iter_engine_discovery,
     local_endpoint_for,
     resolve_engine,
@@ -614,14 +617,25 @@ def _resolve_local_voice_model(
             "Local voice discovery unavailable; preserving existing voice selection"
         )
         return None, True, False
-    if discovery.status == "ok_empty":
+    ollama_models = list(discovery.records)
+    omlx_models = []
+    if os.environ.get(
+        "DOTFILES_USE_LOCAL_OMLX", "true"
+    ).lower() != "false" and engine_gate_active("omlx"):
+        omlx_discovery = iter_engine_discovery("omlx")
+        if omlx_discovery.status == "unknown_error":
+            logger.warning(
+                "oMLX voice discovery unavailable; continuing with Ollama candidates: %s",
+                omlx_discovery.reason,
+            )
+        else:
+            omlx_models = list(omlx_discovery.records)
+    local_models = [*ollama_models, *omlx_models]
+    if not local_models:
         logger.warning(
             "No local voice models discovered; voice configuration is unresolved"
         )
         return None, True, True
-    local_models = list(discovery.records)
-    if not local_models:
-        return None, False, False
     min_emb = min_reasoning_embedding
     if min_emb is None:
         min_emb = int(os.environ.get("DOTFILES_MIN_REASONING_EMBEDDING", "0") or "0")
@@ -632,17 +646,44 @@ def _resolve_local_voice_model(
     resolved_roles = tier_registry.materialize_role_models(
         registry, resolution_preset, categories, role_models
     )
-    candidate_refs = [
-        (
-            categories.get("solo")
-            if resolution_preset == "local-solo"
-            else categories.get("audio")
-        ),
-        categories.get("lightweight"),
-        resolved_roles.get("librarian"),
-    ]
+
+    def valid_model(record):
+        model_type = str(record.get("model_type") or "").lower()
+        capabilities = {str(cap).lower() for cap in record.get("capabilities", [])}
+        return model_type not in SPEECH_MODEL_TYPES and not (
+            SPEECH_CAPABILITIES & capabilities
+        )
+
     candidates = []
-    for model_ref in dict.fromkeys(item for item in candidate_refs if item):
+    records_by_ref = {
+        f"{record.get('provider', 'ollama')}/{record['name']}": record
+        for record in [*ollama_models, *omlx_models]
+        if record.get("name") and valid_model(record)
+    }
+    if resolution_preset == "local-solo":
+        candidate_refs = [categories.get("solo")]
+    else:
+        # Cleanup is a text rewrite, never a speech operation: the hearing
+        # (``audio``) bucket is deliberately not a candidate source. Prefer a
+        # resident oMLX completion model, then the shared lightweight/librarian
+        # resolution across both local engines.
+        resident_omlx = [
+            f"omlx/{record['name']}"
+            for record in omlx_models
+            if valid_model(record)
+            and (record.get("loaded") is True or record.get("pinned") is True)
+        ]
+        candidate_refs = [
+            *resident_omlx,
+            categories.get("lightweight"),
+            resolved_roles.get("librarian"),
+        ]
+    candidate_refs = [
+        ref
+        for ref in dict.fromkeys(item for item in candidate_refs if item)
+        if ref not in records_by_ref or valid_model(records_by_ref[ref])
+    ]
+    for model_ref in candidate_refs:
         if _voice_llm_capable(model_ref):
             provider, _, model = model_ref.partition("/")
             candidates.append(
