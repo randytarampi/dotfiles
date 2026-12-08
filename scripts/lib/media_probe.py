@@ -320,7 +320,7 @@ def _stimuli():
     tone = _wav(1.2, lambda t: math.sin(2 * math.pi * 880 * t) * 0.5)
     # Deterministic white noise: a seeded RNG avoids system entropy while
     # keeping a broadband stimulus rather than a tonal sequence.
-    generator = random.Random(0x5EED)
+    generator = random.Random(0x5EED)  # nosec B311 - deterministic test stimulus
     noise = _wav(2.5, lambda t: generator.uniform(-0.5, 0.5))
     gap = _wav(0.15, lambda t: 0)
 
@@ -444,14 +444,6 @@ def engine_identity(provider, endpoint, model, *, api_key_env=None):
                     _get_json(root + "/api/tags", api_key_env=api_key_env),
                 )
             version, tags = _IDENTITY_CACHE[key]
-            digest = next(
-                (
-                    m.get("digest")
-                    for m in tags.get("models", [])
-                    if m.get("name") == model or m.get("model") == model
-                ),
-                None,
-            )
             record = next(
                 (
                     m
@@ -631,10 +623,8 @@ def record_media_results(
                 os.fsync(handle.fileno())
             os.replace(temporary, path)
         except Exception:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(temporary)
-            except OSError:
-                pass
             raise
     return True
 

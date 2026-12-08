@@ -92,7 +92,9 @@ def test_speech_hallucination_on_tone_fails():
 
 
 def test_transport_error_is_unknown_not_a_pass():
-    transport = lambda *a: (500, b"server error")  # noqa: E731
+    def transport(*a):
+        return (500, b"server error")
+
     result = mp.probe_hearing(
         "ollama", "m", endpoint="http://localhost/v1", transport=transport
     )
@@ -121,7 +123,9 @@ def test_sight_passes_only_when_both_colours_match():
 
 
 def test_sight_modality_rejection_is_definite_failure():
-    transport = lambda *a: (400, b"image modality unsupported")  # noqa: E731
+    def transport(*a):
+        return (400, b"image modality unsupported")
+
     assert (
         mp.probe_sight(
             "ollama", "m", endpoint="http://localhost/v1", transport=transport
@@ -438,7 +442,10 @@ def test_missing_required_speech_fixtures_is_unknown(monkeypatch):
 def test_explicit_audio_modality_rejection_is_a_definite_failure(monkeypatch):
     monkeypatch.setattr(mp, "_stimuli", lambda: [("speech", b"x")])
     monkeypatch.setattr(mp, "load_speech_fixtures", lambda: ([], None))
-    transport = lambda *a: (400, b"audio modality unsupported")  # noqa: E731
+
+    def transport(*a):
+        return (400, b"audio modality unsupported")
+
     result = mp.probe_hearing(
         "ollama", "m", endpoint="http://localhost/v1", transport=transport
     )
