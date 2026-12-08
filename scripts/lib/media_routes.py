@@ -70,6 +70,9 @@ def resolve_media_routes(*, now=None, cache_path=None):
     omlx_allowed = os.environ.get(
         "DOTFILES_USE_LOCAL_OMLX", "1"
     ).strip().lower() not in {"0", "false", "no", "off"}
+    omlx_endpoint = local_engines.local_endpoint_for("omlx", "openai")
+    if omlx_endpoint and not media_probe.is_loopback(omlx_endpoint[0]):
+        omlx_allowed = False
     omlx_audio = local_engines.audio_models("omlx") if omlx_allowed else []
     for model in omlx_audio:
         if model.get("model_type") == "audio_stt":
@@ -115,7 +118,7 @@ def resolve_media_routes(*, now=None, cache_path=None):
         if m.get("model_type") == "audio_tts"
     )
     vision, acoustic = [], []
-    models = local_engines.merged_local_pool(include_cloud=False)
+    models = local_engines.merged_local_pool(include_cloud=False, local_only=True)
     seen = set()
     size_by_key = {
         (m.get("provider", "ollama"), m.get("name", "")): m.get("size_gb", 0)

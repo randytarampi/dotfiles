@@ -2,6 +2,7 @@
 
 import os
 import re
+import urllib.parse
 from dataclasses import dataclass
 
 import local_capabilities
@@ -122,6 +123,11 @@ def engine_gate_active(provider):
         return False
     gate_env = engine.get("gate_env")
     return gate_env is None or os.environ.get(gate_env, "0") == "1"
+
+
+def _url_is_loopback(url):
+    host = urllib.parse.urlparse(url).hostname or ""
+    return host.lower() in {"localhost", "127.0.0.1", "::1"}
 
 
 def active_engines():
@@ -504,7 +510,7 @@ def merge_local_pools(ollama_models, provider_pools):
     return models
 
 
-def merged_local_pool(include_cloud=False):
+def merged_local_pool(include_cloud=False, local_only=False):
     """Merge active engine pools with oMLX-first equivalence preference.
 
     When an oMLX model is equivalent to an Ollama model — same normalized
@@ -515,10 +521,24 @@ def merged_local_pool(include_cloud=False):
     classification (tier_resolve) can union capability metadata that only
     Ollama reports (e.g. ``audio`` via ``ollama show``); engine pool
     entries themselves carry no capabilities at merge time.
+
+    ``local_only`` refuses to contact an engine whose configured endpoint is
+    not loopback, so media inspection cannot leak a provider credential to a
+    remote host during discovery.
     """
-    models = iter_engine_models("ollama", include_cloud)
+    providers = active_engines()
+    if local_only:
+        local = []
+        for provider in providers:
+            endpoint = local_endpoint_for(provider, "openai")
+            if endpoint and _url_is_loopback(endpoint[0]):
+                local.append(provider)
+        providers = local
+    models = (
+        iter_engine_models("ollama", include_cloud) if "ollama" in providers else []
+    )
     pools = []
-    for provider in active_engines():
+    for provider in providers:
         if provider == "ollama":
             continue
         try:

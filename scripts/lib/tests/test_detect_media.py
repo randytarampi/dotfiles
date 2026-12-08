@@ -29,7 +29,7 @@ def prepare(monkeypatch, module, models, details, sight, hearing=None):
     monkeypatch.setattr(
         module.local_engines,
         "merged_local_pool",
-        lambda include_cloud=False: models,
+        lambda include_cloud=False, local_only=False: models,
     )
     monkeypatch.setattr(
         module.tier_resolve,
