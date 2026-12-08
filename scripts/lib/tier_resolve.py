@@ -509,6 +509,11 @@ def resolve_roles_from_list(
                 "size_gb": size_gb,
                 "primary_category": category,
                 "provider": provider,
+                "capabilities": (
+                    sorted(set(model.get("capabilities") or []))
+                    if isinstance(model, dict)
+                    else []
+                ),
                 "code_name_qualified": category == "code-gen"
                 and code_family is not None,
                 "strict_code_caps": (
