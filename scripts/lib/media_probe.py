@@ -24,7 +24,7 @@ import paseo_http
 PROBE_REVISION = "m1"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
-DEFAULT_CACHE = Path.home() / ".local/share/dotfiles/local-capabilities/media.json"
+DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
 # These deliberately broad markers are a discriminating sanity check, not a benchmark.
 SILENCE_MARKERS = ("silence", "no sound", "nothing", "quiet")
 SPEECH_MARKERS = ("speech", "speak", "voice", "person", "says", "said")
