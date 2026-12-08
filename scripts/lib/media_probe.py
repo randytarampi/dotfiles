@@ -176,7 +176,37 @@ def _answer(status, raw):
                 "supports text",
             )
         )
-        if status in (400, 415, 422) and modality and rejection:
+        encoding = any(
+            x in text
+            for x in (
+                "encoding",
+                "codec",
+                "pcm",
+                "sample rate",
+                "bitrate",
+                "wav",
+                "format",
+            )
+        )
+        explicit_modality = any(
+            x in text
+            for x in (
+                "modality",
+                "input",
+                "does not support audio",
+                "does not support image",
+                "does not support video",
+                "not support audio",
+                "not support image",
+                "not support video",
+            )
+        )
+        if (
+            status in (400, 415, 422)
+            and modality
+            and rejection
+            and not (encoding and not explicit_modality)
+        ):
             return None, "unsupported modality"
         return None, "HTTP " + str(status)
     try:
@@ -630,11 +660,24 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         and entry.get("probe_revision") == PROBE_REVISION
     )
     cached_identity = entry.get("identity", {})
+    if not isinstance(cached_identity, dict):
+        cached_identity = {}
+    if not isinstance(identity, dict):
+        identity = {}
+    required = (
+        ("version", "digest", "size")
+        if provider == "ollama"
+        else ("id", "model_path", "estimated_size")
+    )
+    caller_complete = identity.get("identity_complete") is True and all(
+        key in identity for key in required
+    )
     # A partial caller identity cannot establish equivalence with the recorded engine.
     comparable = {k: v for k, v in cached_identity.items() if k != "identity_complete"}
     valid = (
         valid
         and cached_identity.get("identity_complete") is True
+        and caller_complete
         and all(k in identity and identity[k] == v for k, v in comparable.items())
     )
     results = entry.get("results", {}) if valid else {}

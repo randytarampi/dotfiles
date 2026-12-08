@@ -592,3 +592,104 @@ def test_model_not_found_during_a_speech_fixture_is_unknown(monkeypatch):
         ).passed
         is None
     )
+
+
+def test_cached_identity_must_be_an_object(tmp_path):
+    path = tmp_path / "media.json"
+    path.parent.chmod(0o700)
+    path.write_text(
+        json.dumps(
+            {
+                "models": {
+                    "ollama/m": {
+                        "provider": "ollama",
+                        "model": "m",
+                        "endpoint": COMPLETE_ID["endpoint"],
+                        "identity": [],
+                        "probe_revision": mp.PROBE_REVISION,
+                        "results": {
+                            "vision": {
+                                "passed": True,
+                                "expires_at": "2999-01-01T00:00:00+00:00",
+                            }
+                        },
+                    }
+                }
+            }
+        )
+    )
+    path.chmod(0o600)
+    result = mp.qualified_media(
+        "ollama",
+        "m",
+        endpoint=COMPLETE_ID["endpoint"],
+        identity=COMPLETE_ID,
+        cache_path=path,
+    )
+    assert result["vision"] is None
+
+
+def test_caller_missing_engine_version_cannot_read_a_cached_pass(tmp_path):
+    path = tmp_path / "media.json"
+    mp.record_media_results(
+        "ollama",
+        "m",
+        endpoint=COMPLETE_ID["endpoint"],
+        identity=COMPLETE_ID,
+        vision=outcome(True),
+        cache_path=path,
+    )
+    partial = {
+        "endpoint": COMPLETE_ID["endpoint"],
+        "digest": COMPLETE_ID["digest"],
+        "size": COMPLETE_ID["size"],
+        "identity_complete": True,
+    }
+    assert (
+        mp.qualified_media(
+            "ollama",
+            "m",
+            endpoint=COMPLETE_ID["endpoint"],
+            identity=partial,
+            cache_path=path,
+        )["vision"]
+        is None
+    )
+
+
+def test_unsupported_audio_encoding_is_unknown_not_a_modality_failure(monkeypatch):
+    monkeypatch.setattr(
+        mp,
+        "load_speech_fixtures",
+        lambda: (
+            [
+                ("a.wav", b"a", ["deploy", "migration", "retry"]),
+                ("b.wav", b"b", ["revenue", "churn", "flat"]),
+            ],
+            None,
+        ),
+    )
+    answers = [
+        "Silence.",
+        "A beep.",
+        "Water flowing.",
+        "A beep, then water flowing.",
+        "Water flowing, then a beep.",
+    ]
+
+    def transport(url, body, headers, timeout):
+        if answers:
+            return (
+                200,
+                json.dumps(
+                    {"choices": [{"message": {"content": answers.pop(0)}}]}
+                ).encode(),
+            )
+        return 400, b"unsupported audio encoding: expected PCM16"
+
+    assert (
+        mp.probe_hearing(
+            "ollama", "m", endpoint="http://localhost/v1", transport=transport
+        ).passed
+        is None
+    )
