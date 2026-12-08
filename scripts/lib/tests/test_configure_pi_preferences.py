@@ -1128,6 +1128,48 @@ def test_pi_proxy_keeps_local_providers_and_prefers_gateway_omlx(tmp_path, monke
     assert {"id": "ollama-local"} in providers["ollama"]["models"]
 
 
+def test_pi_proxy_maps_bare_gateway_twin_to_local_engine(tmp_path, monkeypatch):
+    """Regression: a served local pair advertises the same window when bare.
+
+    Local discovery is skipped here (the ``--no-local-fallbacks`` shape), so the
+    bare alias can only be owned through the served namespaced identity. A
+    future regression in ``gateway_models`` assembly or in passing the map must
+    fail this test rather than silently restoring Pi's 128K fallback.
+    """
+    configure_pi._model_details_cache.clear()
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+    monkeypatch.setattr(
+        configure_pi,
+        "get_model_details",
+        lambda *_args, **_kwargs: {
+            "context_length": 1048576,
+            "max_output_tokens": 512,
+        },
+    )
+    out = _run_pi_main(
+        tmp_path,
+        {
+            "data": [
+                {"id": "omlx/Qwen4-35B-A3B-oQ4e-mtp"},
+                {"id": "Qwen4-35B-A3B-oQ4e-mtp"},
+                {"id": "opencode/big-pickle"},
+            ]
+        },
+        monkeypatch,
+    )
+    entries = {
+        entry["id"]: entry
+        for entry in json.loads((out / "models.json").read_text())["providers"][
+            "litellm"
+        ]["models"]
+    }
+    assert entries["omlx/Qwen4-35B-A3B-oQ4e-mtp"]["contextWindow"] == 200000
+    assert entries["Qwen4-35B-A3B-oQ4e-mtp"]["contextWindow"] == 200000
+    assert entries["Qwen4-35B-A3B-oQ4e-mtp"]["maxTokens"] == 512
+    assert "contextWindow" not in entries["opencode/big-pickle"]
+
+
 def test_pi_proxy_default_skips_both_ollama_cloud_stub_suffixes(tmp_path, monkeypatch):
     out = _run_pi_main(
         tmp_path,
