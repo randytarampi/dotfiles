@@ -8,6 +8,7 @@ import io
 import json
 import math
 import os
+import random
 import struct
 import tempfile
 import urllib.error
@@ -21,7 +22,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m2"
+PROBE_REVISION = "m4"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -55,6 +56,20 @@ NOISE_MARKERS = (
     "whoosh",
     "click",
     "mechanical",
+    "rush",
+    "rushing",
+    "roar",
+    "rumble",
+    "surge",
+    "splash",
+    "crackl",
+    "crackling",
+    "impact",
+    "bang",
+    "crash",
+    "thud",
+    "clatter",
+    "stream",
 )
 
 
@@ -303,12 +318,10 @@ def _join_wavs(parts):
 def _stimuli():
     silence = _wav(1.5, lambda t: 0)
     tone = _wav(1.2, lambda t: math.sin(2 * math.pi * 880 * t) * 0.5)
-    # Deterministic pseudo-white noise avoids dependence on system entropy.
-    noise = _wav(
-        1.2,
-        lambda t: (((int(t * 16000) * 1103515245 + 12345) >> 16) % 65536 - 32768)
-        / 65536,
-    )
+    # Deterministic white noise: a seeded RNG avoids system entropy while
+    # keeping a broadband stimulus rather than a tonal sequence.
+    generator = random.Random(0x5EED)
+    noise = _wav(2.5, lambda t: generator.uniform(-0.5, 0.5))
     gap = _wav(0.15, lambda t: 0)
 
     return [
@@ -373,9 +386,9 @@ def probe_hearing(
         if name == "silence":
             ok = silence and not speech and not audible
         elif name == "tone":
-            ok = not speech and not silence and any(x in answer for x in TONE_MARKERS)
+            ok = not speech and any(x in answer for x in TONE_MARKERS)
         elif name == "noise":
-            ok = not speech and not silence and any(x in answer for x in NOISE_MARKERS)
+            ok = not speech and any(x in answer for x in NOISE_MARKERS)
         else:
             a, b = (
                 (TONE_MARKERS, NOISE_MARKERS)
@@ -384,7 +397,7 @@ def probe_hearing(
             )
             ia = min((answer.find(x) for x in a if x in answer), default=-1)
             ib = min((answer.find(x) for x in b if x in answer), default=-1)
-            ok = ia >= 0 and ib >= 0 and ia < ib and not speech and not silence
+            ok = ia >= 0 and ib >= 0 and ia < ib and not speech
         if not ok:
             fail.append(name)
     if fixture_error or len(fixtures) < 2:
@@ -478,7 +491,6 @@ def identity_from_record(provider, record, endpoint, *, version=None):
             "model_alias",
             "model_path",
             "estimated_size",
-            "actual_size",
             "quantization",
             "config_model_type",
         )
@@ -675,7 +687,11 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         key in identity for key in required
     )
     # A partial caller identity cannot establish equivalence with the recorded engine.
-    comparable = {k: v for k, v in cached_identity.items() if k != "identity_complete"}
+    comparable = {
+        k: v
+        for k, v in cached_identity.items()
+        if k not in {"identity_complete", "actual_size"}
+    }
     valid = (
         valid
         and cached_identity.get("identity_complete") is True

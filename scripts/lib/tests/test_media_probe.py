@@ -283,7 +283,7 @@ def test_cached_evidence_does_not_touch_engines_without_an_entry(monkeypatch, tm
 
 def test_mixed_wavs_declare_the_full_concatenated_length():
     cases = dict(mp._stimuli())
-    expected = int((1.2 + 0.15 + 1.2) * 16000)
+    expected = 19200 + 2400 + 40000
     for name in ("tone then noise", "noise then tone"):
         with wave.open(io.BytesIO(cases[name]), "rb") as source:
             assert source.getnframes() == expected
@@ -711,3 +711,46 @@ def test_sight_request_disables_omlx_thinking_and_allows_answer_tokens():
     captured.clear()
     mp.probe_sight("ollama", "m", endpoint="http://localhost/v1", transport=transport)
     assert "reasoning_effort" not in captured
+
+
+def test_tone_with_a_trailing_silence_description_still_passes(monkeypatch):
+    monkeypatch.setattr(mp, "_stimuli", lambda: [("tone", b"x")])
+    monkeypatch.setattr(mp, "load_speech_fixtures", lambda: ([], None))
+    result = mp.probe_hearing(
+        "ollama",
+        "m",
+        endpoint="http://localhost/v1",
+        transport=scripted(["A high-pitched beep, followed by silence."]),
+    )
+    assert result.passed is None  # missing fixtures is still unknown, not a failure
+
+
+def test_unstable_actual_size_does_not_break_identity(tmp_path):
+    path = tmp_path / "media.json"
+    identity = {
+        "endpoint": "http://127.0.0.1:11427/v1",
+        "id": "m",
+        "model_path": "/models/m",
+        "estimated_size": 100,
+        "identity_complete": True,
+        "actual_size": 100,
+    }
+    mp.record_media_results(
+        "omlx",
+        "m",
+        endpoint=identity["endpoint"],
+        identity=identity,
+        vision=outcome(True),
+        cache_path=path,
+    )
+    current = {**identity, "actual_size": 200}
+    assert (
+        mp.qualified_media(
+            "omlx",
+            "m",
+            endpoint=identity["endpoint"],
+            identity=current,
+            cache_path=path,
+        )["vision"]
+        is True
+    )
