@@ -360,7 +360,7 @@ Placeholders are resolved by `scripts/lib/tier_registry.py` (consuming `oh-my-op
 - **code-gen**: name-qualified families include legacy `coder`, `code`, `devstral`, `codestral`, `laguna`, `ornith`, `mellum` plus Qwen4, Flint, Inkling, ERNIE, DeepSeek, Hy4, GLM, Qwen3, Agents, Glimmer, Hy3 and North. Newly included families require selected-engine completion, thinking and tools metadata. Explicit tool denial overrides conflicting evidence; inferred tool support from oMLX model typing alone is unknown for these families. An owner-run [local capability probe](omlx.md#owner-qualified-tool-and-thinking-capabilities) can supply exact, expiring evidence when engine metadata is incomplete; it is not inferred support. A candidate with completion, tools and vision but no thinking is observer-only. Family matching uses the model basename; established coder and Qwen3.x policy is retained. Actual inference still needs host tests.
 - **lightweight**: models containing `mini`, `small`, `tiny`, `phi`, `gemma:2`, `gemma3`, `smol`
 - **vision**: vision-capable lightweight models, plus newly admitted families with selected-engine completion, tools and vision; the latter need not support thinking
-- **audio**: subset of `lightweight` models that also have the `audio` capability (from `ollama show`)
+- **audio**: subset of `lightweight` chat models that also have the `audio` capability (from `ollama show` or oMLX typing). `audio` means the model accepts audio input in a chat completion (hearing); speech services carry `stt`/`tts`, resolve through the speech-service discovery, and never enter this bucket.
 - **solo**: models with all four capabilities (`completion` + `thinking` + `tools` + `vision`), purely capability-based (no name heuristics), sorted by density-aware key (dense > MoE, then embedding_length, then param count)
 
 Indexed placeholders (`_local:<category>_2`) resolve to the second-best model in a category, ensuring council diversity. For example, `_local:code-gen_2` gives a different model from `_local:code-gen` when multiple code-gen models are available, or falls back to the second-best reasoning model if code-gen only has one entry.
@@ -374,7 +374,7 @@ Additional classification rules (applied after name heuristics):
   - `code-gen`: established name-qualified models retain their permissive completion contract; newly admitted families require selected-engine completion, thinking and tools; models classified via size/fallback rules require thinking and completion
   - `lightweight` requires `tools`
   - `vision` requires tools and vision; newly admitted families also require completion
-  - `audio` requires `tools` + `audio` (subset of lightweight)
+  - `audio` requires `tools` + `audio` (subset of lightweight chat models; hearing, never a speech service)
   - `solo` requires `completion` + `thinking` + `tools` + `vision` (no name heuristics)
 - **Cross-category promotion**: models name-heuristically routed to `code-gen` but with `thinking` + `tools` capabilities are also added to the `reasoning` bucket. This lets dense coding/general models (e.g. `qwen3.6:27b-coding-nvfp4`) serve as `reasoning_2`/`reasoning_3` when their embedding and density justify it, without losing their primary category assignment. Lightweight models are **not** promoted — they are small by definition and should not serve as reasoning models when larger models are available.
 - **Density-aware sorting** (reasoning + solo only): after capability filtering, models are sorted by `(non_lightweight_first, dense_first, embedding_length, param_count)` descending. Lightweight-origin models sort last so a 9B lightweight model never outranks a 35B for deep reasoning. Among non-lightweight models, dense (non-MoE) models rank above MoE models of equal or larger parameter count, and higher embedding dimensions rank above lower. This prevents thin-embedding MoE models from outranking denser models for deep reasoning. `code-gen` and `lightweight` keep the param-count sort (MoE breadth helps code-gen diversity).
@@ -400,7 +400,7 @@ Default preset: auto-detected from available API keys during OpenCode configurat
 | code-gen | `coder`, `code`, `coding`, `devstral`, `codestral`, `laguna`, `ornith` | `thinking` + `completion` (name-qualified bypass) | orchestrator, fixer, designer |
 | lightweight | `mini`, `small`, `tiny`, `phi`, `smol` | `tools` | librarian, explorer |
 | vision | subset of lightweight with `vision` capability | `tools` + `vision` | observer |
-| audio | subset of lightweight with `audio` capability | `tools` + `audio` | — |
+| audio | subset of lightweight chat models with `audio` (audio-input) capability | `tools` + `audio` | — |
 
 > [!TIP]
 > `reasoning` and `solo` use density-aware sorting: dense (non-MoE) models outrank MoE models, and higher `embedding_length` wins ties. Use `--min-reasoning-embedding N` to hard-exclude thin-embedding MoE models. `code-gen` and `lightweight` keep the param-count sort.

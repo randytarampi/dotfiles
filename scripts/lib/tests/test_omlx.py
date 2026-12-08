@@ -196,8 +196,10 @@ def test_map_omlx_capabilities_by_model_type():
     assert omlx.map_omlx_capabilities(
         {"model_type": "vlm", "enable_thinking": True}
     ) == {"completion", "thinking", "tools", "vision"}
-    for model_type in ("audio_stt", "audio_tts", "audio_sts"):
-        assert omlx.map_omlx_capabilities({"model_type": model_type}) == {"audio"}
+    assert omlx.map_omlx_capabilities({"model_type": "audio_stt"}) == {"stt"}
+    assert omlx.map_omlx_capabilities({"model_type": "audio_tts"}) == {"tts"}
+    # speech-to-speech (mlx-audio LFM STS): audio in, speech out; not a chat seat
+    assert omlx.map_omlx_capabilities({"model_type": "audio_sts"}) == {"audio", "tts"}
 
 
 def test_map_omlx_capabilities_respects_explicit_tool_support():
@@ -630,7 +632,7 @@ def test_gemma4_vision_model_is_name_qualified_lightweight():
     assert categorized["audio"] == "ollama/gemma4:12b-mxfp8"
 
 
-def test_resolve_roles_keeps_audio_only_omlx_models_in_audio_category():
+def test_resolve_roles_excludes_speech_services_from_audio_category():
     models = [
         {
             "name": "speech-model",
@@ -640,6 +642,7 @@ def test_resolve_roles_keeps_audio_only_omlx_models_in_audio_category():
             "capabilities": {"audio"},
         },
         {"name": "mini:7b", "size_gb": 7.0, "provider": "ollama"},
+        {"name": "omni:2b", "size_gb": 3.0, "provider": "ollama"},
     ]
 
     def details(model_name, provider="ollama"):
@@ -649,11 +652,38 @@ def test_resolve_roles_keeps_audio_only_omlx_models_in_audio_category():
                 "capabilities": ["audio"],
                 "is_moe": None,
             }
+        if model_name == "omni:2b":
+            return {
+                "param_count": 2,
+                "capabilities": ["completion", "audio"],
+                "is_moe": None,
+            }
         return {"param_count": 7, "capabilities": ["completion", "tools"]}
 
     with patch.object(tier_resolve, "get_model_details", side_effect=details):
         resolved = tier_resolve.resolve_roles_from_list(models)
-    assert resolved["audio"] == "omlx/speech-model"
+    assert resolved["audio"] == "ollama/omni:2b"
+    assert "omlx/speech-model" not in resolved.values()
+
+
+def test_audio_category_keeps_same_named_models_from_both_engines():
+    # Without provider-aware dedupe, a same-named smaller model inserted last
+    # would replace the larger one and win the audio seat.
+    models = [
+        {"name": "omni:2b", "size_gb": 10.0, "provider": "omlx"},
+        {"name": "omni:2b", "size_gb": 3.0, "provider": "ollama"},
+    ]
+
+    def details(model_name, provider="ollama"):
+        return {
+            "param_count": 10 if provider == "omlx" else 3,
+            "capabilities": ["completion", "audio"],
+            "is_moe": None,
+        }
+
+    with patch.object(tier_resolve, "get_model_details", side_effect=details):
+        resolved = tier_resolve.resolve_roles_from_list(models)
+    assert resolved["audio"] == "omlx/omni:2b"
 
 
 def test_configure_opencode_omlx_provider_requires_reachable_daemon():
