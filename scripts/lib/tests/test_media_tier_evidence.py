@@ -9,6 +9,11 @@ import tier_resolve
 @pytest.fixture(autouse=True)
 def _media_cache_present(monkeypatch):
     monkeypatch.setattr(tier_resolve, "_media_cache_exists", lambda: True)
+    monkeypatch.setattr(
+        tier_resolve,
+        "local_endpoint_for",
+        lambda provider, protocol: ("http://localhost/v1", None),
+    )
 
 
 def details(name, provider="ollama"):
