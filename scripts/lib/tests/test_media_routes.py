@@ -58,6 +58,7 @@ def test_stt_prefers_omlx_and_reports_tts(monkeypatch):
     assert value.stt.provider == "omlx" and value.stt.model == "asr"
     assert value.stt.kind == "http"
     assert [route.model for route in value.tts] == ["say"]
+    assert value.tts[0].endpoint == "http://localhost/v1"
     assert not value.vision and not value.acoustic
 
 
