@@ -221,6 +221,23 @@ def local_gateway_targets(identity, bare_local_models=None):
     return ((provider, model),)
 
 
+def bare_local_gateway_models(gateway_models):
+    """Map bare gateway aliases to the local engines that own them.
+
+    LiteLLM publishes a bare ``<model>`` twin beside every ``<engine>/<model>``
+    local alias, so the served catalogue itself is the ownership evidence. This
+    stays correct when local discovery was skipped, and a name served by several
+    engines keeps every candidate.
+    """
+    bare = {}
+    for identity in gateway_models:
+        for provider, model in local_gateway_targets(identity):
+            candidates = bare.setdefault(model, [])
+            if (provider, model) not in candidates:
+                candidates.append((provider, model))
+    return bare
+
+
 def gateway_model_entry(identity, bare_local_models=None):
     """Build a Pi model entry for the LiteLLM gateway.
 
@@ -859,28 +876,6 @@ def main():
             preset,
         )
         local_models = []
-    # LiteLLM also publishes a bare `<model>` twin for every installed local
-    # chat model on each active engine, so Pi's gateway entries match those
-    # aliases back to their owning engine instead of falling through to Pi's
-    # 128K default. The merged pool hides an Ollama model behind an equivalent
-    # oMLX entry, so its recorded Ollama names are included too.
-    bare_local_models: dict[str, list[tuple[str, str]]] = {}
-
-    def _record_bare_local(provider, name):
-        if not isinstance(name, str) or not name or name.endswith((":cloud", "-cloud")):
-            return
-        candidates = bare_local_models.setdefault(name, [])
-        if (provider, name) not in candidates:
-            candidates.append((provider, name))
-
-    for model in local_models:
-        if not isinstance(model, dict):
-            continue
-        provider = model.get("provider")
-        if provider in LOCAL_ENGINES:
-            _record_bare_local(provider, model.get("name"))
-        for equivalent in model.get("equivalent_ollama_names") or ():
-            _record_bare_local("ollama", equivalent)
     category_models = (
         tier_registry.classify_models_for_preset(
             local_models,
@@ -1388,6 +1383,7 @@ def main():
                 "Pi LiteLLM mode has no resolvable canonical model aliases"
             )
         entries = []
+        bare_local_models = bare_local_gateway_models(gateway_models)
         for identity in sorted(gateway_models):
             entry = gateway_model_entry(identity, bare_local_models)
             if identity.startswith("google/models/"):

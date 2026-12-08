@@ -525,6 +525,25 @@ def test_gateway_ollama_identity_keeps_server_cap(monkeypatch):
     assert entry["contextWindow"] == 32768
 
 
+def test_bare_gateway_aliases_derive_from_served_local_identities():
+    # The served catalogue is the ownership evidence, so a skipped local
+    # discovery (--no-local-fallbacks) cannot silently drop the mapping.
+    assert configure_pi.bare_local_gateway_models(
+        {
+            "omlx/Qwen4",
+            "ollama/lfm3",
+            "ollama/kimi:cloud",
+            "meridian/claude-opus-5",
+            "Qwen4",
+        }
+    ) == {"Qwen4": [("omlx", "Qwen4")], "lfm3": [("ollama", "lfm3")]}
+
+
+def test_bare_gateway_aliases_keep_every_engine_candidate():
+    bare = configure_pi.bare_local_gateway_models({"omlx/qwen", "ollama/qwen"})
+    assert sorted(bare["qwen"]) == [("ollama", "qwen"), ("omlx", "qwen")]
+
+
 def test_gateway_bare_ollama_alias_advertises_effective_window(monkeypatch):
     monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "200000")
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
