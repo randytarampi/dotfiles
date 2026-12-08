@@ -69,6 +69,33 @@ LOCAL_ENGINES = {
     },
 }
 
+# Shared local capability vocabulary. Chat models may carry ``completion``,
+# ``thinking``, ``tools``, ``vision`` and ``audio``. ``audio`` means the model
+# accepts audio input in a chat completion and can be asked about it; it never
+# denotes a speech service. Speech services carry ``stt`` (audio to text) or
+# ``tts`` (text to audio) and never enter chat role pools. Engine metadata is
+# discovery only; behavioural qualification is the proof (see media_probe).
+CHAT_CAPABILITIES = frozenset({"completion", "thinking", "tools", "vision", "audio"})
+SPEECH_CAPABILITIES = frozenset({"stt", "tts"})
+SPEECH_MODEL_TYPES = frozenset({"audio_stt", "audio_tts", "audio_sts"})
+
+# oMLX source, ``omlx/model_discovery.py`` (``ModelType`` and
+# ``AUDIO_STS_ARCHITECTURES``, verified 2026-12-08): audio_stt is
+# speech-to-text, audio_tts is text-to-speech, and audio_sts is
+# speech-to-speech (mlx-audio LFM STS: audio in, speech out).
+SPEECH_CAPABILITIES_BY_MODEL_TYPE = {
+    "audio_stt": frozenset({"stt"}),
+    "audio_tts": frozenset({"tts"}),
+    "audio_sts": frozenset({"audio", "tts"}),
+}
+
+
+def speech_capabilities_for_model_type(model_type):
+    """Return speech-service capabilities for a typed local model entry."""
+    return SPEECH_CAPABILITIES_BY_MODEL_TYPE.get(
+        str(model_type or "").lower(), frozenset()
+    )
+
 
 @dataclass(frozen=True)
 class DiscoveryResult:
@@ -127,11 +154,16 @@ def _omlx_metadata(model_name):
 
 
 def _audio_models(provider):
+    """Return speech-SERVICE models; never audio-input chat models.
+
+    ``stt``/``tts`` are service capabilities. ``audio`` is a chat capability and
+    must not select a speech endpoint, so it is deliberately not consulted.
+    """
     return [
         model
         for model in LOCAL_ENGINES[provider]["list_models"]()
-        if model.get("model_type") in {"audio_stt", "audio_tts", "audio_sts"}
-        or "audio" in model.get("capabilities", [])
+        if model.get("model_type") in SPEECH_MODEL_TYPES
+        or SPEECH_CAPABILITIES & set(model.get("capabilities", []) or [])
     ]
 
 
