@@ -242,9 +242,11 @@ def probe_sight(
                 }
             ],
             "temperature": 0,
-            "max_tokens": 20,
+            "max_tokens": 300,
             "stream": False,
         }
+        if provider == "omlx":
+            body["reasoning_effort"] = "off"
         try:
             answer, error = _answer(
                 *_request(
@@ -638,7 +640,7 @@ def cached_media_evidence(
         entry = _cache_read(path).get("models", {}).get(f"{provider}/{model}")
     except Exception:
         entry = None
-    if not isinstance(entry, dict) or not endpoint:
+    if not isinstance(entry, dict) or not endpoint or not _loopback(endpoint):
         return {"vision": None, "audio": None, "reasons": {}}
     identity = engine_identity(provider, endpoint, model, api_key_env=api_key_env)
     return qualified_media(

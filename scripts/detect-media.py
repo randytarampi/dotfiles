@@ -46,7 +46,7 @@ def main(argv=None):
                 print(f"{name.upper()}: {items if items else 'no routes'}")
         return 0
     candidates = []
-    for model in local_engines.merged_local_pool(include_cloud=False):
+    for model in local_engines.merged_local_pool(include_cloud=False, local_only=True):
         provider, name = model.get("provider", "ollama"), model.get("name", "")
         caps = set(model.get("capabilities", []) or [])
         if args.provider and args.provider != provider:

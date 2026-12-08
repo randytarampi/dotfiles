@@ -25,7 +25,7 @@ def prepare(monkeypatch, audio=(), pool=None, evidence=None):
     monkeypatch.setattr(
         routes.local_engines,
         "merged_local_pool",
-        lambda include_cloud=False: pool or [],
+        lambda include_cloud=False, local_only=False: pool or [],
     )
     monkeypatch.setattr(
         routes.local_engines,
@@ -100,7 +100,7 @@ def test_vision_and_acoustic_states_order_and_features(monkeypatch):
 def test_cached_false_removes_vision_and_no_cloud_pool(monkeypatch):
     calls = []
 
-    def pool(include_cloud=False):
+    def pool(include_cloud=False, local_only=False):
         calls.append(include_cloud)
         return MODELS
 
@@ -148,3 +148,27 @@ def test_non_loopback_endpoint_is_never_a_route(monkeypatch):
     value = routes.resolve_media_routes()
     assert value.stt.state == "unsupported"
     assert not value.vision and not value.acoustic
+
+
+def test_local_only_pool_skips_remote_engines(monkeypatch):
+    monkeypatch.setattr(
+        routes.local_engines, "active_engines", lambda: ["ollama", "omlx"]
+    )
+    monkeypatch.setattr(
+        routes.local_engines,
+        "local_endpoint_for",
+        lambda provider, protocol: (
+            ("http://127.0.0.1:11434/v1", None)
+            if provider == "ollama"
+            else ("https://remote.example/v1", "OMLX_API_KEY")
+        ),
+    )
+    called = []
+
+    def iter_models(provider, include_cloud=False):
+        called.append(provider)
+        return []
+
+    monkeypatch.setattr(routes.local_engines, "iter_engine_models", iter_models)
+    routes.local_engines.merged_local_pool(include_cloud=False, local_only=True)
+    assert called == ["ollama"]
