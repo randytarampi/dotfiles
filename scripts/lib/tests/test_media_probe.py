@@ -693,3 +693,21 @@ def test_unsupported_audio_encoding_is_unknown_not_a_modality_failure(monkeypatc
         ).passed
         is None
     )
+
+
+def test_sight_request_disables_omlx_thinking_and_allows_answer_tokens():
+    captured = {}
+
+    def transport(url, body, headers, timeout):
+        import json as _json
+
+        captured.update(_json.loads(body))
+        return 200, _json.dumps({"choices": [{"message": {"content": "red"}}]}).encode()
+
+    mp.probe_sight("omlx", "m", endpoint="http://localhost/v1", transport=transport)
+    assert captured["reasoning_effort"] == "off"
+    assert captured["max_tokens"] == 300
+
+    captured.clear()
+    mp.probe_sight("ollama", "m", endpoint="http://localhost/v1", transport=transport)
+    assert "reasoning_effort" not in captured
