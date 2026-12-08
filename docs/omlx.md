@@ -126,7 +126,7 @@ Audio-service reality check: the benchmark artifact records measured oMLX infere
 | `model_type=vlm` | `vision` |
 | `model_type=audio_stt` | `stt` (speech to text service) |
 | `model_type=audio_tts` | `tts` (text to speech service) |
-| `model_type=audio_sts` | `audio` and `tts` (speech to speech: audio in, speech out) |
+| `model_type=audio_sts` | `audio` (speech to speech: audio in; no consumer exposes its speech output yet) |
 | `embedding`, `reranker`, or unknown type | Fail-closed: excluded from chat role pools |
 | Missing `is_moe` metadata | Unknown-safe density ranking; names with an `A#B` marker are treated as MoE, otherwise dense. |
 
