@@ -525,6 +525,29 @@ def test_gateway_ollama_identity_keeps_server_cap(monkeypatch):
     assert entry["contextWindow"] == 32768
 
 
+def test_gateway_bare_ollama_alias_advertises_effective_window(monkeypatch):
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "200000")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "max_output_tokens": 512}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
+        entry = configure_pi.gateway_model_entry("qwen", {"qwen"})
+    # LiteLLM publishes a bare twin of every local Ollama chat model; it must
+    # advertise the same window as the namespaced ollama/<model> alias.
+    assert entry["id"] == "qwen"
+    assert entry["contextWindow"] == 200000
+    assert entry["maxTokens"] == 512
+
+
+def test_gateway_bare_alias_outside_local_set_defers_to_pi():
+    configure_pi._model_details_cache.clear()
+    with patch.object(configure_pi, "_native_context") as native_context:
+        entry = configure_pi.gateway_model_entry("qwen", set())
+        assert "contextWindow" not in entry
+        assert "maxTokens" not in entry
+    native_context.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "identity",
     [
@@ -532,12 +555,13 @@ def test_gateway_ollama_identity_keeps_server_cap(monkeypatch):
         "ollama-cloud/kimi",
         "ollama/kimi:cloud",
         "omlx/Whisper-large",
+        "Whisper-large",
     ],
 )
 def test_non_local_gateway_identity_defers_to_pi(identity):
     configure_pi._model_details_cache.clear()
     with patch.object(configure_pi, "_native_context") as native_context:
-        entry = configure_pi.gateway_model_entry(identity)
+        entry = configure_pi.gateway_model_entry(identity, {"Whisper-large"})
         assert "contextWindow" not in entry
         assert "maxTokens" not in entry
     native_context.assert_not_called()
