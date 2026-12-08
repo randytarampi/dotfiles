@@ -181,7 +181,14 @@ def resolve_media_routes(*, now=None, cache_path=None):
                     **common,
                 )
             )
-    key = lambda r: (r.state != "qualified", -size_by_key.get((r.provider, r.model), 0))
+
+    def route_sort_key(route):
+        return (
+            route.state != "qualified",
+            -size_by_key.get((route.provider, route.model), 0),
+        )
+
+    key = route_sort_key
     return MediaRoutes(
         stt,
         tuple(sorted(tts, key=lambda x: x.model)),
