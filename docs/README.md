@@ -67,6 +67,7 @@ this file (or linked from one that is).
 - [remote-access.md](remote-access.md) — remote access routes and boundaries
 - [chat-frontend.md](chat-frontend.md) — Open WebUI reconciler and deployment wiring
 - [voice.md](voice.md) — voice plugin, tier-aware STT/TTS
+- [media.md](media.md) — local media capabilities, qualification cache and route inspection
 - [basic-memory.md](basic-memory.md) — shared MCP memory
 - [paseo.md](paseo.md) — Paseo runbook: install/upgrade, security, exposure, daemon lifecycle, integrations
 
