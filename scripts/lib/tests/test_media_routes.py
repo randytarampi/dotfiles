@@ -40,9 +40,9 @@ def prepare(monkeypatch, audio=(), pool=None, evidence=None):
     monkeypatch.setattr(
         routes.media_probe,
         "cached_media_evidence",
-        lambda provider, name, endpoint, cache_path=None: (evidence or EVIDENCE).get(
-            (provider, name), {"vision": None, "audio": None, "reasons": {}}
-        ),
+        lambda provider, name, endpoint, cache_path=None, api_key_env=None: (
+            evidence or EVIDENCE
+        ).get((provider, name), {"vision": None, "audio": None, "reasons": {}}),
     )
 
 
@@ -131,3 +131,20 @@ def test_decision_and_embedding_models_are_never_media_routes(monkeypatch):
     value = routes.resolve_media_routes()
     assert {(r.provider, r.model) for r in value.vision} == {("omlx", "vision")}
     assert {(r.provider, r.model) for r in value.acoustic} == {("omlx", "vision")}
+
+
+def test_non_loopback_endpoint_is_never_a_route(monkeypatch):
+    prepare(
+        monkeypatch,
+        audio=[{"name": "asr", "model_type": "audio_stt"}],
+        pool=MODELS,
+    )
+    monkeypatch.setattr(
+        routes.local_engines,
+        "local_endpoint_for",
+        lambda provider, protocol: ("https://remote.example/v1", "KEY"),
+    )
+    monkeypatch.setattr(routes.shutil, "which", lambda name: None)
+    value = routes.resolve_media_routes()
+    assert value.stt.state == "unsupported"
+    assert not value.vision and not value.acoustic
