@@ -501,6 +501,48 @@ def test_unknown_ollama_cloud_context_defers_to_pi():
         assert "maxTokens" not in entry
 
 
+def test_gateway_local_identity_advertises_effective_window(monkeypatch):
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "max_output_tokens": 512}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
+        entry = configure_pi.gateway_model_entry("omlx/Qwen4")
+    # Pi's gateway transport reports no window and Pi defaults to 128K, so the
+    # local entry must carry the ceiling the direct provider advertises.
+    assert entry["id"] == "omlx/Qwen4"
+    assert entry["contextWindow"] == 200000
+    assert entry["maxTokens"] == 512
+
+
+def test_gateway_ollama_identity_keeps_server_cap(monkeypatch):
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "max_output_tokens": 512}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
+        entry = configure_pi.gateway_model_entry("ollama/qwen")
+    assert entry["contextWindow"] == 32768
+
+
+@pytest.mark.parametrize(
+    "identity",
+    [
+        "meridian/claude-opus-5",
+        "ollama-cloud/kimi",
+        "ollama/kimi:cloud",
+        "omlx/Whisper-large",
+    ],
+)
+def test_non_local_gateway_identity_defers_to_pi(identity):
+    configure_pi._model_details_cache.clear()
+    with patch.object(configure_pi, "_native_context") as native_context:
+        entry = configure_pi.gateway_model_entry(identity)
+        assert "contextWindow" not in entry
+        assert "maxTokens" not in entry
+    native_context.assert_not_called()
+
+
 def test_local_model_context_remains_capped_by_native_window():
     with (
         patch.dict(os.environ, {"OLLAMA_CONTEXT_LENGTH": "32768"}),
