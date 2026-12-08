@@ -469,7 +469,7 @@ def engine_identity(provider, endpoint, model, *, api_key_env=None):
             )
             result = identity_from_record(provider, entry, endpoint)
     except Exception:
-        pass
+        return result
     return result
 
 
