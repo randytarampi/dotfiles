@@ -345,9 +345,7 @@ def record_result(
                 os.fsync(handle.fileno())
             os.replace(temporary, path)
         except Exception:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(temporary)
-            except OSError:
-                pass
             raise
     return path
