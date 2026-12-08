@@ -12,21 +12,21 @@ Speech services carry `stt` (audio to text) or `tts` (text to audio). They resol
 
 Engine metadata is discovery only. A model can advertise `vision` and reject images, or answer HTTP 200 while ignoring the audio payload. Behaviour is established by a bounded, discriminating request:
 
-- Sight sends two solid-colour images and requires both colour answers. A modality rejection is a definite failure; a timeout, authentication error, server error or empty body is unknown.
-- Hearing uses one pinned prompt and accepts only a complete run over silence, a tone, noise, two order-swapped mixes, and two committed speech clips whose hashes and transcripts are verified. Silence must be called silent; tone and noise must be described as non-speech and not as silence; the mixes must be reported in order; each speech clip must match at least three of its distinguishing words. A fabricated answer fails. The check is a sanity check, not an audio benchmark.
+- Sight sends two solid-colour images and requires each answer to name the expected colour and not the other. A modality rejection is a definite failure; a timeout, authentication error, server error or empty body is unknown.
+- Hearing uses one pinned prompt and accepts only a complete run over silence, a tone, noise, two order-swapped mixes, and two committed speech clips whose hashes and transcripts are verified. Silence must be called silent and must not claim an audible event; tone and noise must be described as non-speech and not as silence; the mixes must be reported in order; each speech clip must match at least three of its distinguishing words. A fabricated answer fails. A missing fixture is unknown, not a pass. The check is a sanity check, not an audio benchmark.
 - Evidence stores only short normalized answers. Audio bytes, prompts and full response bodies are never cached.
 
 ## Evidence cache
 
 `detect-media.py qualify` writes `~/.local/share/dotfiles/local-capabilities/media.json`, a separate file beside the tool-and-thinking capability cache. The same owner-private directory and lock discipline apply.
 
-An entry is reusable only when it is fresh (seven days), its probe revision matches, its endpoint matches, and its engine and model identity matches. Identity means the engine version plus the model digest for Ollama, or the observable status fields (identifier, estimated size, quantization) for oMLX. A caller that cannot supply the complete identity gets `unknown`, not a cached claim. Only definite outcomes are written; a run that is unknown for every requested feature writes nothing. Incomplete identities are not written at all.
+An entry is reusable only when its metadata matches (freshness, probe revision, endpoint) and its engine and model identity matches. Identity means the engine version plus the model digest and size for Ollama, or the served identifier, model path and estimated size for oMLX. A caller that cannot supply the complete identity gets `unknown`, not a cached claim. Freshness and expiry are tracked per feature, so a rerun that observes one modality cannot extend another one's evidence, and an unknown rerun writes nothing. Only definite outcomes are written; incomplete identities are not written at all. Cache reads fail closed to `unknown` when the file is malformed or not owner-private.
 
 Failed sight evidence may remove a metadata-granted `vision` capability from tier candidates, including `solo`; it never adds a capability that the metadata did not grant. Acoustic failures do not change tier selection; they only remove the acoustic route. An absent or stale cache leaves the route unverified.
 
 ## Routes and degradation
 
-`scripts/detect-media.py routes` prints the current local routes without writing or running inference. `--json` returns the full structure. Each route carries `operation`, `provider`, `model`, `kind`, `endpoint`, a three-state `state` (`qualified`, `unverified`, `unsupported`) and a three-state `features` map for image, audio and video so later probes and intents can grow without new plumbing.
+`scripts/detect-media.py routes` prints the current local routes without writing or running inference. `--json` returns the full structure. Each route carries `operation`, `provider`, `model`, `kind`, `endpoint`, a `state` and a three-state `features` map for image, audio and video so later probes and intents can grow without new plumbing. Speech discovery uses `available`; inference routes use `qualified`, `unverified` or `unsupported`. Endpoints must be loopback; a configured non-local URL is never published as a local route.
 
 - Speech to text: a direct oMLX `audio_stt` model first, then `whisper-cli` on `PATH`, otherwise `unsupported`. The v1 report does not select a gateway alias or a cloud model.
 - Text to speech: informational list of discovered `audio_tts` models; synthesis routing stays with the voice and chat-frontend paths.

@@ -20,6 +20,7 @@ IDENTITY = {
     "endpoint": "http://localhost/v1",
     "version": "test",
     "digest": "abc123",
+    "size": 123456,
     "identity_complete": True,
 }
 
@@ -43,7 +44,7 @@ def prepare(monkeypatch, module, models, details, sight, hearing=None):
     monkeypatch.setattr(
         module.media_probe,
         "engine_identity",
-        lambda provider, endpoint, model: dict(IDENTITY),
+        lambda provider, endpoint, model, api_key_env=None: dict(IDENTITY),
     )
     monkeypatch.setattr(module.media_probe, "probe_sight", sight)
     if hearing is None:

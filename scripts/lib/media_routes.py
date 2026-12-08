@@ -58,7 +58,14 @@ def _route(
     )
 
 
+def _loopback_endpoint(endpoint_info):
+    if not endpoint_info or not endpoint_info[0]:
+        return None
+    return endpoint_info if media_probe.is_loopback(endpoint_info[0]) else None
+
+
 def resolve_media_routes(*, now=None, cache_path=None):
+    media_probe.clear_identity_cache()
     stt = None
     omlx_allowed = os.environ.get(
         "DOTFILES_USE_LOCAL_OMLX", "1"
@@ -66,7 +73,9 @@ def resolve_media_routes(*, now=None, cache_path=None):
     omlx_audio = local_engines.audio_models("omlx") if omlx_allowed else []
     for model in omlx_audio:
         if model.get("model_type") == "audio_stt":
-            endpoint = local_engines.local_endpoint_for("omlx", "openai")
+            endpoint = _loopback_endpoint(
+                local_engines.local_endpoint_for("omlx", "openai")
+            )
             if endpoint:
                 stt = _route(
                     "stt",
@@ -129,10 +138,18 @@ def resolve_media_routes(*, now=None, cache_path=None):
         )
         if caps & NON_CHAT_CAPABILITIES:
             continue
-        endpoint_info = local_engines.local_endpoint_for(provider, "openai")
-        endpoint = endpoint_info[0] if endpoint_info else ""
+        endpoint_info = _loopback_endpoint(
+            local_engines.local_endpoint_for(provider, "openai")
+        )
+        if not endpoint_info:
+            continue
+        endpoint = endpoint_info[0]
         cached = media_probe.cached_media_evidence(
-            provider, name, endpoint=endpoint, cache_path=cache_path
+            provider,
+            name,
+            endpoint=endpoint,
+            cache_path=cache_path,
+            api_key_env=endpoint_info[1] if endpoint_info else None,
         )
         common = dict(provider=provider, model=name, kind="http", endpoint=endpoint)
         if "vision" in caps and cached["vision"] is not False:

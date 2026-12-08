@@ -1,5 +1,8 @@
 import datetime
+import io
 import json
+import urllib.error
+import wave
 
 import pytest
 
@@ -140,7 +143,7 @@ def test_engine_identity_uses_the_engine_root_and_is_complete(monkeypatch):
     mp._IDENTITY_CACHE.clear()
     urls = []
 
-    def fake_json(url, timeout=3):
+    def fake_json(url, timeout=3, *, api_key_env=None):
         urls.append(url)
         if url.endswith("/api/version"):
             return {"version": "0.40.21"}
@@ -276,3 +279,164 @@ def test_cached_evidence_does_not_touch_engines_without_an_entry(monkeypatch, tm
         "ollama", "m", endpoint="http://localhost/v1", cache_path=tmp_path / "none.json"
     )
     assert evidence["vision"] is None and evidence["audio"] is None
+
+
+def test_mixed_wavs_declare_the_full_concatenated_length():
+    cases = dict(mp._stimuli())
+    expected = int((1.2 + 0.15 + 1.2) * 16000)
+    for name in ("tone then noise", "noise then tone"):
+        with wave.open(io.BytesIO(cases[name]), "rb") as source:
+            assert source.getnframes() == expected
+
+
+def test_constant_both_colours_answer_fails_sight():
+    result = mp.probe_sight(
+        "ollama",
+        "m",
+        endpoint="http://localhost/v1",
+        transport=scripted(["red or blue", "red or blue"]),
+    )
+    assert result.passed is False
+
+
+def test_auth_header_requires_a_non_empty_value(monkeypatch):
+    monkeypatch.setenv("OMLX_API_KEY", "token")
+    assert mp.auth_headers("OMLX_API_KEY") == {"Authorization": "Bearer token"}
+    monkeypatch.setenv("OMLX_API_KEY", "")
+    assert mp.auth_headers("OMLX_API_KEY") == {}
+
+
+def test_http_error_status_is_classified(monkeypatch):
+    def raise_error(*args, **kwargs):
+        raise urllib.error.HTTPError(
+            "http://localhost/v1/chat/completions",
+            400,
+            "bad request",
+            {},
+            io.BytesIO(b"image modality unsupported"),
+        )
+
+    monkeypatch.setattr(mp.paseo_http, "open_credentialed", raise_error)
+    assert mp.probe_sight("ollama", "m", endpoint="http://localhost/v1").passed is False
+
+
+def test_identity_requires_a_model_binding():
+    assert (
+        mp.identity_from_record("ollama", {"digest": "abc"}, "http://localhost/v1")[
+            "identity_complete"
+        ]
+        is False
+    )
+    assert (
+        mp.identity_from_record(
+            "ollama", {"digest": "abc", "size": 1}, "http://localhost/v1"
+        )["identity_complete"]
+        is True
+    )
+    assert (
+        mp.identity_from_record(
+            "omlx", {"id": "m", "estimated_size": 1}, "http://localhost/v1"
+        )["identity_complete"]
+        is False
+    )
+    assert (
+        mp.identity_from_record(
+            "omlx",
+            {"id": "m", "model_path": "/models/m", "estimated_size": 1},
+            "http://localhost/v1",
+        )["identity_complete"]
+        is True
+    )
+
+
+def test_unknown_rerun_does_not_refresh_another_feature(tmp_path):
+    path = tmp_path / "media.json"
+    start = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=6)
+    assert (
+        mp.record_media_results(
+            "ollama",
+            "m",
+            endpoint=COMPLETE_ID["endpoint"],
+            identity=COMPLETE_ID,
+            vision=outcome(False),
+            now=start,
+            cache_path=path,
+        )
+        is True
+    )
+    assert (
+        mp.record_media_results(
+            "ollama",
+            "m",
+            endpoint=COMPLETE_ID["endpoint"],
+            identity=COMPLETE_ID,
+            audio=outcome(True),
+            now=start + datetime.timedelta(days=6),
+            cache_path=path,
+        )
+        is True
+    )
+    result = mp.qualified_media(
+        "ollama",
+        "m",
+        endpoint=COMPLETE_ID["endpoint"],
+        identity=COMPLETE_ID,
+        now=start + datetime.timedelta(days=8),
+        cache_path=path,
+    )
+    assert result["vision"] is None
+    assert result["audio"] is True
+
+
+def test_untrusted_cache_file_is_ignored(tmp_path):
+    path = tmp_path / "media.json"
+    mp.record_media_results(
+        "ollama",
+        "m",
+        endpoint=COMPLETE_ID["endpoint"],
+        identity=COMPLETE_ID,
+        vision=outcome(False),
+        cache_path=path,
+    )
+    path.chmod(0o644)
+    assert mp._cache_read(path) == {"models": {}}
+
+
+def test_silence_with_an_audible_claim_fails(monkeypatch):
+    monkeypatch.setattr(mp, "_stimuli", lambda: [("silence", b"x")])
+    monkeypatch.setattr(mp, "load_speech_fixtures", lambda: ([], None))
+    result = mp.probe_hearing(
+        "ollama",
+        "m",
+        endpoint="http://localhost/v1",
+        transport=scripted(["Nothing but a loud beep."]),
+    )
+    assert result.passed is False
+
+
+def test_missing_required_speech_fixtures_is_unknown(monkeypatch):
+    monkeypatch.setattr(mp, "_stimuli", lambda: [("tone", b"x")])
+    monkeypatch.setattr(mp, "load_speech_fixtures", lambda: ([], None))
+    result = mp.probe_hearing(
+        "ollama",
+        "m",
+        endpoint="http://localhost/v1",
+        transport=scripted(["A beep."]),
+    )
+    assert result.passed is None
+
+
+def test_explicit_audio_modality_rejection_is_a_definite_failure(monkeypatch):
+    monkeypatch.setattr(mp, "_stimuli", lambda: [("speech", b"x")])
+    monkeypatch.setattr(mp, "load_speech_fixtures", lambda: ([], None))
+    transport = lambda *a: (400, b"audio modality unsupported")  # noqa: E731
+    result = mp.probe_hearing(
+        "ollama", "m", endpoint="http://localhost/v1", transport=transport
+    )
+    assert result.passed is False
+
+
+def test_malformed_cache_shape_is_ignored(tmp_path):
+    path = tmp_path / "media.json"
+    path.write_text("[]")
+    assert mp._cache_read(path) == {"models": {}}
