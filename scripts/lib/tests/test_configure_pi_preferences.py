@@ -531,18 +531,43 @@ def test_gateway_bare_ollama_alias_advertises_effective_window(monkeypatch):
     configure_pi._model_details_cache.clear()
     details = {"context_length": 1048576, "max_output_tokens": 512}
     with patch.object(configure_pi, "get_model_details", return_value=details):
-        entry = configure_pi.gateway_model_entry("qwen", {"qwen"})
-    # LiteLLM publishes a bare twin of every local Ollama chat model; it must
-    # advertise the same window as the namespaced ollama/<model> alias.
+        entry = configure_pi.gateway_model_entry("qwen", {"qwen": [("ollama", "qwen")]})
+    # LiteLLM publishes a bare twin of every local chat model; it must advertise
+    # the same window as the namespaced ollama/<model> alias.
     assert entry["id"] == "qwen"
     assert entry["contextWindow"] == 200000
     assert entry["maxTokens"] == 512
 
 
+def test_gateway_bare_omlx_alias_advertises_effective_window(monkeypatch):
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "max_output_tokens": 512}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
+        entry = configure_pi.gateway_model_entry(
+            "Qwen4", {"Qwen4": [("omlx", "Qwen4")]}
+        )
+    assert entry["contextWindow"] == 200000
+
+
+def test_gateway_bare_alias_served_by_two_engines_takes_the_tightest(monkeypatch):
+    monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "max_output_tokens": 512}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
+        entry = configure_pi.gateway_model_entry(
+            "qwen", {"qwen": [("ollama", "qwen"), ("omlx", "qwen")]}
+        )
+    # An ambiguous bare alias must not advertise more than its tightest engine.
+    assert entry["contextWindow"] == 32768
+
+
 def test_gateway_bare_alias_outside_local_set_defers_to_pi():
     configure_pi._model_details_cache.clear()
     with patch.object(configure_pi, "_native_context") as native_context:
-        entry = configure_pi.gateway_model_entry("qwen", set())
+        entry = configure_pi.gateway_model_entry("qwen", {})
         assert "contextWindow" not in entry
         assert "maxTokens" not in entry
     native_context.assert_not_called()
@@ -561,7 +586,9 @@ def test_gateway_bare_alias_outside_local_set_defers_to_pi():
 def test_non_local_gateway_identity_defers_to_pi(identity):
     configure_pi._model_details_cache.clear()
     with patch.object(configure_pi, "_native_context") as native_context:
-        entry = configure_pi.gateway_model_entry(identity, {"Whisper-large"})
+        entry = configure_pi.gateway_model_entry(
+            identity, {"Whisper-large": [("ollama", "Whisper-large")]}
+        )
         assert "contextWindow" not in entry
         assert "maxTokens" not in entry
     native_context.assert_not_called()
