@@ -104,15 +104,16 @@ def resolve_media_routes(*, now=None, cache_path=None):
         stt = _route(
             "stt", "", "", "", "", "unsupported", "no local speech-to-text engine found"
         )
+    tts_endpoint = omlx_endpoint[0] if omlx_endpoint else ""
     tts = tuple(
         _route(
             "tts",
             "omlx",
             m["name"],
             "http",
-            "",
+            tts_endpoint,
             "available",
-            "speech-service model discovered",
+            "speech-service model discovered; informational in v1",
         )
         for m in omlx_audio
         if m.get("model_type") == "audio_tts"

@@ -126,7 +126,12 @@ def engine_gate_active(provider):
 
 
 def _url_is_loopback(url):
-    host = urllib.parse.urlparse(url).hostname or ""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        return False
+    if parsed.username or parsed.password:
+        return False
+    host = parsed.hostname or ""
     return host.lower() in {"localhost", "127.0.0.1", "::1"}
 
 
