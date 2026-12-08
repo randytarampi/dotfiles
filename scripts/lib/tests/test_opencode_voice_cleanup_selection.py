@@ -115,6 +115,29 @@ def test_local_solo_still_prefers_solo(monkeypatch):
     assert resolve(voice, "local-solo") == "ollama/solo"
 
 
+def test_local_solo_falls_back_to_lightweight_without_a_solo_model(monkeypatch):
+    voice = load_script()
+    configure(
+        monkeypatch,
+        voice,
+        [record("cold")],
+        categories={"lightweight": "ollama/cold"},
+    )
+    assert resolve(voice, "local-solo") == "ollama/cold"
+
+
+def test_speech_service_category_override_is_never_selected(monkeypatch):
+    voice = load_script()
+    configure(
+        monkeypatch,
+        voice,
+        [record("speech", model_type="audio_stt")],
+        categories={"lightweight": "ollama/speech"},
+        librarian="ollama/text",
+    )
+    assert resolve(voice) == "ollama/text"
+
+
 def test_omlx_opt_out_uses_lightweight_before_librarian(monkeypatch):
     voice = load_script()
     configure(
