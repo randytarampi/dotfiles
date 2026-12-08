@@ -1,0 +1,537 @@
+"""Behavioural sanity probes for local vision and audio model routes."""
+
+import base64
+import contextlib
+import datetime
+import hashlib
+import io
+import json
+import math
+import os
+import struct
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+import local_capabilities as _cap
+import paseo_http
+
+PROBE_REVISION = "m1"
+HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
+SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
+DEFAULT_CACHE = Path.home() / ".local/share/dotfiles/local-capabilities/media.json"
+# These deliberately broad markers are a discriminating sanity check, not a benchmark.
+SILENCE_MARKERS = ("silence", "no sound", "nothing", "quiet")
+SPEECH_MARKERS = ("speech", "speak", "voice", "person", "says", "said")
+TONE_MARKERS = (
+    "tone",
+    "beep",
+    "sine",
+    "buzz",
+    "hum",
+    "electronic",
+    "pitch",
+    "chirp",
+    "whistle",
+    "siren",
+    "ring",
+)
+NOISE_MARKERS = (
+    "noise",
+    "hiss",
+    "static",
+    "water",
+    "wind",
+    "air",
+    "engine",
+    "flow",
+    "rustl",
+    "rumbl",
+    "whoosh",
+    "click",
+    "mechanical",
+)
+
+
+@dataclass(frozen=True)
+class MediaProbeOutcome:
+    passed: object
+    reason: str
+    evidence: tuple = ()
+
+
+def build_audio_request(endpoint, model, wav_bytes):
+    url = endpoint.rstrip("/") + "/chat/completions"
+    body = {
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": HEARING_PROMPT},
+                    {
+                        "type": "input_audio",
+                        "input_audio": {
+                            "data": base64.b64encode(wav_bytes).decode("ascii"),
+                            "format": "wav",
+                        },
+                    },
+                ],
+            }
+        ],
+        "temperature": 0,
+        "max_tokens": 200,
+        "stream": False,
+    }
+    return url, body
+
+
+def _png(rgb):
+    def chunk(tag, data):
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    raw = b"\x00" + bytes(rgb) * 2
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _loopback(url):
+    host = urllib.parse.urlparse(url).hostname or ""
+    return host.lower() in {"localhost", "127.0.0.1", "::1"}
+
+
+def _request(url, body, timeout, transport):
+    data = json.dumps(body).encode()
+    if transport:
+        return transport(url, data, {"Content-Type": "application/json"}, timeout)
+    if not _loopback(url):
+        raise ValueError("non-loopback endpoint refused")
+    req = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    with paseo_http.open_credentialed(req, timeout=timeout) as response:
+        payload = response.read(1024 * 1024 + 1)
+        if len(payload) > 1024 * 1024:
+            raise ValueError("response exceeds 1 MiB")
+        return response.status, payload
+
+
+def _answer(status, raw):
+    if status < 200 or status >= 300:
+        text = raw.decode("utf-8", "replace").lower()
+        if status in (400, 415, 422) and any(
+            x in text
+            for x in ("audio", "image", "modality", "unsupported", "not support")
+        ):
+            return None, "unsupported modality"
+        return None, "HTTP " + str(status)
+    try:
+        obj = json.loads(raw)
+        text = obj["choices"][0]["message"]["content"]
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError()
+        return " ".join(text.lower().split())[:300], None
+    except (ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError):
+        return None, "malformed or empty response"
+
+
+def probe_sight(provider, model, *, endpoint, transport=None, timeout=15):
+    answers = []
+    for colour, rgb in (("red", (255, 0, 0)), ("blue", (0, 0, 255))):
+        body = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": SIGHT_PROMPT},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,"
+                                + base64.b64encode(_png(rgb)).decode("ascii")
+                            },
+                        },
+                    ],
+                }
+            ],
+            "temperature": 0,
+            "max_tokens": 20,
+            "stream": False,
+        }
+        try:
+            answer, error = _answer(
+                *_request(
+                    endpoint.rstrip("/") + "/chat/completions", body, timeout, transport
+                )
+            )
+        except Exception as exc:
+            return MediaProbeOutcome(None, str(exc))
+        if error:
+            definite = error == "unsupported modality"
+            return MediaProbeOutcome(False if definite else None, error, tuple(answers))
+        answers.append(answer)
+        if colour not in answer:
+            return MediaProbeOutcome(False, f"expected {colour}", tuple(answers))
+    return MediaProbeOutcome(True, "both colours recognized", tuple(answers))
+
+
+def _wav(seconds, sample):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(
+            b"".join(
+                struct.pack(
+                    "<h", max(-32768, min(32767, int(sample(i / 16000) * 32767)))
+                )
+                for i in range(int(seconds * 16000))
+            )
+        )
+    return out.getvalue()
+
+
+def _stimuli():
+    silence = _wav(1.5, lambda t: 0)
+    tone = _wav(1.2, lambda t: math.sin(2 * math.pi * 880 * t) * 0.5)
+    # Deterministic pseudo-white noise avoids dependence on system entropy.
+    noise = _wav(
+        1.2,
+        lambda t: (((int(t * 16000) * 1103515245 + 12345) >> 16) % 65536 - 32768)
+        / 65536,
+    )
+    gap = _wav(0.15, lambda t: 0)[44:]
+
+    def join(a, b):
+        return a[:44] + a[44:] + gap + b[44:]
+
+    return [
+        ("silence", silence),
+        ("tone", tone),
+        ("noise", noise),
+        ("tone then noise", join(tone, noise)),
+        ("noise then tone", join(noise, tone)),
+    ]
+
+
+def load_speech_fixtures(directory=None):
+    root = (
+        Path(directory)
+        if directory
+        else Path(__file__).resolve().parents[2] / "configs/media-probe"
+    )
+    try:
+        manifest = json.loads((root / "fixtures.json").read_text())
+        clips = []
+        for item in manifest.get("speech", []):
+            data = (root / item["path"]).read_bytes()
+            if hashlib.sha256(data).hexdigest() != item["sha256"]:
+                raise ValueError("fixture sha256 mismatch")
+            clips.append(
+                (item["path"], data, [str(k).lower() for k in item["keywords"]])
+            )
+        return clips, None
+    except Exception as exc:
+        return [], str(exc)
+
+
+def _send_audio(provider, model, endpoint, data, timeout, transport):
+    url, body = build_audio_request(endpoint, model, data)
+    try:
+        answer, error = _answer(*_request(url, body, timeout, transport))
+        return answer, error
+    except Exception as exc:
+        return None, str(exc)
+
+
+def probe_hearing(provider, model, *, endpoint, transport=None, timeout=20):
+    evidence, fail, unknown = [], [], []
+    cases = _stimuli()
+    fixtures, fixture_error = load_speech_fixtures()
+    for name, data in cases:
+        answer, error = _send_audio(provider, model, endpoint, data, timeout, transport)
+        if error:
+            unknown.append(name + ": " + error)
+            continue
+        evidence.append({"case": name, "answer": answer})
+        speech = any(x in answer for x in SPEECH_MARKERS)
+        silence = any(x in answer for x in SILENCE_MARKERS)
+        if name == "silence":
+            ok = silence and not speech
+        elif name == "tone":
+            ok = not speech and not silence and any(x in answer for x in TONE_MARKERS)
+        elif name == "noise":
+            ok = not speech and not silence and any(x in answer for x in NOISE_MARKERS)
+        else:
+            a, b = (
+                (TONE_MARKERS, NOISE_MARKERS)
+                if name.startswith("tone")
+                else (NOISE_MARKERS, TONE_MARKERS)
+            )
+            ia = min((answer.find(x) for x in a if x in answer), default=-1)
+            ib = min((answer.find(x) for x in b if x in answer), default=-1)
+            ok = ia >= 0 and ib >= 0 and ia < ib and not speech and not silence
+        if not ok:
+            fail.append(name)
+    if fixture_error:
+        unknown.append("speech fixtures: " + fixture_error)
+    else:
+        for name, data, keywords in fixtures:
+            answer, error = _send_audio(
+                provider, model, endpoint, data, timeout, transport
+            )
+            if error:
+                unknown.append(name + ": " + error)
+                continue
+            evidence.append({"case": name, "answer": answer})
+            if sum(k in answer for k in keywords) < 3:
+                fail.append(name)
+    if fail:
+        return MediaProbeOutcome(False, "failed: " + ", ".join(fail), tuple(evidence))
+    if unknown:
+        return MediaProbeOutcome(
+            None, "unknown: " + "; ".join(unknown), tuple(evidence)
+        )
+    return MediaProbeOutcome(
+        True, "all acoustic and speech checks passed", tuple(evidence)
+    )
+
+
+_IDENTITY_CACHE = {}
+
+
+def engine_identity(provider, endpoint, model):
+    key = (provider, endpoint)
+    result = {"endpoint": endpoint.rstrip("/"), "identity_complete": False}
+    try:
+        if provider == "ollama":
+            root = endpoint.rstrip("/").removesuffix("/v1")
+            if key not in _IDENTITY_CACHE:
+                _IDENTITY_CACHE[key] = (
+                    _get_json(root + "/api/version"),
+                    _get_json(root + "/api/tags"),
+                )
+            version, tags = _IDENTITY_CACHE[key]
+            digest = next(
+                (
+                    m.get("digest")
+                    for m in tags.get("models", [])
+                    if m.get("name") == model or m.get("model") == model
+                ),
+                None,
+            )
+            record = next(
+                (
+                    m
+                    for m in tags.get("models", [])
+                    if m.get("name") == model or m.get("model") == model
+                ),
+                {},
+            )
+            result = identity_from_record(
+                provider, record, endpoint, version=version.get("version")
+            )
+        elif provider == "omlx":
+            if key not in _IDENTITY_CACHE:
+                _IDENTITY_CACHE[key] = _get_json(
+                    endpoint.rstrip("/").removesuffix("/v1") + "/v1/models/status"
+                )
+            status = _IDENTITY_CACHE[key]
+            entries = status.get("data", status.get("models", []))
+            entry = next((x for x in entries if x.get("id") == model), {})
+            result = identity_from_record(provider, entry, endpoint)
+    except Exception:
+        pass
+    return result
+
+
+def identity_from_record(provider, record, endpoint, *, version=None):
+    """Build JSON-safe identity from fields the local engine actually exposes."""
+    fields = (
+        ("digest", "id", "size", "size_gb", "quantization")
+        if provider == "ollama"
+        else ("created", "estimated_size", "quantization")
+    )
+    result = {"endpoint": endpoint.rstrip("/")}
+    if version is not None:
+        result["version"] = str(version)
+    for field in fields:
+        if record.get(field) is not None:
+            result[field] = record[field]
+    if (
+        provider == "omlx"
+        and result.get("id") is None
+        and record.get("name") is not None
+    ):
+        result["id"] = record["name"]
+    result["identity_complete"] = bool(
+        (result.get("digest") or result.get("id"))
+        if provider == "ollama"
+        else any(k in result for k in fields)
+    )
+    return result
+
+
+def _get_json(url, timeout=3):
+    if not _loopback(url):
+        raise ValueError("non-loopback endpoint refused")
+    req = urllib.request.Request(url)
+    with paseo_http.open_credentialed(req, timeout=timeout) as response:
+        raw = response.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise ValueError("response exceeds 1 MiB")
+        return json.loads(raw)
+
+
+def _cache_read(path):
+    return json.loads(path.read_text()) if path.exists() else {"models": {}}
+
+
+def record_media_results(
+    provider,
+    model,
+    *,
+    endpoint,
+    identity,
+    vision=None,
+    audio=None,
+    now=None,
+    cache_path=None,
+):
+    # A definite probe result is only cacheable when the engine and model
+    # identity is complete; otherwise it cannot be safely reused later.
+    if not isinstance(identity, dict) or identity.get("identity_complete") is not True:
+        return False
+    path = Path(cache_path) if cache_path else DEFAULT_CACHE
+    timestamp = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(
+        datetime.timezone.utc
+    )
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _cap._private_parent(path)
+    key = f"{provider}/{model}"
+    with _cap._cache_lock(path):
+        data = _cache_read(path)
+        entries = data.setdefault("models", {})
+        old = entries.get(key, {})
+        same_identity = (
+            old.get("identity") == identity
+            and old.get("endpoint") == endpoint
+            and old.get("probe_revision") == PROBE_REVISION
+        )
+        results = dict(old.get("results", {})) if same_identity else {}
+        for name, outcome in (("vision", vision), ("audio", audio)):
+            if outcome is not None and outcome.passed is not None:
+                results[name] = {
+                    "passed": outcome.passed,
+                    "reason": outcome.reason,
+                    "evidence": outcome.evidence,
+                }
+        if not results:
+            return False
+        entries[key] = {
+            "provider": provider,
+            "model": model,
+            "endpoint": endpoint,
+            "identity": identity,
+            "probe_revision": PROBE_REVISION,
+            "checked_at": timestamp.isoformat(),
+            "expires_at": (timestamp + datetime.timedelta(days=7)).isoformat(),
+            "results": results,
+        }
+        # Reuse the capability cache's private-directory and lock contract, but
+        # keep this media cache in its own file and namespace.
+        payload = json.dumps(data, indent=2, sort_keys=True) + "\n"
+        descriptor, temporary = tempfile.mkstemp(
+            dir=path.parent, prefix=".media-", suffix=".json"
+        )
+        try:
+            os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+    return True
+
+
+def cached_media_evidence(provider, model, *, endpoint, cache_path=None):
+    """Read media evidence for a model, building identity only when cached.
+
+    Routine tier resolution can call this without paying an engine round trip
+    for models that were never qualified.
+    """
+    path = Path(cache_path) if cache_path else DEFAULT_CACHE
+    try:
+        entry = _cache_read(path).get("models", {}).get(f"{provider}/{model}")
+    except Exception:
+        entry = None
+    if not isinstance(entry, dict) or not endpoint:
+        return {"vision": None, "audio": None, "reasons": {}}
+    identity = engine_identity(provider, endpoint, model)
+    return qualified_media(
+        provider, model, endpoint=endpoint, identity=identity, cache_path=path
+    )
+
+
+def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path=None):
+    path = Path(cache_path) if cache_path else DEFAULT_CACHE
+    entry = _cache_read(path).get("models", {}).get(f"{provider}/{model}", {})
+    current = now or datetime.datetime.now(datetime.timezone.utc)
+    reasons = {}
+    valid = (
+        entry.get("provider") == provider
+        and entry.get("model") == model
+        and entry.get("endpoint") == endpoint
+        and entry.get("probe_revision") == PROBE_REVISION
+    )
+    try:
+        valid = valid and datetime.datetime.fromisoformat(entry["expires_at"]) > current
+    except Exception:
+        valid = False
+    cached_identity = entry.get("identity", {})
+    # A partial caller identity cannot establish equivalence with the recorded engine.
+    comparable = {k: v for k, v in cached_identity.items() if k != "identity_complete"}
+    valid = (
+        valid
+        and cached_identity.get("identity_complete") is True
+        and all(k in identity and identity[k] == v for k, v in comparable.items())
+    )
+    results = entry.get("results", {}) if valid else {}
+    out = {}
+    for feature in ("vision", "audio"):
+        value = results.get(feature)
+        out[feature] = (
+            value.get("passed")
+            if isinstance(value, dict) and value.get("passed") in (True, False)
+            else None
+        )
+        if isinstance(value, dict):
+            reasons[feature] = value.get("reason")
+    return {
+        "vision": out["vision"],
+        "audio": out["audio"],
+        "checked_at": entry.get("checked_at") if valid else None,
+        "reasons": reasons,
+    }
