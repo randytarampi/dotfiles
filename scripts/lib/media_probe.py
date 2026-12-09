@@ -757,11 +757,19 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         for k, v in cached_identity.items()
         if k not in {"identity_complete", "actual_size"}
     }
-    valid = (
+    same_identity = (
         valid
         and cached_identity.get("identity_complete") is True
         and caller_complete
         and all(k in identity and identity[k] == v for k, v in comparable.items())
+    )
+    # An incomplete caller identity (an engine outage or a partially observed
+    # build) cannot prove a positive result still applies, but it must also not
+    # erase a recorded negative and silently re-admit a known-bad model.
+    identity_unverifiable = (
+        valid
+        and cached_identity.get("identity_complete") is True
+        and not caller_complete
     )
     results = entry.get("results", {}) if valid else {}
     if not isinstance(results, dict):
@@ -773,8 +781,19 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         feature_valid = False
         if isinstance(value, dict):
             reasons[feature] = value.get("reason")
+            negative = value.get("passed") is False
+            if negative and (same_identity or identity_unverifiable):
+                # A failed behavioural check is retained until the model
+                # identity changes; expiry must not promote it back.
+                reasons[feature] = (
+                    (value.get("reason") or "") + "; negative evidence retained"
+                ).strip("; ")
+                out[feature] = False
+                if value.get("checked_at"):
+                    checked.append(value["checked_at"])
+                continue
             try:
-                feature_valid = (
+                feature_valid = same_identity and (
                     datetime.datetime.fromisoformat(value["expires_at"]) > current
                 )
             except (KeyError, TypeError, ValueError):
