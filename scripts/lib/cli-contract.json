@@ -1770,6 +1770,29 @@
         "shape": "routes|qualify"
       },
       "child_scripts": []
+    },
+    {
+      "path": "scripts/inspect-media.py",
+      "capabilities": [
+        "public",
+        "inspect",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--json",
+        "--intent",
+        "--start",
+        "--duration",
+        "--vision-frames",
+        "--acoustic-samples",
+        "--cache",
+        "--release-derived"
+      ],
+      "positional_operand": "media_file",
+      "child_scripts": []
     }
   ]
 }

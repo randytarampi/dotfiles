@@ -2,6 +2,7 @@
 """Inspect and behaviourally qualify discovered local media routes."""
 
 import argparse
+import logging
 import json
 import sys
 from pathlib import Path
@@ -36,6 +37,7 @@ def main(argv=None):
     qualify.add_argument("--dry-run", action="store_true")
     qualify.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    _logs_to_stderr()
     media_probe.clear_identity_cache()
     if args.command == "routes":
         value = media_routes.resolve_media_routes().as_dict()
@@ -142,6 +144,15 @@ def main(argv=None):
         else "\n".join(_line(x) for x in results)
     )
     return 0 if args.dry_run or any(x.get("stored") for x in results) else 1
+
+
+def _logs_to_stderr():
+    for handler in logging.getLogger().handlers:
+        if (
+            isinstance(handler, logging.StreamHandler)
+            and getattr(handler, "stream", None) is sys.stdout
+        ):
+            handler.setStream(sys.stderr)
 
 
 def _label(value):

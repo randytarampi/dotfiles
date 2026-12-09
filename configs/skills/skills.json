@@ -31,6 +31,10 @@
       {
         "name": "attribution-migration",
         "source": "local"
+      },
+      {
+        "name": "inspect-media",
+        "source": "local"
       }
     ]
   }
