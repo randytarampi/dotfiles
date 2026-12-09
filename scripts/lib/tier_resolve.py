@@ -619,9 +619,14 @@ def resolve_roles_from_list(
             param_count = details.get("param_count")
             if param_count is not None:
                 model["param_count"] = param_count
-            capabilities = set(model.get("capabilities") or []) | set(
-                details.get("capabilities", [])
-            )
+            discovery_caps = set(model.get("capabilities") or [])
+            details_caps = set(details.get("capabilities", []))
+            # Strict code-family admission must not recover optimistic tool
+            # support from the discovery record when the selected-engine
+            # qualification withheld it.
+            if model.get("strict_code_caps"):
+                discovery_caps.discard("tools")
+            capabilities = discovery_caps | details_caps
             # Weight equivalence is not transport equivalence. Retain the
             # legacy bridge only for candidates outside strict admission.
             if not model["strict_code_caps"]:

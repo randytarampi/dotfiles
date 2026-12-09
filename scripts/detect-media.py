@@ -141,14 +141,7 @@ def main(argv=None):
         if args.json
         else "\n".join(_line(x) for x in results)
     )
-    return (
-        0
-        if args.dry_run
-        or any(
-            x.get("vision") is not None or x.get("audio") is not None for x in results
-        )
-        else 1
-    )
+    return 0 if args.dry_run or any(x.get("stored") for x in results) else 1
 
 
 def _label(value):
