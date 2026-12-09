@@ -940,7 +940,23 @@ def test_positive_media_evidence_still_expires(tmp_path):
         ("There is nothing like noise here.", "noise"),
         ("The clip is free of tone.", "tone"),
         ("Zero tone.", "tone"),
+        ("I am unable to hear a tone.", "tone"),
+        ("I am unable to hear any noise.", "noise"),
+        ("I fail to detect a tone.", "tone"),
+        ("I failed to identify noise.", "noise"),
+        ("Nothing audible resembles a tone.", "tone"),
+        ("The tone is inaudible.", "tone"),
     ],
 )
 def test_denial_constructions_are_negated(answer, marker):
     assert mp._marker_state(answer, [marker]) == "negated"
+
+
+def test_failure_words_do_not_negate_an_unrelated_assertion():
+    assert (
+        mp._marker_state(
+            "the deploy failed because the database migration timed out", ["deploy"]
+        )
+        == "positive"
+    )
+    assert mp._marker_state("I fail to detect a tone", ["tone"]) == "negated"

@@ -23,7 +23,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m6"
+PROBE_REVISION = "m8"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -111,6 +111,12 @@ NEGATORS = (
     "no sign of",
     "free of",
     "devoid of",
+    "unable",
+    "fail to",
+    "failed to",
+    "nothing audible",
+    "no audible",
+    "inaudible",
 )
 
 
@@ -124,10 +130,15 @@ def _mentions(answer, markers):
             if index < 0:
                 break
             before = answer[max(0, index - 64) : index]
-            clause = re.split(r"[.;:,!?]|\bthen\b|\band\b", before)[-1]
+            after = answer[index + len(marker) : index + len(marker) + 64]
+            clauses = (
+                re.split(r"[.;:,!?]|\bthen\b|\band\b", before)[-1],
+                re.split(r"[.;:,!?]|\bthen\b|\band\b", after)[0],
+            )
             if any(
                 re.search(r"\b" + re.escape(word) + r"\b", clause, re.IGNORECASE)
                 for word in NEGATORS
+                for clause in clauses
             ):
                 negated = True
             else:
@@ -432,7 +443,11 @@ def load_speech_fixtures(directory=None):
 
 
 def _send_audio(provider, model, endpoint, data, timeout, transport, api_key_env=None):
-    url, body = build_audio_request(endpoint, model, data, thinking_off=True)
+    # Ollama rejects reasoning_effort="off" (valid values are none/minimal/...);
+    # only oMLX uses that switch. Ollama keeps its native think default.
+    url, body = build_audio_request(
+        endpoint, model, data, thinking_off=(provider == "omlx")
+    )
     try:
         answer, error = _answer(*_request(url, body, timeout, transport, api_key_env))
         return answer, error
