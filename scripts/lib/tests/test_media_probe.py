@@ -768,3 +768,86 @@ def test_loopback_rejects_userinfo_and_non_http_schemes():
     assert not mp.is_loopback("http://user:pass@127.0.0.1:11434/v1")
     assert not mp.is_loopback("file:///etc/passwd")
     assert not mp.is_loopback("https://remote.example/v1")
+
+
+def test_negated_markers_do_not_count_as_positive_hearing(monkeypatch):
+    monkeypatch.setattr(
+        mp,
+        "load_speech_fixtures",
+        lambda: (
+            [
+                ("a", b"x", ["deploy", "migration", "retry"]),
+                ("b", b"y", ["quarterly", "revenue", "churn"]),
+            ],
+            None,
+        ),
+    )
+
+    def run(answers):
+        return mp.probe_hearing(
+            "ollama",
+            "m",
+            endpoint="http://localhost/v1",
+            transport=scripted(answers),
+        )
+
+    # "no tone, just noise" must not pass the tone stimulus.
+    tones = run(
+        [
+            "silence",
+            "no tone, just noise",
+            "noise",
+            "tone then noise",
+            "noise then tone",
+            "deploy migration retry",
+            "quarterly revenue churn",
+        ]
+    )
+    assert tones.passed is False
+    # A negated speech marker must not poison a genuine tone answer.
+    tone_ok = run(
+        [
+            "silence",
+            "No speech; only a high-pitched tone",
+            "noise",
+            "tone then noise",
+            "noise then tone",
+            "deploy migration retry",
+            "quarterly revenue churn",
+        ]
+    )
+    assert tone_ok.passed is True
+    # Both positive and negated references to the same event are uninterpretable.
+    ambiguous = run(
+        [
+            "silence",
+            "tone, but no tone",
+            "noise",
+            "tone then noise",
+            "noise then tone",
+            "deploy migration retry",
+            "quarterly revenue churn",
+        ]
+    )
+    assert ambiguous.passed is None
+    # Constant negators do not pass the ordered pair.
+    negated_pair = run(
+        [
+            "silence",
+            "tone",
+            "noise",
+            "There was no tone, then no noise.",
+            "noise then tone",
+            "deploy migration retry",
+            "quarterly revenue churn",
+        ]
+    )
+    assert negated_pair.passed is False
+
+
+def test_audio_request_can_disable_thinking():
+    url, body = mp.build_audio_request(
+        "http://localhost/v1", "m", b"x", thinking_off=True
+    )
+    assert body["think"] is False
+    assert body["reasoning_effort"] == "off"
