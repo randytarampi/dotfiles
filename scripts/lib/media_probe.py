@@ -23,7 +23,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m10"
+PROBE_REVISION = "m11"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -172,6 +172,29 @@ def _mentions(answer, markers):
             else:
                 positive = True
     return positive, negated
+
+
+def _ordered_pair(answer, first_markers, second_markers):
+    """Return True/False/None for explicit before/after or word order."""
+    first = min(_marker_positions(answer, first_markers), default=-1)
+    second = min(_marker_positions(answer, second_markers), default=-1)
+    if first < 0 or second < 0:
+        return False
+    low, high = sorted((first, second))
+    between = answer[low:high].lower()
+    has_after = "after" in between
+    has_before = "before" in between
+    if has_after and has_before:
+        return None
+    if first < second:
+        if has_after:
+            return False
+        return True
+    if has_after:
+        return True
+    if has_before:
+        return False
+    return False
 
 
 def _marker_state(answer, markers):
@@ -532,13 +555,11 @@ def probe_hearing(
             )
             first_markers = TONE_MARKERS if name.startswith("tone") else NOISE_MARKERS
             second_markers = NOISE_MARKERS if name.startswith("tone") else TONE_MARKERS
-            first_pos = min(_marker_positions(answer, first_markers), default=-1)
-            second_pos = min(_marker_positions(answer, second_markers), default=-1)
-            ok = (
-                first_state == "positive"
-                and second_state == "positive"
-                and 0 <= first_pos < second_pos
-            )
+            ordered = _ordered_pair(answer, first_markers, second_markers)
+            if ordered is None:
+                unknown.append(name + ": acoustic order ambiguous")
+                continue
+            ok = first_state == "positive" and second_state == "positive" and ordered
         if ambiguous:
             unknown.append(name + ": ambiguous negated/positive marker")
         elif not ok:
