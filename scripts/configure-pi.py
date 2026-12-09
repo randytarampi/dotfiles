@@ -227,16 +227,35 @@ def local_gateway_targets(identity, bare_local_models=None):
     return ((provider, model),)
 
 
+# Engine vocabulary for models that never consume chat context. Used when an
+# engine publishes a model_type but no chat-type allowlist (Ollama sets
+# `decision` for routing models and reports no type for chat models).
+NON_CHAT_MODEL_TYPES = frozenset(
+    {
+        "audio",
+        "audio_tts",
+        "decision",
+        "embedding",
+        "reranker",
+        "speech",
+        "transcription",
+        "tts",
+    }
+)
+
+
 def chat_capable_local(details, provider):
     """Return whether engine metadata positively identifies a chat model.
 
     Reported capability words are authoritative: a set without ``completion``
     marks a reranker, speech or decision model that must not inherit a chat
     window. When the engine reports no capability words, a reported
-    ``model_type`` is checked against the engine's chat types. Unknown metadata
-    returns True: absence of evidence is not evidence of a non-chat model, and
-    suppressing there would restore Pi's 128K default for the models this
-    contract exists for.
+    ``model_type`` must be one of the engine's chat types; an engine without a
+    chat-type list still rejects the engine vocabulary's explicit non-chat
+    types, so an Ollama decision model with empty capabilities is not mistaken
+    for a chat model. Unknown metadata returns True: absence of evidence is not
+    evidence of a non-chat model, and suppressing there would restore Pi's 128K
+    default for the models this contract exists for.
     """
     capabilities = details.get("capabilities") or []
     if capabilities:
@@ -244,8 +263,10 @@ def chat_capable_local(details, provider):
     engine = resolve_engine(provider) or {}
     chat_types = engine.get("chat_model_types")
     model_type = details.get("model_type")
-    if chat_types and model_type:
+    if model_type and chat_types:
         return model_type in chat_types
+    if model_type:
+        return model_type not in NON_CHAT_MODEL_TYPES
     return True
 
 

@@ -788,6 +788,35 @@ def test_compaction_includes_unknown_native_models(monkeypatch):
         )
 
 
+def test_ollama_decision_model_without_capabilities_is_not_chat():
+    # Ollama has no chat-type allowlist, so an explicit decision type with no
+    # capability words must still be rejected by the shared check.
+    assert not configure_pi.chat_capable_local(
+        {"model_type": "decision", "capabilities": []}, "ollama"
+    )
+    assert configure_pi.chat_capable_local(
+        {"model_type": None, "capabilities": []}, "ollama"
+    )
+
+
+def test_compaction_ignores_ollama_decision_model_without_capabilities(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+    configure_pi._model_details_cache.clear()
+    details = {
+        "lfm3": {"context_length": 1048576, "capabilities": ["completion"]},
+        "strands-decider": {"model_type": "decision", "capabilities": []},
+    }
+    with patch.object(
+        configure_pi,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details[name],
+    ):
+        assert configure_pi._compaction_tokens(
+            ["ollama/lfm3", "ollama/strands-decider"]
+        ) == round(0.33 * 131072)
+
+
 def test_compaction_ignores_non_chat_local_models(monkeypatch):
     monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
