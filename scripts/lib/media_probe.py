@@ -23,7 +23,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m5"
+PROBE_REVISION = "m6"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -81,7 +81,37 @@ class MediaProbeOutcome:
     evidence: tuple = ()
 
 
-NEGATORS = ("no", "not", "without", "cannot", "can't", "don't", "never")
+NEGATORS = (
+    "no",
+    "not",
+    "without",
+    "cannot",
+    "can't",
+    "don't",
+    "never",
+    "none",
+    "neither",
+    "nor",
+    "zero",
+    "isn't",
+    "wasn't",
+    "aren't",
+    "weren't",
+    "doesn't",
+    "didn't",
+    "won't",
+    "wouldn't",
+    "shouldn't",
+    "couldn't",
+    "hasn't",
+    "haven't",
+    "hadn't",
+    "nothing that",
+    "nothing like",
+    "no sign of",
+    "free of",
+    "devoid of",
+)
 
 
 def _mentions(answer, markers):
@@ -96,7 +126,8 @@ def _mentions(answer, markers):
             before = answer[max(0, index - 64) : index]
             clause = re.split(r"[.;:,!?]|\bthen\b|\band\b", before)[-1]
             if any(
-                re.search(r"\b" + re.escape(word) + r"\b", clause) for word in NEGATORS
+                re.search(r"\b" + re.escape(word) + r"\b", clause, re.IGNORECASE)
+                for word in NEGATORS
             ):
                 negated = True
             else:
