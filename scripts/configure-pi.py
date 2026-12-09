@@ -319,16 +319,20 @@ def gateway_model_entry(identity, bare_local_models=None):
 
 
 def _compaction_tokens(local_refs):
-    """Compaction reserve/keep as 33% of the tightest usable local context.
+    """Compaction reserve/keep as 33% of the tightest usable local chat context.
 
     Pi's compaction is a single global block, so one reserve value yields
     different per-model *trigger fractions* (auto-compaction fires when
     contextTokens > contextWindow - reserveTokens). Basing 33% on the smallest
-    effective window -- including models whose native context is unknown and
-    therefore advertise the 32768 fallback -- guarantees the tightest model
+    effective window -- including chat models whose native context is unknown
+    and therefore advertise the 32768 fallback -- guarantees the tightest model
     triggers at ~67% while larger windows get gentler, later triggers. Uses
     the same precedence as the model entries, so a smaller Ollama daemon cap
     also tightens compaction.
+
+    Models the engine metadata identifies as non-chat (speech, reranker,
+    decision) are skipped: they never consume Pi's chat context, and a speech
+    entry's small window must not cut the reserve for every chat model.
     """
     ceiling = configured_client_ceiling(default=None) or DEFAULT_CLIENT_CONTEXT_CAP
     natives = []
@@ -337,8 +341,12 @@ def _compaction_tokens(local_refs):
             provider, model = ref.split("/", 1)
         else:
             provider, model = "ollama", ref
-        native = _native_context(model, provider)
-        natives.append(resolve_effective_context_window(native, provider))
+        details = _model_details(model, provider)
+        if not chat_capable_local(details, provider):
+            continue
+        natives.append(
+            resolve_effective_context_window(details.get("context_length"), provider)
+        )
     base = min(natives) if natives else ceiling
     # Short native windows must never reserve more than the usable context.
     return min(max(1024, round(0.33 * base)), max(1, base // 2))
