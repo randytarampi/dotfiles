@@ -23,7 +23,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m8"
+PROBE_REVISION = "m9"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -81,6 +81,15 @@ class MediaProbeOutcome:
     evidence: tuple = ()
 
 
+POST_NEGATORS = (
+    "inaudible",
+    "not audible",
+    "unable to hear",
+    "not present",
+    "absent",
+    "missing",
+    "silent",
+)
 NEGATORS = (
     "no",
     "not",
@@ -138,7 +147,10 @@ def _mentions(answer, markers):
             if any(
                 re.search(r"\b" + re.escape(word) + r"\b", clause, re.IGNORECASE)
                 for word in NEGATORS
-                for clause in clauses
+                for clause in clauses[:1]
+            ) or any(
+                re.search(r"\b" + re.escape(word) + r"\b", clauses[1], re.IGNORECASE)
+                for word in POST_NEGATORS
             ):
                 negated = True
             else:
@@ -295,7 +307,6 @@ def _answer(status, raw):
             x in text
             for x in (
                 "modality",
-                "input",
                 "does not support audio",
                 "does not support image",
                 "does not support video",
@@ -367,7 +378,10 @@ def probe_sight(
             return MediaProbeOutcome(False if definite else None, error, tuple(answers))
         answers.append(answer)
         other = "blue" if colour == "red" else "red"
-        if colour not in answer or other in answer:
+        if (
+            _marker_state(answer, (colour,)) != "positive"
+            or _marker_state(answer, (other,)) == "positive"
+        ):
             return MediaProbeOutcome(False, f"expected only {colour}", tuple(answers))
     return MediaProbeOutcome(True, "both colours recognized", tuple(answers))
 

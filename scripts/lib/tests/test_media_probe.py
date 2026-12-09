@@ -960,3 +960,19 @@ def test_failure_words_do_not_negate_an_unrelated_assertion():
         == "positive"
     )
     assert mp._marker_state("I fail to detect a tone", ["tone"]) == "negated"
+
+
+def test_a_negator_for_another_event_does_not_negate_tone():
+    assert mp._marker_state("A beep with no speech.", ["beep"]) == "positive"
+    assert mp._marker_state("A beep with no speech.", ["speech"]) == "negated"
+    assert mp._marker_state("The tone is inaudible.", ["tone"]) == "negated"
+
+
+def test_sight_rejects_a_negated_colour_answer():
+    result = mp.probe_sight(
+        "ollama",
+        "m",
+        endpoint="http://localhost/v1",
+        transport=scripted(["not red", "not blue"]),
+    )
+    assert result.passed is False
