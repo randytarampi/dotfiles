@@ -192,7 +192,9 @@ def test_cache_roundtrip_requires_a_complete_matching_identity(tmp_path):
         identity={"endpoint": COMPLETE_ID["endpoint"], "identity_complete": True},
         cache_path=path,
     )
-    assert partial["vision"] is None
+    # A partial caller identity cannot prove a positive result, but a recorded
+    # negative is retained rather than silently promoting the model.
+    assert partial["vision"] is False
     stale = mp.qualified_media(
         "ollama",
         "m",
@@ -249,7 +251,7 @@ def test_recording_under_a_new_identity_discards_old_results(tmp_path):
     assert current["audio"] is True
 
 
-def test_cache_expires_and_never_contains_audio(tmp_path):
+def test_negative_cache_survives_expiry_and_never_contains_audio(tmp_path):
     path = tmp_path / "media.json"
     old = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=8)
     mp.record_media_results(
@@ -269,7 +271,7 @@ def test_cache_expires_and_never_contains_audio(tmp_path):
             identity=COMPLETE_ID,
             cache_path=path,
         )["vision"]
-        is None
+        is False
     )
     text = path.read_text()
     assert "input_audio" not in text and "RIFF" not in text
@@ -397,7 +399,9 @@ def test_unknown_rerun_does_not_refresh_another_feature(tmp_path):
         now=start + datetime.timedelta(days=8),
         cache_path=path,
     )
-    assert result["vision"] is None
+    # The failed vision check is still a rejection; only the fresh positive
+    # audio evidence is admitted.
+    assert result["vision"] is False
     assert result["audio"] is True
 
 
@@ -851,3 +855,76 @@ def test_audio_request_can_disable_thinking():
     )
     assert body["think"] is False
     assert body["reasoning_effort"] == "off"
+
+
+def test_negative_media_evidence_survives_expiry_and_identity_outage(tmp_path):
+    path = tmp_path / "media.json"
+    identity = {
+        "identity_complete": True,
+        "version": "0.40.0",
+        "digest": "sha256:abc",
+        "size": 123,
+    }
+    old = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=8)
+    entry = {
+        "provider": "omlx",
+        "model": "flint",
+        "endpoint": "http://127.0.0.1:11427/v1",
+        "identity": identity,
+        "probe_revision": mp.PROBE_REVISION,
+        "results": {
+            "vision": {
+                "passed": False,
+                "reason": "text-only",
+                "checked_at": old.isoformat(),
+                "expires_at": old.isoformat(),
+            }
+        },
+    }
+    path.write_text(json.dumps({"version": 1, "models": {"omlx/flint": entry}}))
+    path.chmod(0o600)
+    current = mp.qualified_media(
+        "omlx",
+        "flint",
+        endpoint="http://127.0.0.1:11427/v1",
+        identity={**identity, "identity_complete": False},
+        cache_path=path,
+    )
+    assert current["vision"] is False
+    assert "negative evidence retained" in current["reasons"]["vision"]
+
+
+def test_positive_media_evidence_still_expires(tmp_path):
+    path = tmp_path / "media.json"
+    identity = {
+        "identity_complete": True,
+        "id": "qwen",
+        "model_path": "/models/qwen",
+        "estimated_size": 1,
+    }
+    old = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=8)
+    entry = {
+        "provider": "omlx",
+        "model": "qwen",
+        "endpoint": "http://127.0.0.1:11427/v1",
+        "identity": identity,
+        "probe_revision": mp.PROBE_REVISION,
+        "results": {
+            "vision": {
+                "passed": True,
+                "reason": "ok",
+                "checked_at": old.isoformat(),
+                "expires_at": old.isoformat(),
+            }
+        },
+    }
+    path.write_text(json.dumps({"version": 1, "models": {"omlx/qwen": entry}}))
+    path.chmod(0o600)
+    current = mp.qualified_media(
+        "omlx",
+        "qwen",
+        endpoint="http://127.0.0.1:11427/v1",
+        identity=identity,
+        cache_path=path,
+    )
+    assert current["vision"] is None
