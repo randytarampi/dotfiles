@@ -502,6 +502,7 @@ def test_unknown_ollama_cloud_context_defers_to_pi():
 
 
 def test_gateway_local_identity_advertises_effective_window(monkeypatch):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
     configure_pi._model_details_cache.clear()
@@ -515,6 +516,83 @@ def test_gateway_local_identity_advertises_effective_window(monkeypatch):
     assert entry["maxTokens"] == 512
 
 
+def test_gateway_local_identity_defers_to_pi_when_its_engine_gate_is_off(monkeypatch):
+    monkeypatch.delenv("DOTFILES_RUN_OMLX_SETUP", raising=False)
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    with patch.object(configure_pi, "get_model_details") as details:
+        entry = configure_pi.gateway_model_entry("omlx/Qwen4")
+    assert "contextWindow" not in entry
+    details.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        # A reranker whose model_type is outside the engine's chat types.
+        {
+            "context_length": 131072,
+            "model_type": "reranker",
+            "capabilities": ["thinking"],
+        },
+        # A decision model that reports a window but never completion.
+        {
+            "context_length": 128000,
+            "model_type": None,
+            "capabilities": ["decision", "vision", "audio"],
+        },
+        # An engine entry served with a chat type but no completion evidence.
+        {
+            "context_length": 32768,
+            "model_type": "llm",
+            "capabilities": ["thinking"],
+        },
+    ],
+)
+def test_gateway_non_chat_local_identity_defers_to_pi(details, monkeypatch):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    with patch.object(configure_pi, "get_model_details", return_value=details):
+        entry = configure_pi.gateway_model_entry("omlx/helper")
+    assert "contextWindow" not in entry
+    assert "maxTokens" not in entry
+
+
+def test_gateway_local_identity_with_unknown_capabilities_keeps_its_window(
+    monkeypatch,
+):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "model_type": None, "capabilities": []}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
+        entry = configure_pi.gateway_model_entry("omlx/Qwen4")
+    # Unknown metadata is not evidence of a non-chat model.
+    assert entry["contextWindow"] == 200000
+
+
+def test_gateway_local_identity_without_engine_metadata_never_floors_to_32768(
+    monkeypatch, caplog
+):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
+    monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
+    configure_pi._model_details_cache.clear()
+    configure_pi._missing_context_warned.clear()
+    unreachable = {
+        "context_length": None,
+        "max_output_tokens": None,
+        "model_type": None,
+        "capabilities": [],
+    }
+    with patch.object(configure_pi, "get_model_details", return_value=unreachable):
+        with caplog.at_level("WARNING"):
+            entry = configure_pi.gateway_model_entry("omlx/Qwen4")
+    assert "contextWindow" not in entry
+    assert "maxTokens" not in entry
+    assert "omlx/Qwen4" in caplog.text
+
+
 def test_gateway_ollama_identity_keeps_server_cap(monkeypatch):
     monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
@@ -525,7 +603,8 @@ def test_gateway_ollama_identity_keeps_server_cap(monkeypatch):
     assert entry["contextWindow"] == 32768
 
 
-def test_bare_gateway_aliases_derive_from_served_local_identities():
+def test_bare_gateway_aliases_derive_from_served_local_identities(monkeypatch):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     # The served catalogue is the ownership evidence, so a skipped local
     # discovery (--no-local-fallbacks) cannot silently drop the mapping.
     assert configure_pi.bare_local_gateway_models(
@@ -539,9 +618,21 @@ def test_bare_gateway_aliases_derive_from_served_local_identities():
     ) == {"Qwen4": [("omlx", "Qwen4")], "lfm3": [("ollama", "lfm3")]}
 
 
-def test_bare_gateway_aliases_keep_every_engine_candidate():
+def test_bare_gateway_aliases_keep_every_engine_candidate(monkeypatch):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     bare = configure_pi.bare_local_gateway_models({"omlx/qwen", "ollama/qwen"})
     assert sorted(bare["qwen"]) == [("ollama", "qwen"), ("omlx", "qwen")]
+
+
+def test_gateway_bare_alias_without_a_namespaced_sibling_defers_to_pi():
+    configure_pi._model_details_cache.clear()
+    bare = configure_pi.bare_local_gateway_models({"omlx/other"})
+    with patch.object(configure_pi, "get_model_details") as details:
+        entry = configure_pi.gateway_model_entry("qwen", bare)
+    # A bare alias is only owned through its served namespaced identity; never
+    # invent ownership from discovery to paper over a broken catalogue.
+    assert "contextWindow" not in entry
+    details.assert_not_called()
 
 
 def test_gateway_bare_ollama_alias_advertises_effective_window(monkeypatch):
@@ -559,6 +650,7 @@ def test_gateway_bare_ollama_alias_advertises_effective_window(monkeypatch):
 
 
 def test_gateway_bare_omlx_alias_advertises_effective_window(monkeypatch):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
     configure_pi._model_details_cache.clear()
@@ -571,6 +663,7 @@ def test_gateway_bare_omlx_alias_advertises_effective_window(monkeypatch):
 
 
 def test_gateway_bare_alias_served_by_two_engines_takes_the_tightest(monkeypatch):
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
     configure_pi._model_details_cache.clear()
@@ -585,11 +678,11 @@ def test_gateway_bare_alias_served_by_two_engines_takes_the_tightest(monkeypatch
 
 def test_gateway_bare_alias_outside_local_set_defers_to_pi():
     configure_pi._model_details_cache.clear()
-    with patch.object(configure_pi, "_native_context") as native_context:
+    with patch.object(configure_pi, "get_model_details") as details:
         entry = configure_pi.gateway_model_entry("qwen", {})
         assert "contextWindow" not in entry
         assert "maxTokens" not in entry
-    native_context.assert_not_called()
+    details.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -604,13 +697,13 @@ def test_gateway_bare_alias_outside_local_set_defers_to_pi():
 )
 def test_non_local_gateway_identity_defers_to_pi(identity):
     configure_pi._model_details_cache.clear()
-    with patch.object(configure_pi, "_native_context") as native_context:
+    with patch.object(configure_pi, "get_model_details") as details:
         entry = configure_pi.gateway_model_entry(
             identity, {"Whisper-large": [("ollama", "Whisper-large")]}
         )
         assert "contextWindow" not in entry
         assert "maxTokens" not in entry
-    native_context.assert_not_called()
+    details.assert_not_called()
 
 
 def test_local_model_context_remains_capped_by_native_window():
@@ -1137,6 +1230,7 @@ def test_pi_proxy_maps_bare_gateway_twin_to_local_engine(tmp_path, monkeypatch):
     fail this test rather than silently restoring Pi's 128K fallback.
     """
     configure_pi._model_details_cache.clear()
+    monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
     monkeypatch.setattr(
@@ -1145,6 +1239,8 @@ def test_pi_proxy_maps_bare_gateway_twin_to_local_engine(tmp_path, monkeypatch):
         lambda *_args, **_kwargs: {
             "context_length": 1048576,
             "max_output_tokens": 512,
+            "model_type": "vlm",
+            "capabilities": ["completion", "tools"],
         },
     )
     out = _run_pi_main(
