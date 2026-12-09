@@ -15,6 +15,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import wave
 import zlib
 from dataclasses import dataclass
@@ -294,9 +295,8 @@ def _error_body(error):
         return b""
 
 
-def _request(url, body, timeout, transport, api_key_env=None):
-    data = json.dumps(body).encode()
-    headers = {"Content-Type": "application/json", **auth_headers(api_key_env)}
+def _raw_request(url, data, content_type, timeout, transport, api_key_env=None):
+    headers = {"Content-Type": content_type, **auth_headers(api_key_env)}
     if transport:
         return transport(url, data, headers, timeout)
     if not _loopback(url):
@@ -310,6 +310,17 @@ def _request(url, body, timeout, transport, api_key_env=None):
             return response.status, payload
     except urllib.error.HTTPError as error:
         return error.code, _error_body(error)
+
+
+def _request(url, body, timeout, transport, api_key_env=None):
+    return _raw_request(
+        url,
+        json.dumps(body).encode(),
+        "application/json",
+        timeout,
+        transport,
+        api_key_env,
+    )
 
 
 def _answer(status, raw):
@@ -371,43 +382,158 @@ def _answer(status, raw):
         return None, "malformed or empty response"
 
 
+def build_image_request(
+    endpoint,
+    model,
+    png_bytes,
+    prompt=SIGHT_PROMPT,
+    *,
+    max_tokens=300,
+    thinking_off=False,
+):
+    body = {
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": "data:image/png;base64,"
+                            + base64.b64encode(png_bytes).decode("ascii")
+                        },
+                    },
+                ],
+            }
+        ],
+        "temperature": 0,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    if thinking_off:
+        body["reasoning_effort"] = "off"
+    return endpoint.rstrip("/") + "/chat/completions", body
+
+
+def chat_text(endpoint, body, *, transport=None, timeout=30, api_key_env=None):
+    """Send one chat body and return (text, reason); reason is None on success."""
+    try:
+        text, error = _answer(
+            *_request(
+                endpoint.rstrip("/") + "/chat/completions",
+                body,
+                timeout,
+                transport,
+                api_key_env,
+            )
+        )
+    except Exception as exc:
+        return None, str(exc)
+    return text, error
+
+
+def build_transcription_request(
+    endpoint, model, wav_bytes, *, response_format="verbose_json"
+):
+    boundary = "----dotfiles" + uuid.uuid4().hex
+    fields = (("model", model), ("response_format", response_format))
+    parts = [
+        b"--"
+        + boundary.encode()
+        + b"\r\n"
+        + b'Content-Disposition: form-data; name="'
+        + key.encode()
+        + b'"\r\n\r\n'
+        + value.encode()
+        + b"\r\n"
+        for key, value in fields
+    ]
+    parts.append(
+        b"--"
+        + boundary.encode()
+        + b"\r\n"
+        + b'Content-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
+        + b"Content-Type: audio/wav\r\n\r\n"
+        + wav_bytes
+        + b"\r\n"
+    )
+    body = b"".join(parts) + b"--" + boundary.encode() + b"--\r\n"
+    return (
+        endpoint.rstrip("/") + "/audio/transcriptions",
+        body,
+        "multipart/form-data; boundary=" + boundary,
+    )
+
+
+def transcribe_http(
+    endpoint, model, wav_bytes, *, transport=None, timeout=90, api_key_env=None
+):
+    """Transcribe through an OpenAI-compatible endpoint.
+
+    Returns (text, segments, reason). Segments are present only when the
+    endpoint returns them (verbose JSON); diarized labels are not requested
+    because oMLX rejects that format.
+    """
+    url, body, content_type = build_transcription_request(endpoint, model, wav_bytes)
+    try:
+        status, raw = _raw_request(
+            url, body, content_type, timeout, transport, api_key_env
+        )
+    except Exception as exc:
+        return None, None, str(exc)
+    if status < 200 or status >= 300:
+        return None, None, "HTTP " + str(status)
+    try:
+        payload = json.loads(raw)
+    except (ValueError, TypeError):
+        return None, None, "malformed transcription response"
+    if not isinstance(payload, dict):
+        return None, None, "malformed transcription response"
+    text = payload.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return None, None, "empty transcript"
+    segments = []
+    raw_segments = payload.get("segments")
+    if not isinstance(raw_segments, list):
+        raw_segments = []
+    for segment in raw_segments:
+        if not isinstance(segment, dict):
+            continue
+        start = segment.get("start")
+        end = segment.get("end")
+        value = segment.get("text")
+        if (
+            isinstance(start, (int, float))
+            and isinstance(end, (int, float))
+            and isinstance(value, str)
+            and value.strip()
+            and math.isfinite(start)
+            and math.isfinite(end)
+            and start <= end
+        ):
+            segments.append(
+                {
+                    "start": float(start),
+                    "end": float(end),
+                    "text": str(value).strip(),
+                }
+            )
+    return " ".join(text.split()), segments, None
+
+
 def probe_sight(
     provider, model, *, endpoint, transport=None, timeout=15, api_key_env=None
 ):
     answers = []
     for colour, rgb in (("red", (255, 0, 0)), ("blue", (0, 0, 255))):
-        body = {
-            "model": model,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": SIGHT_PROMPT},
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": "data:image/png;base64,"
-                                + base64.b64encode(_png(rgb)).decode("ascii")
-                            },
-                        },
-                    ],
-                }
-            ],
-            "temperature": 0,
-            "max_tokens": 300,
-            "stream": False,
-        }
-        if provider == "omlx":
-            body["reasoning_effort"] = "off"
+        url, body = build_image_request(
+            endpoint, model, _png(rgb), thinking_off=(provider == "omlx")
+        )
         try:
             answer, error = _answer(
-                *_request(
-                    endpoint.rstrip("/") + "/chat/completions",
-                    body,
-                    timeout,
-                    transport,
-                    api_key_env,
-                )
+                *_request(url, body, timeout, transport, api_key_env)
             )
         except Exception as exc:
             return MediaProbeOutcome(None, str(exc))

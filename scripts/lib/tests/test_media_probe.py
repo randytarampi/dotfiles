@@ -1036,3 +1036,119 @@ def test_empty_stored_identity_cannot_match_a_complete_caller(tmp_path):
         cache_path=path,
     )
     assert current["vision"] is None
+
+
+def test_mixed_wav_segments_keep_the_requested_order():
+    cases = dict(mp._stimuli())
+    with wave.open(io.BytesIO(cases["tone then noise"]), "rb") as source:
+        tone_then_noise = source.readframes(source.getnframes())
+    with wave.open(io.BytesIO(cases["tone"]), "rb") as source:
+        tone = source.readframes(source.getnframes())
+    with wave.open(io.BytesIO(cases["noise then tone"]), "rb") as source:
+        noise_then_tone = source.readframes(source.getnframes())
+    assert tone_then_noise[: len(tone)] == tone
+    assert noise_then_tone[-len(tone) :] == tone
+
+
+def test_transcription_request_is_multipart_with_model_and_format():
+    url, body, content_type = mp.build_transcription_request(
+        "http://localhost/v1", "asr", b"RIFF"
+    )
+    assert url.endswith("/audio/transcriptions")
+    assert content_type.startswith("multipart/form-data; boundary=")
+    for needle in (
+        b'name="model"',
+        b"asr",
+        b'name="response_format"',
+        b"verbose_json",
+        b'name="file"',
+        b"RIFF",
+    ):
+        assert needle in body
+
+
+def test_transcribe_http_parses_segments_and_reports_status_errors():
+    responses = [
+        (
+            200,
+            json.dumps(
+                {
+                    "text": "hello world",
+                    "segments": [{"start": 0, "end": 1.0, "text": "hello"}],
+                }
+            ).encode(),
+        ),
+        (400, b"bad request"),
+    ]
+
+    def transport(url, body, headers, timeout):
+        return responses.pop(0)
+
+    text, segments, error = mp.transcribe_http(
+        "http://localhost/v1", "asr", b"x", transport=transport
+    )
+    assert text == "hello world"
+    assert segments == [{"start": 0.0, "end": 1.0, "text": "hello"}]
+    assert error is None
+    text, segments, error = mp.transcribe_http(
+        "http://localhost/v1", "asr", b"x", transport=transport
+    )
+    assert text is None and segments is None and error == "HTTP 400"
+
+
+def test_transcribe_http_sends_the_provider_bearer(monkeypatch):
+    monkeypatch.setenv("OMLX_API_KEY", "token")
+    captured = {}
+
+    def transport(url, body, headers, timeout):
+        captured.update(headers)
+        return 200, b'{"text": "hi"}'
+
+    mp.transcribe_http(
+        "http://localhost/v1",
+        "asr",
+        b"x",
+        transport=transport,
+        api_key_env="OMLX_API_KEY",
+    )
+    assert captured["Authorization"] == "Bearer token"
+
+
+def test_transcribe_http_rejects_a_non_object_payload():
+    def transport(*a):
+        return 200, b"[]"
+
+    text, segments, error = mp.transcribe_http(
+        "http://localhost/v1", "asr", b"x", transport=transport
+    )
+    assert text is None and segments is None and "malformed" in error
+
+
+def test_transcribe_http_drops_non_finite_and_reversed_segments():
+    payload = {
+        "text": "ok",
+        "segments": [
+            {"start": float("nan"), "end": 1, "text": "bad"},
+            {"start": 2, "end": 1, "text": "reversed"},
+            {"start": 0, "end": 1, "text": "good"},
+        ],
+    }
+
+    def transport(*a):
+        return 200, json.dumps(payload).encode()
+
+    text, segments, error = mp.transcribe_http(
+        "http://localhost/v1", "asr", b"x", transport=transport
+    )
+    assert text == "ok" and error is None
+    assert segments == [{"start": 0.0, "end": 1.0, "text": "good"}]
+
+
+def test_numeric_segments_value_is_malformed_not_a_traceback():
+    def transport(*a):
+        return 200, json.dumps({"text": "hi", "segments": 5}).encode()
+
+    text, segments, error = mp.transcribe_http(
+        "http://localhost/v1", "asr", b"x", transport=transport
+    )
+    assert text == "hi" and segments == [] and error is None

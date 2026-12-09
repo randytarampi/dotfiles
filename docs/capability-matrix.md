@@ -64,7 +64,7 @@ Context Mode is an opt-in, default-off native context-management layer (`DOTFILE
 
 ## Local media routes
 
-All configured tools share one capability vocabulary and one inspection command rather than per-tool audio semantics. `scripts/detect-media.py routes --json` reports speech-to-text, text-to-speech, vision and acoustic routes with `qualified`, `unverified` or `unsupported` state; `qualify` writes the identity-bound media cache. Metadata is discovery only, and v1 selects no cloud fallback or gateway alias. See [media.md](media.md).
+All configured tools share one capability vocabulary and one inspection command rather than per-tool audio semantics. `scripts/detect-media.py routes --json` reports speech-to-text, text-to-speech, vision and acoustic routes with `qualified`, `unverified`, `available` or `unsupported` state; `qualify` writes the identity-bound media cache, and `inspect-media.py` composes bounded dialogue, visual and acoustic observations. Metadata is discovery only, and v1 selects no cloud fallback or gateway alias. See [media.md](media.md).
 
 ## Configuration notes
 

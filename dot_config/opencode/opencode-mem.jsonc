@@ -5,7 +5,7 @@
   "webServerPort": 4747,
   "webServerHost": "127.0.0.1",
   "opencodeProvider": "ollama",
-  "opencodeModel": "gemma4:12b-mxfp8",
+  "opencodeModel": "inherit",
   "autoCaptureEnabled": true,
   "memory": {
     "defaultScope": "project"

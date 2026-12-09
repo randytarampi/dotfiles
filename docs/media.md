@@ -20,7 +20,7 @@ Engine metadata is discovery only. A model can advertise `vision` and reject ima
 
 `detect-media.py qualify` writes `~/.local/share/dotfiles/local-capabilities/media.json`, a separate file beside the tool-and-thinking capability cache. The same owner-private directory and lock discipline apply.
 
-An entry is reusable only when its metadata matches (freshness, probe revision, endpoint) and its engine and model identity matches. Identity means the engine version plus the model digest and size for Ollama, or the served identifier, model path and estimated size for oMLX. A caller that cannot supply the complete identity gets `unknown`, not a cached claim. Freshness and expiry are tracked per feature, so a rerun that observes one modality cannot extend another one's evidence, and an unknown rerun writes nothing. Only definite outcomes are written; incomplete identities are not written at all. Cache reads fail closed to `unknown` when the file is malformed or not owner-private.
+An entry is reusable only when its metadata matches (freshness, probe revision, endpoint) and its engine and model identity matches. Identity means the engine version plus the model digest and size for Ollama, or the served identifier, model path and estimated size for oMLX. A caller that cannot supply a complete positive identity cannot claim a cached pass; a recorded negative is retained until the identity changes. Freshness and expiry are tracked per feature, so a rerun that observes one modality cannot extend another one's evidence, and an unknown rerun writes nothing. Only definite outcomes are written; incomplete identities are not written at all. Cache reads fail closed to `unknown` when the file is malformed or not owner-private.
 
 Failed sight evidence may remove a metadata-granted `vision` capability from tier candidates, including `solo`; it never adds a capability that the metadata did not grant. Acoustic failures do not change tier selection; they only remove the acoustic route. An absent or stale cache leaves the route unverified.
 
@@ -31,9 +31,24 @@ Failed sight evidence may remove a metadata-granted `vision` capability from tie
 - Speech to text: a direct oMLX `audio_stt` model first, then `whisper-cli` on `PATH`, otherwise `unsupported`. The v1 report does not select a gateway alias or a cloud model.
 - Text to speech: informational list of discovered `audio_tts` models; synthesis routing stays with the voice and chat-frontend paths.
 - Vision and acoustics: the merged local chat pool, with speech, embedding, reranker and decision models excluded. Qualified routes sort before unverified ones, then by size. Models with failed evidence are omitted.
-- No cloud fallback and no cross-engine failover. `local` is not a privacy boundary by itself: a loopback endpoint can forward to a cloud provider, so the serving engine's own configuration decides. The route report names the engine it found, not a guarantee about what that engine forwards.
+- No cloud fallback and no cross-engine failover. Discovery itself is limited to loopback engines: an engine whose configured endpoint is not local is skipped before any request, so a remote host never receives the provider credential. `local` is not a privacy boundary by itself: a loopback endpoint can forward to a cloud provider, so the serving engine's own configuration decides. The route report names the engine it found, not a guarantee about what that engine forwards.
 
 When an engine or model is missing, the state is `unsupported` or the route is absent; configuration must degrade explicitly rather than selecting a different modality.
+
+## Intent inspection
+
+`scripts/inspect-media.py` turns the route report into bounded observations for a local file. It accepts a path and `--intent dialogue|vision|acoustics|av`:
+
+- Image input supports `vision` only; audio supports `dialogue` or `acoustics`; video supports all four intents.
+- The default window is 30 s from the start and is capped at 60 s. `--start` and `--duration` move it; the command reports the window and the file duration with every result. A window shorter than 0.5 s cannot produce an acoustic sample; the plan says so and a live acoustics/av inspection is incomplete rather than successful.
+- Vision samples three frames by default and acoustics samples up to three 4 s pieces of the window. Timestamps are reported in file time. Audio and visual observations are separate samples and are not frame-accurate alignment.
+- Only `qualified` vision and acoustic routes are dispatched. Discovered speech-to-text is `available` and is used directly; a failed transcription is reported as failed. Missing routes are never replaced with a different modality. `av` requires dialogue, vision and acoustics; a missing arm keeps the served arms and exits 1.
+- Media input must be a local regular file with a supported extension. `ffmpeg` and `ffprobe` run with a file-only protocol whitelist, so playlists and network protocols are refused; images are normalised to PNG before inference.
+- `--dry-run` prints the plan, the selected routes and the planned timestamps without extraction or inference. `--json` prints the bounded digest; `--release-derived` includes the transcript and acoustic descriptions within the serialized budget.
+- Exit status is 0 when every requested arm was served, 1 when an arm was unavailable or failed, and 2 for a usage error.
+- Output withholds the verbatim transcript unless `--release-derived` is explicitly requested; it includes the window, endpoint segment timing, sampled visual descriptions, acoustic timing and lengths, and a limitations list. `--release-derived` adds transcript and acoustic description text, still size-bounded. Nothing is cached: transcripts and media stay ephemeral.
+
+The shared `inspect-media` skill documents the invocation for projected tools. It instructs the agent to report evidence states, the window and sample timestamps, and never to generalise samples to whole-file claims. Tools without the skill can run the same command; there are no per-tool audio semantics.
 
 ## Using it from an agent tool
 
@@ -41,8 +56,8 @@ The command is the shared interface. Tools with projected skills can call it dir
 
 ## Portability and limits
 
-Engine adapters are discovered at runtime, so another machine may have Ollama only, oMLX only, a different model set, or no local engine. The probes do not assume this host's models, names or memory. The committed speech fixtures are synthetic and small so the check can run offline; they are not a quality benchmark. Other operating systems and very small machines are not exercised by this repository's tests.
+Engine adapters are discovered at runtime, so another machine may have Ollama only, oMLX only, a different model set, or no local engine. The probes do not assume this host's models, names or memory. The committed speech fixtures are synthetic and small so the check can run offline; their WAV hashes are verified but the transcript/keyword mapping is hand-authored, not machine-verified. They are not a quality benchmark. Other operating systems and very small machines are not exercised by this repository's tests.
 
-The sight check proves colour recognition at two pixels' worth of evidence, not OCR, diagram reading or fine detail. The hearing check samples short clips; it cannot prove a whole-file transcription, speaker diarization or background-noise performance. Video-with-audio intent composition is a follow-up; until then, video is represented only by the `video` feature slot and must be treated as unsupported.
+The sight check proves colour recognition at two pixels' worth of evidence, not OCR, diagram reading or fine detail. The hearing check samples short clips; it cannot prove a whole-file transcription, speaker diarization or background-noise performance. Video-with-audio composition is implemented as a sampled plan: a 30 s default window capped at 60 s, three frames and up to three 4 s acoustic samples, with dialogue text only on explicit release. It is not native video decoding, a whole-file transcript or frame-accurate alignment.
 
 Tests for this layer use fake transports and never call a live engine or a cloud provider. Acceptance on a real host is recorded separately and does not change the meaning of the committed checks.
