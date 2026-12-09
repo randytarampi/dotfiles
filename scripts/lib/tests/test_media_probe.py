@@ -928,3 +928,19 @@ def test_positive_media_evidence_still_expires(tmp_path):
         cache_path=path,
     )
     assert current["vision"] is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "marker"),
+    [
+        ("There isn't a tone.", "tone"),
+        ("There wasn't any noise.", "noise"),
+        ("It doesn't contain a tone.", "tone"),
+        ("There is nothing that sounds like a tone.", "tone"),
+        ("There is nothing like noise here.", "noise"),
+        ("The clip is free of tone.", "tone"),
+        ("Zero tone.", "tone"),
+    ],
+)
+def test_denial_constructions_are_negated(answer, marker):
+    assert mp._marker_state(answer, [marker]) == "negated"
