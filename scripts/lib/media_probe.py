@@ -9,6 +9,7 @@ import json
 import math
 import os
 import random
+import re
 import struct
 import tempfile
 import urllib.error
@@ -22,7 +23,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m4"
+PROBE_REVISION = "m5"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -80,7 +81,42 @@ class MediaProbeOutcome:
     evidence: tuple = ()
 
 
-def build_audio_request(endpoint, model, wav_bytes):
+NEGATORS = ("no", "not", "without", "cannot", "can't", "don't", "never")
+
+
+def _mentions(answer, markers):
+    """Return (positive, negated) marker evidence with a clause-local negator."""
+    positive = negated = False
+    for marker in markers:
+        start = 0
+        while True:
+            index = answer.find(marker, start)
+            if index < 0:
+                break
+            before = answer[max(0, index - 64) : index]
+            clause = re.split(r"[.;:,!?]|\bthen\b|\band\b", before)[-1]
+            if any(
+                re.search(r"\b" + re.escape(word) + r"\b", clause) for word in NEGATORS
+            ):
+                negated = True
+            else:
+                positive = True
+            start = index + len(marker)
+    return positive, negated
+
+
+def _marker_state(answer, markers):
+    positive, negated = _mentions(answer, markers)
+    if positive and negated:
+        return "ambiguous"
+    if positive:
+        return "positive"
+    if negated:
+        return "negated"
+    return None
+
+
+def build_audio_request(endpoint, model, wav_bytes, *, thinking_off=False):
     url = endpoint.rstrip("/") + "/chat/completions"
     body = {
         "model": model,
@@ -103,6 +139,11 @@ def build_audio_request(endpoint, model, wav_bytes):
         "max_tokens": 200,
         "stream": False,
     }
+    if thinking_off:
+        # oMLX understands reasoning_effort; Ollama's OpenAI-compatible
+        # endpoint ignores unknown fields and uses think for native requests.
+        body["reasoning_effort"] = "off"
+        body["think"] = False
     return url, body
 
 
@@ -360,7 +401,7 @@ def load_speech_fixtures(directory=None):
 
 
 def _send_audio(provider, model, endpoint, data, timeout, transport, api_key_env=None):
-    url, body = build_audio_request(endpoint, model, data)
+    url, body = build_audio_request(endpoint, model, data, thinking_off=True)
     try:
         answer, error = _answer(*_request(url, body, timeout, transport, api_key_env))
         return answer, error
@@ -385,25 +426,51 @@ def probe_hearing(
                 unknown.append(name + ": " + error)
             continue
         evidence.append({"case": name, "answer": answer})
-        speech = any(x in answer for x in SPEECH_MARKERS)
-        silence = any(x in answer for x in SILENCE_MARKERS)
-        audible = any(x in answer for x in TONE_MARKERS + NOISE_MARKERS)
+        speech_state = _marker_state(answer, SPEECH_MARKERS)
+        tone_state = _marker_state(answer, TONE_MARKERS)
+        noise_state = _marker_state(answer, NOISE_MARKERS)
+        silence_state = _marker_state(answer, SILENCE_MARKERS)
+        ambiguous = "ambiguous" in (
+            speech_state,
+            tone_state,
+            noise_state,
+            silence_state,
+        )
+        if speech_state == "positive":
+            fail.append(name)
+            continue
         if name == "silence":
-            ok = silence and not speech and not audible
-        elif name == "tone":
-            ok = not speech and any(x in answer for x in TONE_MARKERS)
-        elif name == "noise":
-            ok = not speech and any(x in answer for x in NOISE_MARKERS)
-        else:
-            a, b = (
-                (TONE_MARKERS, NOISE_MARKERS)
-                if name.startswith("tone")
-                else (NOISE_MARKERS, TONE_MARKERS)
+            ok = (
+                silence_state == "positive"
+                and tone_state != "positive"
+                and noise_state != "positive"
             )
-            ia = min((answer.find(x) for x in a if x in answer), default=-1)
-            ib = min((answer.find(x) for x in b if x in answer), default=-1)
-            ok = ia >= 0 and ib >= 0 and ia < ib and not speech
-        if not ok:
+        elif name == "tone":
+            ok = tone_state == "positive" and noise_state != "positive"
+        elif name == "noise":
+            ok = noise_state == "positive" and tone_state != "positive"
+        else:
+            first_state, second_state = (
+                (tone_state, noise_state)
+                if name.startswith("tone")
+                else (noise_state, tone_state)
+            )
+            first_markers = TONE_MARKERS if name.startswith("tone") else NOISE_MARKERS
+            second_markers = NOISE_MARKERS if name.startswith("tone") else TONE_MARKERS
+            first_pos = min(
+                (answer.find(x) for x in first_markers if x in answer), default=-1
+            )
+            second_pos = min(
+                (answer.find(x) for x in second_markers if x in answer), default=-1
+            )
+            ok = (
+                first_state == "positive"
+                and second_state == "positive"
+                and 0 <= first_pos < second_pos
+            )
+        if ambiguous:
+            unknown.append(name + ": ambiguous negated/positive marker")
+        elif not ok:
             fail.append(name)
     if fixture_error or len(fixtures) < 2:
         unknown.append(
@@ -421,7 +488,10 @@ def probe_hearing(
                     unknown.append(name + ": " + error)
                 continue
             evidence.append({"case": name, "answer": answer})
-            if sum(k in answer for k in keywords) < 3:
+            matched = sum(
+                1 for k in keywords if _marker_state(answer, (k,)) == "positive"
+            )
+            if matched < 3:
                 fail.append(name)
     if fail:
         return MediaProbeOutcome(False, "failed: " + ", ".join(fail), tuple(evidence))
