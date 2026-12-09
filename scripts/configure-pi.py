@@ -197,10 +197,11 @@ def local_gateway_targets(identity, bare_local_models=None):
 
     Gateway identities keep their canonical ``<engine>/<model>`` spelling, so
     the prefix is authoritative. LiteLLM also publishes a bare ``<model>`` twin
-    for every installed local chat model on each active local engine, and a name
-    can be served by more than one engine, so bare aliases resolve to every
-    matching candidate. Cloud stubs and specialized helpers are not chat models
-    and keep Pi's own metadata.
+    beside every local alias on each active local engine, and a name can be
+    served by more than one engine, so bare aliases resolve to every matching
+    candidate. Known specialized name families are a cheap pre-filter; chat
+    capability is settled later against engine metadata. Cloud stubs keep Pi's
+    own metadata, and a gated-off engine is neither contacted nor advertised.
     """
     if (
         not isinstance(identity, str)
@@ -211,14 +212,39 @@ def local_gateway_targets(identity, bare_local_models=None):
     candidates = tuple((bare_local_models or {}).get(identity, ()))
     if candidates:
         return tuple(
-            target for target in candidates if not is_specialized_model_name(target[1])
+            target
+            for target in candidates
+            if not is_specialized_model_name(target[1])
+            and engine_gate_active(target[0])
         )
     provider, separator, model = identity.partition("/")
     if not separator or not model or provider not in LOCAL_ENGINES:
         return ()
-    if is_specialized_model_name(model):
+    if is_specialized_model_name(model) or not engine_gate_active(provider):
         return ()
     return ((provider, model),)
+
+
+def chat_capable_local(details, provider):
+    """Return whether engine metadata positively identifies a chat model.
+
+    Reported capability words are authoritative: a set without ``completion``
+    marks a reranker, speech or decision model that must not inherit a chat
+    window. When the engine reports no capability words, a reported
+    ``model_type`` is checked against the engine's chat types. Unknown metadata
+    returns True: absence of evidence is not evidence of a non-chat model, and
+    suppressing there would restore Pi's 128K default for the models this
+    contract exists for.
+    """
+    capabilities = details.get("capabilities") or []
+    if capabilities:
+        return "completion" in capabilities
+    engine = resolve_engine(provider) or {}
+    chat_types = engine.get("chat_model_types")
+    model_type = details.get("model_type")
+    if chat_types and model_type:
+        return model_type in chat_types
+    return True
 
 
 def bare_local_gateway_models(gateway_models):
@@ -238,6 +264,11 @@ def bare_local_gateway_models(gateway_models):
     return bare
 
 
+# Targets already warned about a missing engine context, so the qualified
+# identity and its bare twin do not log the same warning twice per run.
+_missing_context_warned = set()
+
+
 def gateway_model_entry(identity, bare_local_models=None):
     """Build a Pi model entry for the LiteLLM gateway.
 
@@ -246,17 +277,35 @@ def gateway_model_entry(identity, bare_local_models=None):
     otherwise advertise less than its direct provider entry. Local identities
     therefore carry the same effective window: the tightest of native context,
     the per-host client ceiling and any configured server cap. A bare alias
-    served by several engines takes the tightest candidate. Every other gateway
-    identity omits the override and keeps Pi's metadata.
+    served by several engines takes the tightest candidate.
+
+    An engine that reports no context metadata is never given the 32768
+    unknown-context floor: that is a lookup failure, not a measurement, so the
+    entry keeps Pi's metadata and a warning names the identity. Non-chat engine
+    models and every other gateway identity likewise omit the override.
     """
     entry = model_entry(identity, provider="litellm")
     targets = local_gateway_targets(identity, bare_local_models)
     if not targets:
         return entry
-    windows = [
-        (_model_context_window(model, True, provider), model, provider)
-        for provider, model in targets
-    ]
+    windows = []
+    for provider, model in targets:
+        details = _model_details(model, provider)
+        if details.get("context_length") is None:
+            if (provider, model) not in _missing_context_warned:
+                _missing_context_warned.add((provider, model))
+                logger.warning(
+                    "No engine context metadata for local gateway identity %s/%s; "
+                    "leaving Pi's default window",
+                    provider,
+                    model,
+                )
+            continue
+        if not chat_capable_local(details, provider):
+            continue
+        windows.append((_model_context_window(model, True, provider), model, provider))
+    if not windows:
+        return entry
     entry["contextWindow"] = min(window for window, _, _ in windows)
     entry["maxTokens"] = min(
         resolve_output_tokens(
@@ -805,6 +854,7 @@ def main():
     # Load ~/.env so standalone runs see gate/endpoint vars (OMLX_* etc.);
     # inside make deploy the parent environment already carries them.
     load_env()
+    _missing_context_warned.clear()
     # Refuse explicitly unusable limits before writing any managed output.
     try:
         configured_client_ceiling()
