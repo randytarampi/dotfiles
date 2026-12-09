@@ -759,7 +759,9 @@ def test_small_host_ceiling_is_honoured(monkeypatch, ceiling):
 def test_compaction_uses_tightest_effective_window(monkeypatch):
     monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
     monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "32768")
-    with patch.object(configure_pi, "_native_context", return_value=1048576):
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "capabilities": ["completion"]}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
         # The Ollama model is capped by OLLAMA_CONTEXT_LENGTH even though its
         # native window is larger; Pi's single compaction block follows the
         # tightest advertised model.
@@ -772,14 +774,45 @@ def test_compaction_uses_tightest_effective_window(monkeypatch):
 def test_compaction_includes_unknown_native_models(monkeypatch):
     monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+    configure_pi._model_details_cache.clear()
 
-    def native(model, provider="ollama"):
-        return 1048576 if model == "large" else None
+    def details(model, provider="ollama"):
+        return {
+            "context_length": 1048576 if model == "large" else None,
+            "capabilities": ["completion"],
+        }
 
-    with patch.object(configure_pi, "_native_context", side_effect=native):
+    with patch.object(configure_pi, "get_model_details", side_effect=details):
         assert configure_pi._compaction_tokens(["omlx/large", "omlx/unknown"]) == round(
             0.33 * 32768
         )
+
+
+def test_compaction_ignores_non_chat_local_models(monkeypatch):
+    monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
+    configure_pi._model_details_cache.clear()
+    details = {
+        "Qwen4": {
+            "context_length": 1048576,
+            "model_type": "llm",
+            "capabilities": ["completion"],
+        },
+        "chatterbox-multilingual-v3": {
+            "context_length": 32768,
+            "model_type": "audio_tts",
+            "capabilities": ["audio"],
+        },
+    }
+    with patch.object(
+        configure_pi,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details[name],
+    ):
+        # A speech entry must not halve the reserve for the chat model Pi runs.
+        assert configure_pi._compaction_tokens(
+            ["omlx/Qwen4", "omlx/chatterbox-multilingual-v3"]
+        ) == round(0.33 * 131072)
 
 
 @pytest.mark.parametrize(
@@ -788,7 +821,9 @@ def test_compaction_includes_unknown_native_models(monkeypatch):
 )
 def test_small_host_compaction_does_not_force_eight_k(monkeypatch, ceiling, expected):
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", ceiling)
-    with patch.object(configure_pi, "_native_context", return_value=1048576):
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 1048576, "capabilities": ["completion"]}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
         assert configure_pi._compaction_tokens(["omlx/Qwen4"]) == expected
 
 
@@ -822,7 +857,9 @@ def test_pi_entry_honours_selected_engine_output_cap(monkeypatch):
 
 def test_short_native_window_compaction_never_overreserves(monkeypatch):
     monkeypatch.delenv("DOTFILES_LOCAL_CONTEXT_CEILING", raising=False)
-    with patch.object(configure_pi, "_native_context", return_value=512):
+    configure_pi._model_details_cache.clear()
+    details = {"context_length": 512, "capabilities": ["completion"]}
+    with patch.object(configure_pi, "get_model_details", return_value=details):
         reserve = configure_pi._compaction_tokens(["omlx/short-model"])
     assert 0 < reserve < 512
 
