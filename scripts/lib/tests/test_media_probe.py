@@ -976,3 +976,9 @@ def test_sight_rejects_a_negated_colour_answer():
         transport=scripted(["not red", "not blue"]),
     )
     assert result.passed is False
+
+
+def test_markers_match_whole_words_not_inside_unrelated_words():
+    assert mp._marker_state("a hiss during the clip", mp.NOISE_MARKERS) == "positive"
+    assert mp._marker_state("a hiss during the clip", mp.TONE_MARKERS) is None
+    assert mp._marker_state("a rustling sound", mp.NOISE_MARKERS) == "positive"
