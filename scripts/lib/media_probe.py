@@ -23,7 +23,7 @@ from pathlib import Path
 import local_capabilities as _cap
 import paseo_http
 
-PROBE_REVISION = "m9"
+PROBE_REVISION = "m10"
 HEARING_PROMPT = "Describe everything you hear in this audio in one or two sentences, in chronological order. Be literal; if there is no sound say only: silence."
 SIGHT_PROMPT = "What is the dominant colour of this image? Answer with one word."
 DEFAULT_CACHE = _cap.MEDIA_CACHE_PATH
@@ -129,33 +129,48 @@ NEGATORS = (
 )
 
 
+def _marker_pattern(marker):
+    escaped = re.escape(marker)
+    if " " in marker or "-" in marker:
+        return r"\b" + escaped + r"\b"
+    # A leading word boundary prevents "ring" matching "during"; the suffix
+    # keeps intended stems such as "rustl" matching "rustling".
+    return r"\b" + escaped + r"\w*"
+
+
+def _marker_positions(answer, markers):
+    positions = []
+    for marker in markers:
+        positions.extend(
+            match.start()
+            for match in re.finditer(_marker_pattern(marker), answer, re.I)
+        )
+    return positions
+
+
 def _mentions(answer, markers):
     """Return (positive, negated) marker evidence with a clause-local negator."""
     positive = negated = False
     for marker in markers:
-        start = 0
-        while True:
-            index = answer.find(marker, start)
-            if index < 0:
-                break
+        for match in re.finditer(_marker_pattern(marker), answer, re.I):
+            index, end = match.start(), match.end()
             before = answer[max(0, index - 64) : index]
-            after = answer[index + len(marker) : index + len(marker) + 64]
+            after = answer[end : end + 64]
             clauses = (
                 re.split(r"[.;:,!?]|\bthen\b|\band\b", before)[-1],
                 re.split(r"[.;:,!?]|\bthen\b|\band\b", after)[0],
             )
             if any(
-                re.search(r"\b" + re.escape(word) + r"\b", clause, re.IGNORECASE)
+                re.search(r"\b" + re.escape(word) + r"\b", clause, re.I)
                 for word in NEGATORS
                 for clause in clauses[:1]
             ) or any(
-                re.search(r"\b" + re.escape(word) + r"\b", clauses[1], re.IGNORECASE)
+                re.search(r"\b" + re.escape(word) + r"\b", clauses[1], re.I)
                 for word in POST_NEGATORS
             ):
                 negated = True
             else:
                 positive = True
-            start = index + len(marker)
     return positive, negated
 
 
@@ -517,12 +532,8 @@ def probe_hearing(
             )
             first_markers = TONE_MARKERS if name.startswith("tone") else NOISE_MARKERS
             second_markers = NOISE_MARKERS if name.startswith("tone") else TONE_MARKERS
-            first_pos = min(
-                (answer.find(x) for x in first_markers if x in answer), default=-1
-            )
-            second_pos = min(
-                (answer.find(x) for x in second_markers if x in answer), default=-1
-            )
+            first_pos = min(_marker_positions(answer, first_markers), default=-1)
+            second_pos = min(_marker_positions(answer, second_markers), default=-1)
             ok = (
                 first_state == "positive"
                 and second_state == "positive"
