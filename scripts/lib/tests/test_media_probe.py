@@ -982,3 +982,22 @@ def test_markers_match_whole_words_not_inside_unrelated_words():
     assert mp._marker_state("a hiss during the clip", mp.NOISE_MARKERS) == "positive"
     assert mp._marker_state("a hiss during the clip", mp.TONE_MARKERS) is None
     assert mp._marker_state("a rustling sound", mp.NOISE_MARKERS) == "positive"
+
+
+def test_acoustic_order_uses_explicit_before_after():
+    assert (
+        mp._ordered_pair("a beep after the noise", mp.TONE_MARKERS, mp.NOISE_MARKERS)
+        is False
+    )
+    assert (
+        mp._ordered_pair("a beep before the noise", mp.TONE_MARKERS, mp.NOISE_MARKERS)
+        is True
+    )
+    assert (
+        mp._ordered_pair("a beep, then noise", mp.TONE_MARKERS, mp.NOISE_MARKERS)
+        is True
+    )
+    assert (
+        mp._ordered_pair("noise followed by a beep", mp.TONE_MARKERS, mp.NOISE_MARKERS)
+        is False
+    )
