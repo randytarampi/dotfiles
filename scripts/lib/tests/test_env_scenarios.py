@@ -79,7 +79,9 @@ def run_configure(home, **values):
         env=env,
         capture_output=True,
         text=True,
-        timeout=30,
+        # The configuration-only scenario now includes the media/skill
+        # generation passes; allow a loaded developer machine more headroom.
+        timeout=120,
     )
     # The allowlisted environment is the isolation boundary: successful runs
     # must never reference the real home. Crash tracebacks legitimately cite

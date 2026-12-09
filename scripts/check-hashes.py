@@ -87,6 +87,8 @@ NON_TRACKED_SCRIPTS = {
     "scripts/migrate-env-sections.py",  # Owner-only I2 CLI; never a chezmoi deploy input
     "scripts/detect-media.py",  # On-demand owner-gated media inspection; never a deployed config input
     "scripts/lib/media_routes.py",  # Library of the on-demand media inspection command
+    "scripts/inspect-media.py",  # On-demand owner-gated media intent CLI; never a deployed config input
+    "scripts/lib/media_intents.py",  # Library of the on-demand media intent CLI
 }
 
 # Hash trigger pattern: # <path>: {{ include "<path>" | sha256sum }}
