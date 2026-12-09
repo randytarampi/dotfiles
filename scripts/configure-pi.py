@@ -201,7 +201,9 @@ def local_gateway_targets(identity, bare_local_models=None):
     served by more than one engine, so bare aliases resolve to every matching
     candidate. Known specialized name families are a cheap pre-filter; chat
     capability is settled later against engine metadata. Cloud stubs keep Pi's
-    own metadata, and a gated-off engine is neither contacted nor advertised.
+    own metadata, and a gated-off engine is never contacted or given a window —
+    the identity itself stays in the gateway list because the served catalogue,
+    not the local gate, decides what Pi can select.
     """
     if (
         not isinstance(identity, str)
