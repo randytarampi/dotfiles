@@ -150,3 +150,47 @@ def test_omlx_opt_out_uses_lightweight_before_librarian(monkeypatch):
     )
     monkeypatch.setenv("DOTFILES_USE_LOCAL_OMLX", "false")
     assert resolve(voice) == "ollama/small"
+
+
+def test_ollama_unknown_does_not_hide_enabled_omlx_voice(monkeypatch):
+    voice = load_script()
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "false")
+    monkeypatch.setenv("DOTFILES_USE_LOCAL_OMLX", "true")
+    monkeypatch.setattr(
+        voice,
+        "iter_engine_discovery",
+        lambda provider: type(
+            "Discovery",
+            (),
+            {
+                "status": "unknown_error" if provider == "ollama" else "ok_models",
+                "records": (
+                    ()
+                    if provider == "ollama"
+                    else (record("resident", "omlx", loaded=True),)
+                ),
+                "reason": "test",
+            },
+        )(),
+    )
+    monkeypatch.setattr(
+        voice, "engine_gate_active", lambda provider: provider == "omlx"
+    )
+    monkeypatch.setattr(voice, "resolve_roles_from_list", lambda *_a, **_kw: {})
+    monkeypatch.setattr(
+        voice.tier_registry, "apply_placeholder_overrides", lambda *_a: None
+    )
+    monkeypatch.setattr(
+        voice.tier_registry,
+        "materialize_role_models",
+        lambda *_a, **_kw: {},
+    )
+    monkeypatch.setattr(voice, "_voice_llm_capable", lambda _ref: True)
+    monkeypatch.setattr(
+        voice, "local_endpoint_for", lambda *_: ("http://127.0.0.1:11434/v1", None)
+    )
+    monkeypatch.setattr(
+        voice, "_render_locator", lambda locator: {"model": locator.selection.model}
+    )
+    selected = voice._resolve_local_voice_model({}, "local", {}, {}, 0)
+    assert selected[0] == "omlx/resident"

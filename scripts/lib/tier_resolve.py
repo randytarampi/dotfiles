@@ -450,7 +450,8 @@ def resolve_roles_from_list(
             if isinstance(model, dict)
             else set()
         )
-        if record_type in SPEECH_MODEL_TYPES or (
+        effective_type = str(details.get("model_type") or record_type or "").lower()
+        if effective_type in SPEECH_MODEL_TYPES or (
             SPEECH_CAPABILITIES & record_capabilities
         ):
             continue
