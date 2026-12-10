@@ -6,6 +6,7 @@ import copy
 import logging
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -62,6 +63,23 @@ def _bounded(result, release_derived):
         path_value = str(data.get("path") or "")
         data["path_chars"] = len(path_value)
         data["path"] = "<withheld>"
+        dialogue = data.get("dialogue")
+        if isinstance(dialogue, dict) and dialogue.get("error"):
+            dialogue["error_chars"] = len(str(dialogue["error"]))
+            dialogue["error"] = None
+            dialogue["error_code"] = "inspection_failed"
+        for key in ("vision", "acoustics"):
+            for observation in data.get(key) or []:
+                if observation.get("error"):
+                    observation["error_chars"] = len(str(observation["error"]))
+                    observation["error"] = None
+                    observation["error_code"] = "inspection_failed"
+        if data.get("limitations"):
+            data["limitations_count"] = len(data["limitations"])
+            data["limitations"] = [
+                "Diagnostics withheld; rerun with --release-derived after owner "
+                "consent for details."
+            ]
         for observation in data.get("acoustics") or []:
             description = observation.get("description")
             observation["description_chars"] = (
@@ -74,6 +92,29 @@ def _bounded(result, release_derived):
                 len(description) if isinstance(description, str) else 0
             )
             observation["description"] = None
+        original_path = str(data.get("path") or "")
+
+        def _redact_string(value):
+            if not isinstance(value, str):
+                return value
+            if original_path and original_path in value:
+                return "<withheld>"
+            return re.sub(r"(?:/[\w.@+-]+){2,}", "<path>", value)
+
+        for key in ("vision", "acoustics"):
+            for observation in data.get(key) or []:
+                if observation.get("error"):
+                    observation["error"] = "error"
+                for field in ("description", "error"):
+                    if isinstance(observation.get(field), str):
+                        observation[field] = _redact_string(observation[field])
+        if isinstance(data.get("dialogue"), dict):
+            for field in ("error",):
+                if isinstance(data["dialogue"].get(field), str):
+                    data["dialogue"][field] = _redact_string(data["dialogue"][field])
+        data["limitations"] = [
+            _redact_string(item) for item in data.get("limitations") or []
+        ]
         data["derived_evidence_released"] = False
         data["derived_evidence_note"] = (
             "Transcript and full descriptions withheld; rerun with "
@@ -147,7 +188,11 @@ def _bounded(result, release_derived):
         data.clear()
         data.update(
             {
-                "path": str(result.get("path", ""))[:120],
+                "path": (
+                    str(result.get("path", ""))[:120]
+                    if release_derived
+                    else "<withheld>"
+                ),
                 "kind": result.get("kind"),
                 "intent": result.get("intent"),
                 "ok": False,
@@ -291,6 +336,16 @@ def main(argv=None):
     if args.vision_frames < 1 or args.acoustic_samples < 1:
         parser.error("--vision-frames and --acoustic-samples must be at least 1")
     _logs_to_stderr()
+    release_derived = (
+        args.release_derived and os.environ.get("DOTFILES_MEDIA_RELEASE") == "1"
+    )
+    if args.release_derived and not release_derived:
+        print(
+            "inspect-media: --release-derived requires DOTFILES_MEDIA_RELEASE=1 "
+            "(owner authorization)",
+            file=sys.stderr,
+        )
+        return 2
     try:
         result = media_intents.inspect_media(
             args.path,
@@ -303,18 +358,17 @@ def main(argv=None):
             dry_run=args.dry_run,
         )
     except media_intents.MediaIntentError as exc:
-        print(f"inspect-media: {exc}", file=sys.stderr)
+        if release_derived:
+            print(f"inspect-media: {exc}", file=sys.stderr)
+        else:
+            print("inspect-media: invalid media request", file=sys.stderr)
         return 2
     except media_intents.MediaRuntimeError as exc:
-        print(f"inspect-media: {exc}", file=sys.stderr)
+        if release_derived:
+            print(f"inspect-media: {exc}", file=sys.stderr)
+        else:
+            print("inspect-media: media inspection failed", file=sys.stderr)
         return 1
-    if args.release_derived and os.environ.get("DOTFILES_MEDIA_RELEASE") != "1":
-        print(
-            "inspect-media: --release-derived requires DOTFILES_MEDIA_RELEASE=1 "
-            "(owner authorization)",
-            file=sys.stderr,
-        )
-        return 2
     result = _bounded(result, args.release_derived)
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))

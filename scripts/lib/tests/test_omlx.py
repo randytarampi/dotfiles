@@ -21,6 +21,18 @@ import opencode_config
 import tier_resolve
 
 
+def _local_discovery(*names):
+    return type(
+        "Discovery",
+        (),
+        {
+            "status": "ok_models",
+            "records": tuple({"name": name, "model_type": "llm"} for name in names),
+            "reason": "test inventory",
+        },
+    )()
+
+
 def test_mellum_model_is_classified_as_code_gen():
     model = {"name": "mellum-6b-mlx-4bit", "provider": "ollama"}
     details = {
@@ -949,9 +961,16 @@ def test_configure_opencode_gate_keeps_inventory_when_catalogue_unavailable(
 
 
 def test_opencode_slim_output_routes_every_inventory_selection_and_direct_mode_is_canonical(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
     configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda *_: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("fixture-model"),
+    )
     providers = (
         "openai",
         "ollama-cloud",
@@ -995,7 +1014,15 @@ def test_opencode_slim_output_routes_every_inventory_selection_and_direct_mode_i
             routed["council"]["presets"]["active"]["alpha"]["model"],
             *routed["_tiers"]["active"]["fallback"]["orchestrator"],
         ]
-        assert routed_refs == [f"litellm/{ref}" for ref in refs]
+        assert routed_refs == [
+            "litellm/openai/fixture-model",
+            "litellm/ollama-cloud/fixture-model",
+            "litellm/google/fixture-model",
+            "litellm/openrouter/fixture-model",
+            "litellm/opencode/fixture-model",
+            "omlx/fixture-model",
+            "ollama/fixture-model",
+        ]
         assert routed["skills"] == ["frontend/design"]
         wrapped_slim = {"roles": {"x": {"model": "litellm/openai/fixture-model"}}}
         assert (
@@ -1061,45 +1088,27 @@ def test_opencode_slim_gate_does_not_return_raw_gateway_selection(
         )
 
 
-def test_opencode_slim_gateway_refuses_existing_local_direct_selection(
-    tmp_path, monkeypatch, caplog
+def test_opencode_slim_gateway_keeps_existing_local_direct_selection(
+    tmp_path, monkeypatch
 ):
     configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
-    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
-    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    key = tmp_path / ".local/share/litellm/clients/opencode.key"
-    key.parent.mkdir(parents=True)
-    key.write_text("test-key")
-    selection = "omlx/existing-model"
-    config = {"providers": {"litellm": {"models": {}}}}
-    with pytest.raises(
-        RuntimeError,
-        match=r"UNRESOLVED.*omlx/existing-model.*Re-run generation once the alias exists",
-    ):
-        configure_opencode.apply_litellm_slim_gate(
-            {"roles": {"x": {"model": selection}}},
-            config,
-            {"roles": {"x": {"model": selection}}},
-        )
-    with pytest.raises(RuntimeError, match="no LiteLLM gateway alias"):
-        configure_opencode.apply_litellm_slim_gate(
-            {"roles": {"x": {"model": "omlx/new-model"}}}, config
-        )
-
-
-def test_opencode_slim_gateway_alias_key_absent_fails_closed(tmp_path, monkeypatch):
-    configure_opencode = _load_script(
-        "configure_opencode_key_absent", "configure-opencode.py"
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda *_: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("existing-model", "new-model"),
     )
     monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
     monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
-    with pytest.raises(RuntimeError, match="no LiteLLM gateway alias"):
-        configure_opencode.apply_litellm_slim_gate(
-            {"roles": {"x": {"model": "omlx/absent"}}},
-            {"providers": {"litellm": {"models": {}}}},
-        )
+    selection = "omlx/existing-model"
+    config = {"providers": {"litellm": {"models": {}}}}
+    slim = {"roles": {"x": {"model": selection}}}
+    assert configure_opencode.apply_litellm_slim_gate(slim, config, slim) == slim
+    assert configure_opencode.apply_litellm_slim_gate(
+        {"roles": {"x": {"model": "omlx/new-model"}}}, config
+    ) == {"roles": {"x": {"model": "omlx/new-model"}}}
 
 
 def test_opencode_slim_gateway_installs_existing_local_model_alias(
@@ -1107,6 +1116,13 @@ def test_opencode_slim_gateway_installs_existing_local_model_alias(
 ):
     configure_opencode = _load_script(
         "configure_opencode_alias", "configure-opencode.py"
+    )
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("existing-model"),
     )
     monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
     monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
@@ -1119,7 +1135,7 @@ def test_opencode_slim_gateway_installs_existing_local_model_alias(
         {"providers": {"litellm": {"models": {"x": {"id": "omlx/existing-model"}}}}},
         {"roles": {"x": {"model": "omlx/existing-model"}}},
     )
-    assert routed["roles"]["x"]["model"] == "litellm/omlx/existing-model"
+    assert routed["roles"]["x"]["model"] == "omlx/existing-model"
 
 
 def test_opencode_slim_wrapped_gateway_alias_unwraps_uniquely(tmp_path, monkeypatch):
@@ -2002,7 +2018,9 @@ def test_opencode_tier_staging_is_private_and_staging_dir_is_private(
     assert "staged-secret" in observed["contents"]
 
 
-def test_opencode_tier_staging_refuses_previous_local_owner(monkeypatch, tmp_path):
+def test_opencode_tier_staging_fails_closed_on_discarded_provider_blocks(
+    monkeypatch, tmp_path
+):
     script = _load_script("configure_opencode_staging", "configure-opencode.py")
     tier = _load_script("configure_opencode_tier", "configure-opencode-tier.py")
     previous = {"agents": {"observer": {"model": "omlx/offline-model"}}}
@@ -2028,8 +2046,7 @@ def test_opencode_tier_staging_refuses_previous_local_owner(monkeypatch, tmp_pat
 
     monkeypatch.setattr(script.subprocess, "run", run_tier)
     with pytest.raises(
-        RuntimeError,
-        match=r"UNRESOLVED.*omlx/offline-model.*Re-run generation once the alias exists",
+        RuntimeError, match="engine gate|not an installed|loopback engine endpoint"
     ):
         script.prepare_tier_candidate(
             str(tmp_path),
@@ -2038,7 +2055,6 @@ def test_opencode_tier_staging_refuses_previous_local_owner(monkeypatch, tmp_pat
             previous,
         )
     assert previous_bytes == json.dumps(previous).encode()
-    assert not (tmp_path / "oh-my-opencode-slim.json").exists()
 
 
 def test_prepare_tier_candidate_seeds_staging_with_base_slim(monkeypatch, tmp_path):
@@ -2511,11 +2527,18 @@ def test_opencode_inventory_seeds_allowlisted_dormant_owners(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("owner", ["ollama", "omlx", "llamacpp"])
-def test_opencode_slim_refuses_local_engine_selections_without_alias(
+def test_opencode_slim_keeps_unserved_local_engine_selections_direct(
     owner, tmp_path, monkeypatch
 ):
-    """Refuse local-engine selections when the gateway has no alias."""
+    """Local engines are direct endpoints even when the gateway omits them."""
     configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("fixture-model"),
+    )
     key = tmp_path / ".local/share/litellm/clients/opencode.key"
     key.parent.mkdir(parents=True)
     key.write_text("test-key")
@@ -2525,8 +2548,29 @@ def test_opencode_slim_refuses_local_engine_selections_without_alias(
     slim = {"roles": {"observer": {"model": f"{owner}/fixture-model"}}}
     consumer = {"providers": {"litellm": {"models": {}}}}
 
-    with pytest.raises(RuntimeError, match="UNRESOLVED"):
-        configure_opencode.apply_litellm_slim_gate(slim, consumer, previous_slim=slim)
+    if owner == "llamacpp":
+        # No llama.cpp engine block exists to materialise, so this cannot be
+        # made resolvable; fail closed instead of preserving a dead selection.
+        with pytest.raises(
+            RuntimeError,
+            match="no loopback (engine endpoint|provider block)|engine gate",
+        ):
+            configure_opencode.apply_litellm_slim_gate(
+                slim, consumer, previous_slim=slim
+            )
+        return
+    routed = configure_opencode.apply_litellm_slim_gate(
+        slim, consumer, previous_slim=slim
+    )
+    assert routed["roles"] == slim["roles"]
+    assert configure_opencode.url_is_loopback(
+        consumer["providers"][owner]["settings"]["baseURL"]
+    )
+    wrapped = {"roles": {"observer": {"model": f"litellm/{owner}/fixture-model"}}}
+    with pytest.raises(RuntimeError):
+        configure_opencode.apply_litellm_slim_gate(
+            wrapped, consumer, previous_slim=slim
+        )
 
 
 def test_configure_opencode_local_provider_emits_modalities():
@@ -3819,7 +3863,7 @@ def test_native_context_and_output_alias_reach_pi_and_opencode(monkeypatch):
         patch.object(
             configure_opencode,
             "local_provider_block",
-            side_effect=lambda provider, models: {"models": models},
+            side_effect=lambda provider, models, **kwargs: {"models": models},
         ),
     ):
         open_provider = configure_opencode.build_local_provider(
@@ -3947,6 +3991,273 @@ def test_qualified_cache_preserves_tools_for_strict_family(tmp_path, monkeypatch
         ):
             stale = tier_resolve.get_model_details("Qwen4-35B-A3B-oQ4e-mtp", "omlx")
     assert "tools" not in set(stale["capabilities"])
+
+
+def test_opencode_slim_gateway_keeps_an_unserved_local_selection_direct(
+    tmp_path, monkeypatch
+):
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("local-only"),
+    )
+    config = {
+        "providers": {
+            "litellm": {
+                "models": {"openai/fixture-model": {"id": "openai/fixture-model"}}
+            }
+        }
+    }
+    slim = {"roles": {"orchestrator": {"model": "omlx/local-only"}}}
+    with patch.dict(
+        os.environ,
+        {
+            "DOTFILES_USE_LITELLM_PROXY": "1",
+            "DOTFILES_RUN_LITELLM_SETUP": "1",
+            "HOME": str(tmp_path),
+        },
+        clear=False,
+    ):
+        assert configure_opencode.apply_litellm_slim_gate(slim, config) == slim
+        wrapped = {"roles": {"orchestrator": {"model": "litellm/omlx/local-only"}}}
+        with pytest.raises(RuntimeError):
+            configure_opencode.apply_litellm_slim_gate(wrapped, config)
+
+
+def test_apply_litellm_client_gate_keeps_local_provider_blocks(tmp_path, monkeypatch):
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("test-key")
+    config = {
+        "providers": {
+            "ollama": {"name": "Ollama", "models": {"local": {"name": "local"}}},
+            "openai": {"models": {"gpt-x": {"name": "GPT X"}}},
+        }
+    }
+    monkeypatch.setattr(
+        configure_opencode, "get_models", lambda *a, **k: {"openai/gpt-x"}
+    )
+    monkeypatch.setattr(
+        configure_opencode,
+        "resolve_alias",
+        lambda *a, **k: {
+            "model": "litellm/openai/gpt-x",
+            "base_url": "http://127.0.0.1:4000/v1",
+            "api_key": "{file:" + str(key) + "}",
+        },
+    )
+    with patch.dict(
+        os.environ,
+        {
+            "DOTFILES_USE_LITELLM_PROXY": "1",
+            "DOTFILES_RUN_LITELLM_SETUP": "1",
+            "HOME": str(tmp_path),
+        },
+        clear=False,
+    ):
+        configure_opencode.apply_litellm_client_gate(config)
+    assert config["providers"]["ollama"] == {
+        "name": "Ollama",
+        "models": {"local": {"name": "local"}},
+    }
+    assert "litellm" in config["providers"]
+
+
+def test_local_provider_block_is_completed_and_second_model_is_registered(
+    tmp_path, monkeypatch
+):
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("model-a", "model-b"),
+    )
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("test-key")
+    base = local_engines.local_endpoint_for("omlx", "openai")[0]
+    config = {
+        "providers": {
+            "omlx": {
+                "name": "oMLX",
+                "package": "@ai-sdk/openai-compatible",
+                "settings": {"baseURL": base},
+                "models": {},
+            }
+        },
+        "disabled_providers": [],
+    }
+    slim = {
+        "roles": {
+            "a": {"model": "omlx/model-a"},
+            "b": {"model": "omlx/model-b"},
+        }
+    }
+    with patch.dict(
+        os.environ,
+        {
+            "DOTFILES_USE_LITELLM_PROXY": "1",
+            "DOTFILES_RUN_LITELLM_SETUP": "1",
+            "HOME": str(tmp_path),
+        },
+        clear=False,
+    ):
+        configure_opencode.apply_litellm_slim_gate(slim, config)
+    block = config["providers"]["omlx"]
+    assert block["package"] == "@ai-sdk/openai-compatible"
+    assert set(block["models"]) == {"model-a", "model-b"}
+    assert config["disabled_providers"] == []
+
+
+def _direct_gate_config(tmp_path, monkeypatch, discovery, *, disabled=None):
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda *_: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda *_: True)
+    monkeypatch.setattr(
+        configure_opencode, "iter_engine_discovery", lambda *_: discovery
+    )
+    return configure_opencode, {
+        "providers": {"litellm": {"models": {}}},
+        "disabled_providers": list(disabled or []),
+    }
+
+
+def test_direct_local_requires_a_discovered_installed_model(tmp_path, monkeypatch):
+    configure_opencode, config = _direct_gate_config(
+        tmp_path, monkeypatch, _local_discovery("other-model")
+    )
+    with pytest.raises(
+        RuntimeError, match="engine gate|not an installed|loopback engine endpoint"
+    ):
+        configure_opencode.apply_litellm_slim_gate(
+            {"roles": {"x": {"model": "omlx/absent"}}}, config
+        )
+
+
+@pytest.mark.parametrize("selection", ["ollama/foo:cloud", "omlx/foo-cloud"])
+def test_direct_local_rejects_cloud_stubs(tmp_path, monkeypatch, selection):
+    configure_opencode, config = _direct_gate_config(
+        tmp_path, monkeypatch, _local_discovery()
+    )
+    with pytest.raises(RuntimeError, match="cloud stub"):
+        configure_opencode.apply_litellm_slim_gate(
+            {"roles": {"x": {"model": selection}}}, config
+        )
+
+
+def test_direct_local_fails_closed_for_unavailable_discovery(tmp_path, monkeypatch):
+    discovery = type(
+        "Discovery", (), {"status": "unknown_error", "records": (), "reason": "down"}
+    )()
+    configure_opencode, config = _direct_gate_config(tmp_path, monkeypatch, discovery)
+    with pytest.raises(RuntimeError, match="cannot verify installed models"):
+        configure_opencode.apply_litellm_slim_gate(
+            {"roles": {"x": {"model": "omlx/model"}}}, config
+        )
+
+
+def test_direct_local_fails_closed_for_a_disabled_provider(tmp_path, monkeypatch):
+    configure_opencode, config = _direct_gate_config(
+        tmp_path, monkeypatch, _local_discovery("model"), disabled=["omlx"]
+    )
+    with pytest.raises(RuntimeError, match="disabled provider"):
+        configure_opencode.apply_litellm_slim_gate(
+            {"roles": {"x": {"model": "omlx/model"}}}, config
+        )
+
+
+def test_direct_local_preserves_existing_model_fields(tmp_path, monkeypatch):
+    discovery = _local_discovery("model")
+    configure_opencode, config = _direct_gate_config(tmp_path, monkeypatch, discovery)
+    base = local_engines.local_endpoint_for("omlx", "openai")[0]
+    config["providers"]["omlx"] = {
+        "name": "oMLX",
+        "package": "@ai-sdk/openai-compatible",
+        "settings": {"baseURL": base},
+        "models": {
+            "model": {
+                "name": "model",
+                "limit": {"context": 131072, "output": 8192},
+                "modalities": {"input": ["text", "image"], "output": ["text"]},
+            }
+        },
+    }
+    configure_opencode.apply_litellm_slim_gate(
+        {"roles": {"x": {"model": "omlx/model"}}}, config
+    )
+    assert config["providers"]["omlx"]["models"]["model"]["modalities"] == {
+        "input": ["text", "image"],
+        "output": ["text"],
+    }
+
+
+def test_client_gate_preserves_a_direct_local_model(tmp_path, monkeypatch):
+    configure_opencode = _load_script("configure_opencode", "configure-opencode.py")
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("test-key")
+    config = {
+        "providers": {
+            "omlx": {
+                "name": "oMLX",
+                "package": "@ai-sdk/openai-compatible",
+                "settings": {"baseURL": "http://127.0.0.1:11427/v1"},
+                "models": {"model": {"name": "model"}},
+            }
+        }
+    }
+    with patch.dict(
+        os.environ,
+        {
+            "DOTFILES_USE_LITELLM_PROXY": "1",
+            "DOTFILES_RUN_LITELLM_SETUP": "1",
+            "HOME": str(tmp_path),
+        },
+        clear=False,
+    ):
+        configure_opencode.apply_litellm_client_gate(config)
+    assert config["providers"]["omlx"]["models"]["model"] == {"name": "model"}
+
+
+def test_direct_local_rejects_a_remote_existing_provider(tmp_path, monkeypatch):
+    configure_opencode, config = _direct_gate_config(
+        tmp_path, monkeypatch, _local_discovery("model")
+    )
+    config["providers"]["omlx"] = {
+        "name": "oMLX",
+        "settings": {"baseURL": "http://10.0.0.5:8000/v1"},
+        "models": {"model": {"name": "model"}},
+    }
+    with pytest.raises(RuntimeError, match="non-loopback provider endpoint"):
+        configure_opencode.apply_litellm_slim_gate(
+            {"roles": {"x": {"model": "omlx/model"}}}, config
+        )
+
+
+def test_direct_local_rejects_an_endpoint_that_disagrees_with_discovery(
+    tmp_path, monkeypatch
+):
+    configure_opencode, config = _direct_gate_config(
+        tmp_path, monkeypatch, _local_discovery("model")
+    )
+    config["providers"]["omlx"] = {
+        "name": "oMLX",
+        "settings": {"baseURL": "http://127.0.0.1:9999/v1"},
+        "models": {"model": {"name": "model"}},
+    }
+    with pytest.raises(RuntimeError, match="does not match discovery"):
+        configure_opencode.apply_litellm_slim_gate(
+            {"roles": {"x": {"model": "omlx/model"}}}, config
+        )
 
 
 def test_details_only_audio_sts_is_excluded_from_chat_seats():

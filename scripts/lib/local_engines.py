@@ -125,7 +125,7 @@ def engine_gate_active(provider):
     return gate_env is None or os.environ.get(gate_env, "0") == "1"
 
 
-def _url_is_loopback(url):
+def url_is_loopback(url):
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in {"http", "https"}:
         return False
@@ -133,6 +133,10 @@ def _url_is_loopback(url):
         return False
     host = parsed.hostname or ""
     return host.lower() in {"localhost", "127.0.0.1", "::1"}
+
+
+def _url_is_loopback(url):
+    return url_is_loopback(url)
 
 
 def active_engines():
@@ -536,7 +540,7 @@ def merged_local_pool(include_cloud=False, local_only=False):
         local = []
         for provider in providers:
             endpoint = local_endpoint_for(provider, "openai")
-            if endpoint and _url_is_loopback(endpoint[0]):
+            if endpoint and url_is_loopback(endpoint[0]):
                 local.append(provider)
         providers = local
     models = (
@@ -610,14 +614,14 @@ def probe_engine_model(provider, model, operation, key_value=None, timeout=5):
     return probe(base_url, model, key_reference, key_value=key_value, timeout=timeout)
 
 
-def local_provider_block(provider, models):
+def local_provider_block(provider, models, *, check_health=True):
     """Build the shared OpenCode-style local provider block for an engine."""
     engine = resolve_engine(provider)
     endpoint = local_endpoint_for(provider, "openai") if engine else None
     if engine is None or endpoint is None:
         return None
     health_check = engine.get("health_check")
-    if health_check and not health_check()[0]:
+    if check_health and health_check and not health_check()[0]:
         return None
     base_url, api_key_env = endpoint
     block = {
