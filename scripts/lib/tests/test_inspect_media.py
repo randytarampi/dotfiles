@@ -192,3 +192,23 @@ def test_digest_stays_bounded_for_a_pathological_path():
     encoded = json.dumps(bounded, indent=2, sort_keys=True)
     assert len(encoded.encode()) <= module.MAX_SERIALIZED_BYTES
     assert bounded["truncated"] is True
+
+
+def test_default_digest_withholds_the_absolute_path():
+    module = load_script()
+    result = {
+        "path": "/Users/owner/private/clip.mp4",
+        "kind": "video",
+        "intent": "vision",
+        "window": {"start": 0.0, "duration": 1.0, "file_duration": 1.0},
+        "dry_run": False,
+        "routes": {},
+        "dialogue": None,
+        "vision": [],
+        "acoustics": [],
+        "limitations": [],
+        "ok": True,
+    }
+    bounded = module._bounded(result, False)
+    assert bounded["path"] == "<withheld>"
+    assert bounded["path_chars"] == len(result["path"])

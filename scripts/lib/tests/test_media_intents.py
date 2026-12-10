@@ -425,3 +425,31 @@ def test_image_rejects_window_options(monkeypatch, tmp_path):
         media_intents.inspect_media(image, intent="vision", start=1.0)
     with pytest.raises(media_intents.MediaIntentError):
         media_intents.inspect_media(image, intent="vision", duration_s=float("nan"))
+
+
+def test_concat_manifest_is_rejected_before_ffmpeg(tmp_path):
+    media = tmp_path / "playlist.mp4"
+    media.write_bytes(b"ffconcat version 1.0\nfile /etc/passwd\n")
+    with pytest.raises(media_intents.MediaRuntimeError, match="playlist or concat"):
+        media_intents.probe_duration(media)
+
+
+def test_zero_length_acoustic_sample_is_uncovered(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"not read")
+    monkeypatch.setattr(media_intents, "probe_duration", lambda *a, **k: 10.0)
+    monkeypatch.setattr(
+        media_intents.media_routes, "resolve_media_routes", lambda **k: routes()
+    )
+
+    def extract_audio(path, window, destination, **kwargs):
+        destination.write_bytes(wav_bytes(1.0))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_audio", extract_audio)
+    monkeypatch.setattr(media_intents, "slice_wav", lambda *_: b"")
+    result = media_intents.inspect_media(
+        media, intent="acoustics", duration_s=2.0, acoustic_samples=1
+    )
+    assert result["ok"] is False
+    assert result["acoustics"][0]["state"] == "uncovered"

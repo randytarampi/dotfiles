@@ -28,4 +28,4 @@ Resolve `_dot--inspect-media` on `PATH` (the installer creates `~/.dotfiles/bin/
 
 See `docs/media.md` in the dotfiles repository for the capability vocabulary, the qualification contract and route semantics.
 
-- The default output is a derived-evidence-safe digest: no verbatim transcript, acoustic descriptions replaced by lengths, short visual descriptions, within a 4 KiB budget. Use `--release-derived` only after the owner consents; a cloud-hosted parent must not request it.
+- The default output is a derived-evidence-safe digest: no verbatim transcript, acoustic descriptions replaced by lengths, visual and acoustic descriptions replaced by lengths, within a 4 KiB budget. Use `--release-derived` only after the owner consents; a cloud-hosted parent must not request it.
