@@ -1290,7 +1290,8 @@
         "--reconcile-mcp",
         "--reconcile-catalogue",
         "--check",
-        "--probe-routes"
+        "--probe-routes",
+        "--probe-stt"
       ],
       "positional_operand": null,
       "child_scripts": []
