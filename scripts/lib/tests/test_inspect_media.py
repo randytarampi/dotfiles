@@ -125,7 +125,7 @@ def test_default_digest_withholds_transcript_and_stays_below_budget():
     assert bounded["dialogue"]["text"] is None
     assert bounded["dialogue"]["text_chars"] == len("secret " * 5000)
     assert len(json.dumps(bounded, indent=2, sort_keys=True).encode()) <= 4096
-    assert "keep this limitation" in bounded["limitations"]
+    assert "Diagnostics withheld" in bounded["limitations"][0]
     assert bounded["derived_evidence_released"] is False
     released = cli._bounded(result, True)
     assert released["dialogue"]["text"].startswith("secret")
@@ -176,7 +176,7 @@ def test_default_digest_redacts_segment_text_and_honours_the_budget():
 def test_digest_stays_bounded_for_a_pathological_path():
     module = load_script()
     result = {
-        "path": "x" * 20000,
+        "path": "/Users/owner/secret-sentinel-" + "x" * 20000,
         "kind": "video",
         "intent": "av",
         "window": {"start": 0, "duration": 1, "file_duration": 1},
@@ -191,7 +191,10 @@ def test_digest_stays_bounded_for_a_pathological_path():
     bounded = module._bounded(result, False)
     encoded = json.dumps(bounded, indent=2, sort_keys=True)
     assert len(encoded.encode()) <= module.MAX_SERIALIZED_BYTES
-    assert bounded["truncated"] is True
+    assert bounded["serialized_bytes"] <= module.MAX_SERIALIZED_BYTES
+    assert "Users" not in json.dumps(bounded)
+    assert bounded["path"] == "<withheld>"
+    assert "secret-sentinel" not in encoded
 
 
 def test_default_digest_withholds_the_absolute_path():
@@ -212,3 +215,77 @@ def test_default_digest_withholds_the_absolute_path():
     bounded = module._bounded(result, False)
     assert bounded["path"] == "<withheld>"
     assert bounded["path_chars"] == len(result["path"])
+
+
+def test_default_digest_redacts_error_paths_and_limitations():
+    module = load_script()
+    result = {
+        "path": "/Users/owner/private/clip.mp4",
+        "kind": "video",
+        "intent": "av",
+        "window": {"start": 0, "duration": 1, "file_duration": 1},
+        "dry_run": False,
+        "routes": {},
+        "dialogue": None,
+        "vision": [
+            {
+                "timestamp": 0.0,
+                "state": "failed",
+                "description": None,
+                "error": "/Users/owner/private/secret-sentinel.png",
+            }
+        ],
+        "acoustics": [],
+        "limitations": ["/Users/owner/private/secret-sentinel.wav"],
+        "ok": False,
+    }
+    encoded = json.dumps(module._bounded(result, False), indent=2, sort_keys=True)
+    assert "secret-sentinel" not in encoded
+
+
+def test_missing_file_stderr_does_not_leak_the_path(tmp_path, capsys):
+    module = load_script()
+    missing = tmp_path / "secret-sentinel-missing.mp4"
+    assert module.main([str(missing)]) in (1, 2)
+    captured = capsys.readouterr()
+    assert "secret-sentinel" not in captured.err
+
+
+def test_default_digest_withholds_path_errors_and_diagnostics(monkeypatch):
+    module = load_script()
+    secret = "/Users/owner/private/clip.mp4"
+    result = {
+        "path": secret,
+        "kind": "video",
+        "intent": "av",
+        "dry_run": False,
+        "routes": {},
+        "dialogue": {"text": None, "error": "cannot open " + secret},
+        "vision": [{"timestamp": 1.0, "state": "failed", "error": secret}],
+        "acoustics": [{"start": 0.0, "end": 1.0, "state": "failed", "error": secret}],
+        "limitations": ["failed to read " + secret],
+        "ok": False,
+    }
+    bounded = module._bounded(result, False)
+    encoded = json.dumps(bounded, sort_keys=True)
+    assert secret not in encoded
+    assert bounded["path"] == "<withheld>"
+    assert bounded["limitations_count"] == 1
+
+
+def test_missing_file_error_is_generic_without_release(capsys):
+    module = load_script()
+    code = module.main(["/Users/owner/private/missing.mp4", "--json"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "private" not in captured.err
+    assert "invalid media request" in captured.err
+
+
+def test_release_flag_is_refused_before_inspection(monkeypatch, capsys):
+    module = load_script()
+    monkeypatch.delenv("DOTFILES_MEDIA_RELEASE", raising=False)
+    code = module.main(["/does/not/matter.mp4", "--release-derived", "--json"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "owner authorization" in captured.err
