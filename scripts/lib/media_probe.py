@@ -523,7 +523,6 @@ def probe_hearing(
             else:
                 unknown.append(name + ": " + error)
             continue
-        evidence.append({"case": name, "answer": answer})
         speech_state = _marker_state(answer, SPEECH_MARKERS)
         tone_state = _marker_state(answer, TONE_MARKERS)
         noise_state = _marker_state(answer, NOISE_MARKERS)
@@ -560,6 +559,15 @@ def probe_hearing(
                 unknown.append(name + ": acoustic order ambiguous")
                 continue
             ok = first_state == "positive" and second_state == "positive" and ordered
+        evidence.append(
+            {
+                "case": name,
+                "state": (
+                    "ambiguous" if ambiguous else "positive" if ok else "negative"
+                ),
+                "answer_chars": len(answer),
+            }
+        )
         if ambiguous:
             unknown.append(name + ": ambiguous negated/positive marker")
         elif not ok:
@@ -579,9 +587,15 @@ def probe_hearing(
                 else:
                     unknown.append(name + ": " + error)
                 continue
-            evidence.append({"case": name, "answer": answer})
             matched = sum(
                 1 for k in keywords if _marker_state(answer, (k,)) == "positive"
+            )
+            evidence.append(
+                {
+                    "case": name,
+                    "state": "positive" if matched >= 3 else "negative",
+                    "answer_chars": len(answer),
+                }
             )
             if matched < 3:
                 fail.append(name)
@@ -840,9 +854,16 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         if provider == "ollama"
         else ("id", "model_path", "estimated_size")
     )
-    caller_complete = identity.get("identity_complete") is True and all(
-        key in identity for key in required
-    )
+
+    def _complete(candidate):
+        if (
+            not isinstance(candidate, dict)
+            or candidate.get("identity_complete") is not True
+        ):
+            return False
+        return all(candidate.get(key) not in (None, "", [], {}) for key in required)
+
+    caller_complete = _complete(identity)
     # A partial caller identity cannot establish equivalence with the recorded engine.
     comparable = {
         k: v
@@ -851,18 +872,14 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
     }
     same_identity = (
         valid
-        and cached_identity.get("identity_complete") is True
+        and _complete(cached_identity)
         and caller_complete
         and all(k in identity and identity[k] == v for k, v in comparable.items())
     )
     # An incomplete caller identity (an engine outage or a partially observed
     # build) cannot prove a positive result still applies, but it must also not
     # erase a recorded negative and silently re-admit a known-bad model.
-    identity_unverifiable = (
-        valid
-        and cached_identity.get("identity_complete") is True
-        and not caller_complete
-    )
+    identity_unverifiable = valid and _complete(cached_identity) and not caller_complete
     results = entry.get("results", {}) if valid else {}
     if not isinstance(results, dict):
         results = {}
@@ -874,7 +891,15 @@ def qualified_media(provider, model, *, endpoint, identity, now=None, cache_path
         if isinstance(value, dict):
             reasons[feature] = value.get("reason")
             negative = value.get("passed") is False
-            if negative and (same_identity or identity_unverifiable):
+            try:
+                checked_at = datetime.datetime.fromisoformat(value["checked_at"])
+            except (KeyError, TypeError, ValueError):
+                checked_at = None
+            if (
+                negative
+                and checked_at is not None
+                and (same_identity or identity_unverifiable)
+            ):
                 # A failed behavioural check is retained until the model
                 # identity changes; expiry must not promote it back.
                 reasons[feature] = (
