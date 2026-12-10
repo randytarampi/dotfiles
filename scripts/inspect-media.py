@@ -5,6 +5,7 @@ import argparse
 import copy
 import logging
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -58,6 +59,9 @@ def _bounded(result, release_derived):
         if not release_derived:
             dialogue["text"] = None
     if not release_derived:
+        path_value = str(data.get("path") or "")
+        data["path_chars"] = len(path_value)
+        data["path"] = "<withheld>"
         for observation in data.get("acoustics") or []:
             description = observation.get("description")
             observation["description_chars"] = (
@@ -66,9 +70,10 @@ def _bounded(result, release_derived):
             observation["description"] = None
         for observation in data.get("vision") or []:
             description = observation.get("description")
-            if isinstance(description, str) and len(description) > 240:
-                observation["description"] = description[:240] + "…"
-                observation["description_truncated"] = True
+            observation["description_chars"] = (
+                len(description) if isinstance(description, str) else 0
+            )
+            observation["description"] = None
         data["derived_evidence_released"] = False
         data["derived_evidence_note"] = (
             "Transcript and full descriptions withheld; rerun with "
@@ -303,6 +308,13 @@ def main(argv=None):
     except media_intents.MediaRuntimeError as exc:
         print(f"inspect-media: {exc}", file=sys.stderr)
         return 1
+    if args.release_derived and os.environ.get("DOTFILES_MEDIA_RELEASE") != "1":
+        print(
+            "inspect-media: --release-derived requires DOTFILES_MEDIA_RELEASE=1 "
+            "(owner authorization)",
+            file=sys.stderr,
+        )
+        return 2
     result = _bounded(result, args.release_derived)
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
