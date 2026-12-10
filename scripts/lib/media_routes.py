@@ -119,7 +119,20 @@ def resolve_media_routes(*, now=None, cache_path=None):
         if m.get("model_type") == "audio_tts"
     )
     vision, acoustic = [], []
-    models = local_engines.merged_local_pool(include_cloud=False, local_only=True)
+    models = []
+    for provider in local_engines.active_engines():
+        endpoint_info = _loopback_endpoint(
+            local_engines.local_endpoint_for(provider, "openai")
+        )
+        if not endpoint_info:
+            continue
+        discovery = local_engines.iter_engine_discovery(provider)
+        if discovery.status != "ok_models":
+            continue
+        for record in discovery.records:
+            entry = dict(record)
+            entry["provider"] = provider
+            models.append(entry)
     seen = set()
     size_by_key = {
         (m.get("provider", "ollama"), m.get("name", "")): m.get("size_gb", 0)
