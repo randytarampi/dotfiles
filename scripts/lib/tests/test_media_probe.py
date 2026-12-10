@@ -861,9 +861,9 @@ def test_negative_media_evidence_survives_expiry_and_identity_outage(tmp_path):
     path = tmp_path / "media.json"
     identity = {
         "identity_complete": True,
-        "version": "0.40.0",
-        "digest": "sha256:abc",
-        "size": 123,
+        "id": "flint",
+        "model_path": "/models/flint",
+        "estimated_size": 123,
     }
     old = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=8)
     entry = {
@@ -1001,3 +1001,38 @@ def test_acoustic_order_uses_explicit_before_after():
         mp._ordered_pair("noise followed by a beep", mp.TONE_MARKERS, mp.NOISE_MARKERS)
         is False
     )
+
+
+def test_empty_stored_identity_cannot_match_a_complete_caller(tmp_path):
+    path = tmp_path / "media.json"
+    now = datetime.datetime.now(datetime.timezone.utc)
+    entry = {
+        "provider": "ollama",
+        "model": "m",
+        "endpoint": "http://localhost/v1",
+        "identity": {"identity_complete": True},
+        "probe_revision": mp.PROBE_REVISION,
+        "results": {
+            "vision": {
+                "passed": True,
+                "reason": "ok",
+                "checked_at": now.isoformat(),
+                "expires_at": (now + datetime.timedelta(days=1)).isoformat(),
+            }
+        },
+    }
+    path.write_text(json.dumps({"version": 1, "models": {"ollama/m": entry}}))
+    path.chmod(0o600)
+    current = mp.qualified_media(
+        "ollama",
+        "m",
+        endpoint="http://localhost/v1",
+        identity={
+            "identity_complete": True,
+            "version": "0.40.0",
+            "digest": "sha256:abc",
+            "size": 1,
+        },
+        cache_path=path,
+    )
+    assert current["vision"] is None

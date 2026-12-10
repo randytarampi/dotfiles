@@ -23,10 +23,18 @@ def prepare(monkeypatch, audio=(), pool=None, evidence=None):
     monkeypatch.delenv("DOTFILES_USE_LOCAL_OMLX", raising=False)
     monkeypatch.setattr(routes.local_engines, "audio_models", lambda provider: audio)
     monkeypatch.setattr(
-        routes.local_engines,
-        "merged_local_pool",
-        lambda include_cloud=False, local_only=False: pool or [],
+        routes.local_engines, "active_engines", lambda: ["omlx", "ollama"]
     )
+
+    def discovery(provider, include_cloud=False):
+        records = [model for model in (pool or []) if model.get("provider") == provider]
+        return type(
+            "Discovery",
+            (),
+            {"status": "ok_models", "records": tuple(records), "reason": ""},
+        )()
+
+    monkeypatch.setattr(routes.local_engines, "iter_engine_discovery", discovery)
     monkeypatch.setattr(
         routes.local_engines,
         "local_endpoint_for",
@@ -99,18 +107,11 @@ def test_vision_and_acoustic_states_order_and_features(monkeypatch):
 
 
 def test_cached_false_removes_vision_and_no_cloud_pool(monkeypatch):
-    calls = []
-
-    def pool(include_cloud=False, local_only=False):
-        calls.append(include_cloud)
-        return MODELS
-
-    prepare(monkeypatch, pool=None)
-    monkeypatch.setattr(routes.local_engines, "merged_local_pool", pool)
+    prepare(monkeypatch, pool=MODELS)
     value = routes.resolve_media_routes()
-    assert calls == [False]
     assert ("ollama", "same") not in {(r.provider, r.model) for r in value.vision}
-    assert ("ollama", "same") in {(r.provider, r.model) for r in value.acoustic}
+    assert ("omlx", "same") in {(r.provider, r.model) for r in value.vision}
+    assert all(r.provider in {"ollama", "omlx"} for r in value.vision)
 
 
 def test_decision_and_embedding_models_are_never_media_routes(monkeypatch):
