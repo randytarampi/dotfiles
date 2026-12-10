@@ -725,7 +725,8 @@ def test_local_model_context_remains_capped_by_native_window():
         (200000, "ollama", 131072),
     ],
 )
-def test_effective_context_window(native, backend, expected):
+def test_effective_context_window(native, backend, expected, monkeypatch):
+    monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
     assert configure_pi.resolve_effective_context_window(native, backend) == expected
 
 
