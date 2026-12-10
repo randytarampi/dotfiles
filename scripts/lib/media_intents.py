@@ -105,7 +105,52 @@ def _run(command, *, timeout):
     return result.stdout
 
 
+_DEMUXERS = {
+    ".3gp": "mov",
+    ".flac": "flac",
+    ".jpeg": "image2",
+    ".jpg": "image2",
+    ".m4a": "mov",
+    ".m4v": "mov",
+    ".mkv": "matroska",
+    ".mov": "mov",
+    ".mp3": "mp3",
+    ".mp4": "mov",
+    ".ogg": "ogg",
+    ".opus": "ogg",
+    ".png": "image2",
+    ".wav": "wav",
+    ".webm": "webm",
+    ".webp": "image2",
+}
+
+
+def _demuxer_for(path):
+    suffix = Path(path).suffix.lower()
+    demuxer = _DEMUXERS.get(suffix)
+    if demuxer is None:
+        raise MediaRuntimeError(
+            f"unsupported media container for {suffix or 'a suffixless file'}"
+        )
+    return demuxer
+
+
+def _reject_indirection(path):
+    """Refuse playlists/concat manifests before FFmpeg can resolve them."""
+    candidate = Path(path)
+    if candidate.suffix.lower() in {".ffconcat", ".m3u", ".m3u8", ".pls"}:
+        raise MediaRuntimeError("playlist or concat input is not supported")
+    try:
+        head = candidate.open("rb").read(128)
+    except OSError as exc:
+        raise MediaRuntimeError(str(exc)) from exc
+    stripped = head.lstrip().lower()
+    if stripped.startswith(b"ffconcat") or stripped.startswith(b"#extm3u"):
+        raise MediaRuntimeError("playlist or concat input is not supported")
+
+
 def probe_duration(path, *, timeout=30):
+    _reject_indirection(path)
     if not shutil.which("ffprobe"):
         raise MediaRuntimeError("ffprobe is not available on PATH")
     output = _run(
@@ -115,6 +160,8 @@ def probe_duration(path, *, timeout=30):
             "error",
             "-protocol_whitelist",
             "file",
+            "-f",
+            _demuxer_for(path),
             "-show_entries",
             "format=duration",
             "-of",
@@ -130,6 +177,7 @@ def probe_duration(path, *, timeout=30):
 
 
 def extract_audio(path, window, destination, *, timeout=60):
+    _reject_indirection(path)
     if not shutil.which("ffmpeg"):
         raise MediaRuntimeError("ffmpeg is not available on PATH")
     _run(
@@ -145,6 +193,8 @@ def extract_audio(path, window, destination, *, timeout=60):
             f"{window.duration:.3f}",
             "-protocol_whitelist",
             "file",
+            "-f",
+            _demuxer_for(path),
             "-i",
             str(Path(path).resolve()),
             "-vn",
@@ -163,6 +213,7 @@ def extract_audio(path, window, destination, *, timeout=60):
 
 
 def extract_frame(path, timestamp, destination, *, timeout=30):
+    _reject_indirection(path)
     if not shutil.which("ffmpeg"):
         raise MediaRuntimeError("ffmpeg is not available on PATH")
     _run(
@@ -176,6 +227,8 @@ def extract_frame(path, timestamp, destination, *, timeout=30):
             f"{timestamp:.3f}",
             "-protocol_whitelist",
             "file",
+            "-f",
+            _demuxer_for(path),
             "-i",
             str(Path(path).resolve()),
             "-frames:v",
@@ -191,6 +244,7 @@ def extract_frame(path, timestamp, destination, *, timeout=30):
 
 
 def convert_image(path, destination, *, timeout=30):
+    _reject_indirection(path)
     """Normalise an image to PNG so the request MIME type is truthful."""
     if not shutil.which("ffmpeg"):
         raise MediaRuntimeError("ffmpeg is not available on PATH")
@@ -203,6 +257,8 @@ def convert_image(path, destination, *, timeout=30):
             "error",
             "-protocol_whitelist",
             "file",
+            "-f",
+            _demuxer_for(path),
             "-i",
             str(Path(path).resolve()),
             "-frames:v",
@@ -607,7 +663,23 @@ def inspect_media(
         if serve_acoustics and audio_error is None and wav_bytes is not None:
             for offset, length in acoustic_offsets:
                 sample = slice_wav(wav_bytes, offset, length)
-                actual_length = _wav_seconds(sample)
+                actual_length = _wav_seconds(sample) if len(sample) > 44 else 0
+                if actual_length <= 0:
+                    result["acoustics"].append(
+                        {
+                            "start": round(window.start + offset, 3),
+                            "end": round(
+                                window.start + offset + max(actual_length, 0), 3
+                            ),
+                            "provider": acoustic_route.provider,
+                            "model": acoustic_route.model,
+                            "state": "uncovered",
+                            "description": None,
+                            "error": "no audio available in this window",
+                        }
+                    )
+                    result["ok"] = False
+                    continue
                 _, body = media_probe.build_audio_request(
                     acoustic_route.endpoint, acoustic_route.model, sample
                 )
