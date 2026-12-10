@@ -3947,3 +3947,23 @@ def test_qualified_cache_preserves_tools_for_strict_family(tmp_path, monkeypatch
         ):
             stale = tier_resolve.get_model_details("Qwen4-35B-A3B-oQ4e-mtp", "omlx")
     assert "tools" not in set(stale["capabilities"])
+
+
+def test_details_only_audio_sts_is_excluded_from_chat_seats():
+    models = [
+        {"name": "sts-only", "provider": "omlx", "size_gb": 4.0},
+        {"name": "ornith-1.5:35b-a3b", "provider": "ollama", "size_gb": 24.0},
+    ]
+
+    def details(name, provider="ollama"):
+        if name == "sts-only":
+            return {
+                "param_count": None,
+                "capabilities": [],
+                "model_type": "audio_sts",
+            }
+        return {"param_count": 35, "capabilities": ["completion", "tools"]}
+
+    with patch.object(tier_resolve, "get_model_details", side_effect=details):
+        selected = tier_resolve.resolve_roles_from_list(models)
+    assert "omlx/sts-only" not in selected.values()

@@ -612,18 +612,21 @@ def _resolve_local_voice_model(
 ):
     """Resolve a verified local completion candidate while preserving discovery status."""
     discovery = iter_engine_discovery("ollama")
-    if discovery.status == "unknown_error":
+    ollama_unknown = discovery.status == "unknown_error"
+    if ollama_unknown:
         logger.warning(
-            "Local voice discovery unavailable; preserving existing voice selection"
+            "Local voice discovery unavailable; continuing with enabled oMLX "
+            "candidates and preserving the unknown state if none resolve"
         )
-        return None, True, False
-    ollama_models = list(discovery.records)
+    ollama_models = list(discovery.records) if not ollama_unknown else []
     omlx_models = []
+    omlx_unknown = False
     if os.environ.get(
         "DOTFILES_USE_LOCAL_OMLX", "true"
     ).lower() != "false" and engine_gate_active("omlx"):
         omlx_discovery = iter_engine_discovery("omlx")
-        if omlx_discovery.status == "unknown_error":
+        omlx_unknown = omlx_discovery.status == "unknown_error"
+        if omlx_unknown:
             logger.warning(
                 "oMLX voice discovery unavailable; continuing with Ollama candidates: %s",
                 omlx_discovery.reason,
@@ -635,6 +638,8 @@ def _resolve_local_voice_model(
         logger.warning(
             "No local voice models discovered; voice configuration is unresolved"
         )
+        if ollama_unknown or omlx_unknown:
+            return None, True, False
         return None, True, True
     min_emb = min_reasoning_embedding
     if min_emb is None:
