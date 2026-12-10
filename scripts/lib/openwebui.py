@@ -315,7 +315,9 @@ def ownership_catalogue(proxy_mode=None):
     return catalogue
 
 
-def compute_desired_state(probe_routes=False, read_only=False, probe_stt=False):
+def compute_desired_state(
+    probe_routes=False, read_only=False, probe_stt=False, probe_tts=False
+):
     """Build desired entries; inactive/keyless providers remain ownership-known.
 
     ``read_only`` marks the diagnostic (--check/--dry-run) context: gateway
@@ -439,10 +441,13 @@ def compute_desired_state(probe_routes=False, read_only=False, probe_stt=False):
     if read_only:
         probe_routes = False
         probe_stt = False
+        probe_tts = False
     probe_stt = probe_stt or probe_routes
+    probe_tts = probe_tts or probe_routes
     audio = _desired_audio_settings(
         probe_routes=probe_routes,
         qualify_stt=probe_stt,
+        qualify_tts=probe_tts,
         selection_records=audio_selection,
         read_only=read_only,
     )
@@ -783,7 +788,11 @@ def _served_wire_alias(provider, model, endpoint, key_value):
 
 
 def _desired_audio_settings(
-    probe_routes=False, selection_records=None, read_only=False, qualify_stt=False
+    probe_routes=False,
+    selection_records=None,
+    read_only=False,
+    qualify_stt=False,
+    qualify_tts=False,
 ):
     """Return the owned speech settings, or None when oMLX is unavailable."""
     if "omlx" in _disabled() or "omlx" not in active_engines():
@@ -904,7 +913,7 @@ def _desired_audio_settings(
         gateway_endpoint or endpoint[0],
         key_reference,
         probe_tts,
-        full_probe=probe_routes,
+        full_probe=qualify_tts or probe_routes,
         key_value=gateway_key if gateway else None,
         voice=os.environ.get("DOTFILES_VOICE_TTS_VOICE", "serena"),
     )
@@ -1117,7 +1126,7 @@ def _desired_embedding_settings(probe_routes=False, selection_records=None):
                 "provider": None,
                 "model": None,
                 "qualification": "unknown",
-                "reason": "gateway inventory not resolved in read-only mode",
+                "reason": "gateway inventory not probed; preserving managed settings",
                 "transport": "unavailable",
                 "endpoint": None,
                 "wire_model": None,
@@ -1127,8 +1136,8 @@ def _desired_embedding_settings(probe_routes=False, selection_records=None):
                 selection_records["_unavailable"] = selection_record
             import logger
 
-            logger.warning(
-                "Open WebUI embedding gateway route not resolved in read-only mode"
+            logger.info(
+                "Open WebUI embedding gateway route not probed; preserving managed settings"
             )
             return None
         alias = _gateway_embedding_alias()

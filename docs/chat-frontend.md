@@ -219,20 +219,22 @@ The service environment files (`service.env`, `terminal.env`, `litellm/…/servi
 
 ### Model preset refresh
 
-### Open WebUI audio settings bundle (0.12.0)
+### Open WebUI audio settings bundle (0.14.0)
 
 On hosts where the oMLX engine gate is active and audio discovery returns qualified models, deploy reconciles an owned audio bundle through the authenticated API. Owned keys are `stt.ENGINE`, `stt.OPENAI_API_BASE_URL`, `stt.OPENAI_API_REQUEST_FORMAT`, `stt.MODEL`, `stt.OPENAI_API_KEY`, and the corresponding TTS `ENGINE`, `OPENAI_API_BASE_URL`, `MODEL`, `VOICE`, and `OPENAI_API_KEY`. The API key is updated only when `OMLX_API_KEY` is non-empty; otherwise stored keys remain untouched. All other audio settings, including realtime, Whisper, Azure and Mistral fields, remain operator-managed and are preserved.
 
-STT and TTS model IDs come from oMLX audio discovery in discovery order: the first `audio_stt` and first qualified `audio_tts` models are selected.
+Deploy reconciliation does not probe inference. STT and TTS are installed by explicit owner actions: `make openwebui-stt` and `make openwebui-tts`. Each narrow probe qualifies only its own route; without the action the corresponding settings are omitted and preserved honestly. The broad `--probe-routes` remains available for an owner who wants STT, TTS and embedding discovery in one pass.
 
 Three evidence levels apply to audio routing (and qualify every claim made elsewhere in this document):
 
 - **Delivered** — the reconciler rendered, wrote and readback-verified the configuration. This is the default guarantee of every reconcile.
-- **Probe-qualified** — only an explicit `--probe-routes` run attaches `PROTOCOL_PROBED` evidence to candidates (real multipart STT, binary TTS and shape-checked embedding requests; auth failures never qualify). Apply/reconcile runs do not probe routes implicitly; without the explicit option, discovery evidence stays `DISCOVERED`.
+- **Probe-qualified** — only an explicit `--probe-routes`, `--probe-stt` or `--probe-tts` run attaches `PROTOCOL_PROBED` evidence to the selected candidates (real multipart STT, binary TTS and shape-checked embedding requests; auth failures never qualify). Apply/reconcile runs do not probe routes implicitly; without the explicit option, discovery evidence stays `DISCOVERED`.
 - **Consumer-verified** — a real consumer outcome was served through the configured route (transcription, speech or retrieval). Gateway audio is consumer-verified: WebUI's STT and TTS routes resolve to the LiteLLM gateway with a scoped key reference, and live transcription/speech outcomes were captured through that route (see the acceptance ledger).
 `chatterbox` is excluded by a shared family predicate: its 2026-10-16 probe failed without voice-cloning conditionals. A chatterbox-only discovery omits TTS and warns; STT may still be reconciled. Qwen3-TTS receives the configured speaker (`DOTFILES_VOICE_TTS_VOICE`, default `serena`); other TTS families do not inherit a Qwen speaker. The OpenAI-compatible local-engine bundle does not write cloud voice settings. `OMLX_API_KEY`, when non-empty, supplies both audio API keys; otherwise stored keys are preserved.
 
 The owned projection is stored privately at `~/.local/share/openwebui/data/managed-audio.json` (mode 600). First adoption requires owned identity fields to be at their Open WebUI defaults; customized owned settings are refused and logged rather than silently adopted. Once adopted, any administrator change to the recorded projection is refused. Before each write, the reconciler re-reads audio configuration and checks the projection, then reads back and verifies the write. Gate-off restores only projected owned fields to the documented OpenAI/multipart defaults and clears the projection; realtime, Whisper, Azure, Mistral and other settings are never owned or touched.
+
+Open WebUI 0.14.0 renames Terminal connections to Machines and moves the admin API to `/api/v1/configs/machines` with a `MACHINE_CONNECTIONS` key. The client reads/writes the new endpoint and falls back to the legacy terminal endpoint for older versions. The version bump includes database schema migrations; the deploy template stops the service and backs up `webui.db` (plus WAL/SHM) when the pin changes, and that backup must be retained until the upgrade is accepted.
 
 The external audio engine path shells out to `ffmpeg`/`ffprobe`. The WebUI LaunchAgent PATH includes the Homebrew binary directory (added homebrew-agnostically in the install template), so the server can find them; without `ffprobe` the speech endpoint fails with `No such file or directory: 'ffprobe'` (observed 2026-10-16, fixed in the same install).
 
@@ -289,7 +291,7 @@ Reads use `GET /api/v1/retrieval/embedding`; writes use `POST /api/v1/retrieval/
 
 - **Local engines:** models are discovered live through each connection's native model-list mechanism (Ollama native API; `/v1/models` for OpenAI-protocol connections). Nothing to check in; add/remove a model in Ollama/oMLX and it appears. The existing `check-model-drift` gate continues to cover OpenCode catalogs only.
 - **OpenCode tier presets are unchanged** — this system is a parallel consumer of the same engines, not a replacement for the slim.json tier registry.
-- Update pinned Open WebUI releases deliberately (change `DOTFILES_OPENWEBUI_VERSION`; the default lives at `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl` — 0.13.5 is the proposed pinned target; live-host acceptance remains unverified. Rehearse before deployment. change; check release notes for security fixes first). Since 0.12.0 the deploy template stops the service and backs up `webui.db` (+ WAL/SHM) automatically whenever the pinned version changes, before the upgrade runs. SQLite data is not always backward-compatible across versions: the first boot of a newer release migrates the database irreversibly, so rollback means restoring a pre-upgrade backup from the data directory.
+- Update pinned Open WebUI releases deliberately (change `DOTFILES_OPENWEBUI_VERSION`; the default lives at `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl` — 0.14.0 is the proposed pinned target; live-host acceptance remains unverified. Rehearse before deployment. change; check release notes for security fixes first). Since 0.12.0 the deploy template stops the service and backs up `webui.db` (+ WAL/SHM) automatically whenever the pinned version changes, before the upgrade runs. SQLite data is not always backward-compatible across versions: the first boot of a newer release migrates the database irreversibly, so rollback means restoring a pre-upgrade backup from the data directory.
 
 ### Documentation duties when touching this area
 
@@ -330,7 +332,7 @@ Reads use `GET /api/v1/retrieval/embedding`; writes use `POST /api/v1/retrieval/
 All former open questions were resolved during implementation and live-validated against `open-webui==0.11.4`:
 
 1. **Meridian:** included by explicit user authorization (Phase 4 planning) as a reconciler-managed `meridian` connection whenever `is_meridian_configured()` reports availability; no entry is created otherwise. Not a general subscription-to-API bridge.
-2. **pip-in-venv** chosen: `open-webui==${DOTFILES_OPENWEBUI_VERSION:-0.13.5}` in `~/.local/share/openwebui/venv` (Python 3.11 preferred; 3.12 fallback; 3.14 unsupported upstream). LaunchAgent behaviour verified live (KeepAlive respawn works; see the bootout/bootstrap retry note below). Early Phase 4 validation was against 0.11.4; the pinned default is 0.13.5 (target; live deployment verified on 0.12.5; upgrade rehearsal required before deployment).
+2. **pip-in-venv** chosen: `open-webui==${DOTFILES_OPENWEBUI_VERSION:-0.14.0}` in `~/.local/share/openwebui/venv` (Python 3.11 preferred; 3.12 fallback; 3.14 unsupported upstream). LaunchAgent behaviour verified live (KeepAlive respawn works; see the bootout/bootstrap retry note below). Early Phase 4 validation was against 0.11.4; the pinned default is 0.14.0 (target; live deployment verified on 0.12.5; upgrade rehearsal required before deployment).
 3. **Port** `OPENWEBUI_PORT` (default 8080, CLI option); Caddy host is
     `chat.<CADDY_DOMAIN>` follows `CADDY_ACCESS` when the service is
     gate-enabled and installed; app auth is the public-mode boundary.
@@ -380,7 +382,7 @@ Evidence vocabulary — **delivered** (reconciled and readback-verified), **prob
 
 | Product | Pin | Deployment |
 |---|---|---|
-| Open WebUI | 0.13.5 | Existing gated venv, loopback service and chat Caddy site |
+| Open WebUI | 0.14.0 | Existing gated venv, loopback service and chat Caddy site |
 | Open Terminal | 0.17.20 | Existing independent macOS gate |
 | Open WebUI Computer (cptr) | 0.9.21 (unchanged) | Existing independent macOS gate; full host access |
 | Tether | 0.1.16 recommended | **User-owned external computer**; not installed, configured or started on this host |
