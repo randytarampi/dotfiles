@@ -6787,3 +6787,57 @@ def test_gateway_audio_reuses_real_saved_binding_without_probe(monkeypatch):
     )
     assert readonly == candidates
     assert builds == []
+
+
+def test_terminal_config_reads_machines_api_and_maps_the_key(monkeypatch):
+    client = openwebui.OpenWebUIClient("http://127.0.0.1:8080", "key")
+    calls = []
+
+    def fake_request(path, method="GET", payload=None, retry_auth=True):
+        calls.append((path, method, payload))
+        return {"MACHINE_CONNECTIONS": [{"id": "machine"}]}
+
+    monkeypatch.setattr(client, "_request", fake_request)
+    assert client.get_terminal_servers_config() == {
+        "TERMINAL_SERVER_CONNECTIONS": [{"id": "machine"}]
+    }
+    assert calls == [("/api/v1/configs/machines", "GET", None)]
+
+
+def test_terminal_config_update_posts_machine_connections(monkeypatch):
+    client = openwebui.OpenWebUIClient("http://127.0.0.1:8080", "key")
+    calls = []
+
+    def fake_request(path, method="GET", payload=None, retry_auth=True):
+        calls.append((path, method, payload))
+        return {}
+
+    monkeypatch.setattr(client, "_request", fake_request)
+    client.update_terminal_servers_config(
+        {"TERMINAL_SERVER_CONNECTIONS": [{"id": "machine"}]}
+    )
+    assert calls == [
+        (
+            "/api/v1/configs/machines",
+            "POST",
+            {"MACHINE_CONNECTIONS": [{"id": "machine"}]},
+        )
+    ]
+
+
+def test_terminal_config_falls_back_to_legacy_path(monkeypatch):
+    client = openwebui.OpenWebUIClient("http://127.0.0.1:8080", "key")
+    calls = []
+
+    def fake_request(path, method="GET", payload=None, retry_auth=True):
+        calls.append(path)
+        if path.endswith("/machines"):
+            raise openwebui.ReachableError("not found")
+        return {"TERMINAL_SERVER_CONNECTIONS": []}
+
+    monkeypatch.setattr(client, "_request", fake_request)
+    assert client.get_terminal_servers_config() == {"TERMINAL_SERVER_CONNECTIONS": []}
+    assert calls == [
+        "/api/v1/configs/machines",
+        "/api/v1/configs/terminal_servers",
+    ]

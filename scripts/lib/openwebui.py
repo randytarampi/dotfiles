@@ -3016,6 +3016,7 @@ class OpenWebUIClient:
     OPENAI_UPDATE_PATH = "/openai/config/update"
     OLLAMA_UPDATE_PATH = "/ollama/config/update"
     TERMINAL_CONFIG_PATH = "/api/v1/configs/terminal_servers"
+    MACHINES_CONFIG_PATH = "/api/v1/configs/machines"
     TOOL_SERVERS_CONFIG_PATH = "/api/v1/configs/tool_servers"
     MODELS_CONFIG_PATH = "/api/v1/configs/models"
 
@@ -3188,10 +3189,36 @@ class OpenWebUIClient:
         return self._request(self.OLLAMA_UPDATE_PATH, "POST", config)
 
     def get_terminal_servers_config(self):
-        return self._request(self.TERMINAL_CONFIG_PATH)
+        """Return terminal/machine connections across Open WebUI versions.
+
+        Open WebUI renamed Terminal connections to Machines and moved the API
+        to /api/v1/configs/machines with a MACHINE_CONNECTIONS response key.
+        Keep the legacy path as a fallback for older deployments.
+        """
+        try:
+            response = self._request(self.MACHINES_CONFIG_PATH)
+        except ReachableError:
+            return self._request(self.TERMINAL_CONFIG_PATH)
+        if isinstance(response, dict) and "MACHINE_CONNECTIONS" in response:
+            return {
+                "TERMINAL_SERVER_CONNECTIONS": response.get("MACHINE_CONNECTIONS") or []
+            }
+        return response
 
     def update_terminal_servers_config(self, config):
-        return self._request(self.TERMINAL_CONFIG_PATH, "POST", config)
+        entries = (
+            config.get("TERMINAL_SERVER_CONNECTIONS")
+            if isinstance(config, dict)
+            else None
+        )
+        try:
+            return self._request(
+                self.MACHINES_CONFIG_PATH,
+                "POST",
+                {"MACHINE_CONNECTIONS": entries or []},
+            )
+        except ReachableError:
+            return self._request(self.TERMINAL_CONFIG_PATH, "POST", config)
 
     def get_tool_servers_config(self):
         return self._request(self.TOOL_SERVERS_CONFIG_PATH)
