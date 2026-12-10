@@ -618,12 +618,38 @@ def orchestrate_tier_switch(
                         consumer_config,
                     )
                 else:
+                    providers_before = json.dumps(
+                        {
+                            "providers": consumer_config.get("providers", {}),
+                            "disabled_providers": consumer_config.get(
+                                "disabled_providers", []
+                            ),
+                        },
+                        sort_keys=True,
+                    )
                     target_config = helper.apply_litellm_slim_gate(
                         target_config,
                         consumer_config,
                         previous_slim,
                         selected_preset=tier,
                     )
+                    if (
+                        json.dumps(
+                            {
+                                "providers": consumer_config.get("providers", {}),
+                                "disabled_providers": consumer_config.get(
+                                    "disabled_providers", []
+                                ),
+                            },
+                            sort_keys=True,
+                        )
+                        != providers_before
+                    ):
+                        raise RuntimeError(
+                            "Tier switch would materialise local provider blocks "
+                            "that are not persisted; run configure-opencode.py "
+                            "to rebuild the consumer config first"
+                        )
             except Exception as exc:
                 raise RuntimeError(
                     f"Failed to apply LiteLLM mapping to standalone tier output: {exc}"
