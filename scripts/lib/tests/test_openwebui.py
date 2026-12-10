@@ -6843,3 +6843,31 @@ def test_terminal_config_falls_back_to_legacy_path(monkeypatch):
         "/api/v1/configs/machines",
         "/api/v1/configs/terminal_servers",
     ]
+
+
+def test_terminal_config_update_falls_back_to_legacy_post(monkeypatch):
+    client = openwebui.OpenWebUIClient("http://127.0.0.1:8080", "key")
+    calls = []
+
+    def fake_request(path, method="GET", payload=None, retry_auth=True):
+        calls.append((path, method, payload))
+        if path.endswith("/machines") and method == "POST":
+            raise openwebui.ReachableError("not found")
+        return {}
+
+    monkeypatch.setattr(client, "_request", fake_request)
+    client.update_terminal_servers_config(
+        {"TERMINAL_SERVER_CONNECTIONS": [{"id": "machine"}]}
+    )
+    assert calls == [
+        (
+            "/api/v1/configs/machines",
+            "POST",
+            {"MACHINE_CONNECTIONS": [{"id": "machine"}]},
+        ),
+        (
+            "/api/v1/configs/terminal_servers",
+            "POST",
+            {"TERMINAL_SERVER_CONNECTIONS": [{"id": "machine"}]},
+        ),
+    ]
