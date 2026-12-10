@@ -115,7 +115,7 @@ When enabled, `/omlx/*` is a read-only reverse proxy to the local oMLX service. 
 
 ### Typed discovery and audio endpoint evidence
 
-Discovery uses typed `model_type` metadata where available: LLM/VLM entries receive chat capabilities, audio model types are classified as audio, and embedding/reranker/unknown types are excluded from chat role pools. This is classification, not proof that every advertised operation works end to end.
+Discovery uses typed `model_type` metadata where available: LLM/VLM entries receive chat capabilities, speech-service types receive `stt`/`tts`, and embedding/reranker/unknown types are excluded from chat role pools. `audio` on a chat model means it accepts audio input in a chat completion and can be asked about it (hearing); it never denotes a speech service. This is classification, not proof that every advertised operation works end to end. Behavioural qualification, its identity-bound cache and route inspection are documented in [media.md](media.md); a model that fails the sight check loses its vision candidacy even when this table grants it.
 
 Audio-service reality check: the benchmark artifact records measured oMLX inference runs for chat models only; its Ollama comparison rows use the Ollama OpenAI-compatible endpoint. These rows do not prove an oMLX STT or TTS operation. An audio endpoint is PROVEN only when its request/response operation has been exercised against that endpoint; metadata-discovered STT/TTS entries alone are ASSERTED capability, not end-to-end service evidence. The original benchmark was a host-local, untracked deepwork artifact, not a file accessible in a clean checkout. These measurements cannot be independently reproduced from this document; run protocol-specific probes on the target host.
 
@@ -124,7 +124,9 @@ Audio-service reality check: the benchmark artifact records measured oMLX infere
 | `model_type=llm` or `vlm` | `completion` and optimistic `tools` |
 | `thinking_default` or `enable_thinking` | `thinking` |
 | `model_type=vlm` | `vision` |
-| `model_type=audio_stt/audio_tts/audio_sts` | `audio` |
+| `model_type=audio_stt` | `stt` (speech to text service) |
+| `model_type=audio_tts` | `tts` (text to speech service) |
+| `model_type=audio_sts` | No chat capability; speech-to-speech service type with no routed consumer yet |
 | `embedding`, `reranker`, or unknown type | Fail-closed: excluded from chat role pools |
 | Missing `is_moe` metadata | Unknown-safe density ranking; names with an `A#B` marker are treated as MoE, otherwise dense. |
 

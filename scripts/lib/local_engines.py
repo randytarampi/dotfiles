@@ -2,6 +2,7 @@
 
 import os
 import re
+import urllib.parse
 from dataclasses import dataclass
 
 import local_capabilities
@@ -69,6 +70,36 @@ LOCAL_ENGINES = {
     },
 }
 
+# Shared local capability vocabulary. Chat models may carry ``completion``,
+# ``thinking``, ``tools``, ``vision`` and ``audio``. ``audio`` means the model
+# accepts audio input in a chat completion and can be asked about it; it never
+# denotes a speech service. Speech services carry ``stt`` (audio to text) or
+# ``tts`` (text to audio) and never enter chat role pools. Engine metadata is
+# discovery only; behavioural qualification is the proof (see media_probe).
+CHAT_CAPABILITIES = frozenset({"completion", "thinking", "tools", "vision", "audio"})
+SPEECH_CAPABILITIES = frozenset({"stt", "tts"})
+SPEECH_MODEL_TYPES = frozenset({"audio_stt", "audio_tts", "audio_sts"})
+
+# oMLX source, ``omlx/model_discovery.py`` (``ModelType`` and
+# ``AUDIO_STS_ARCHITECTURES``, verified 2026-12-08): audio_stt is
+# speech-to-text, audio_tts is text-to-speech, and audio_sts is
+# speech-to-speech (mlx-audio LFM STS: audio in, speech out).
+SPEECH_CAPABILITIES_BY_MODEL_TYPE = {
+    "audio_stt": frozenset({"stt"}),
+    "audio_tts": frozenset({"tts"}),
+    # Speech-to-speech is discovered by its model type but has no routed
+    # consumer yet. Advertise no chat capability: `audio` means hearing in a
+    # chat completion and must not be reused for a speech service.
+    "audio_sts": frozenset(),
+}
+
+
+def speech_capabilities_for_model_type(model_type):
+    """Return speech-service capabilities for a typed local model entry."""
+    return SPEECH_CAPABILITIES_BY_MODEL_TYPE.get(
+        str(model_type or "").lower(), frozenset()
+    )
+
 
 @dataclass(frozen=True)
 class DiscoveryResult:
@@ -92,6 +123,20 @@ def engine_gate_active(provider):
         return False
     gate_env = engine.get("gate_env")
     return gate_env is None or os.environ.get(gate_env, "0") == "1"
+
+
+def url_is_loopback(url):
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in {"http", "https"}:
+        return False
+    if parsed.username or parsed.password:
+        return False
+    host = parsed.hostname or ""
+    return host.lower() in {"localhost", "127.0.0.1", "::1"}
+
+
+def _url_is_loopback(url):
+    return url_is_loopback(url)
 
 
 def active_engines():
@@ -127,11 +172,16 @@ def _omlx_metadata(model_name):
 
 
 def _audio_models(provider):
+    """Return speech-SERVICE models; never audio-input chat models.
+
+    ``stt``/``tts`` are service capabilities. ``audio`` is a chat capability and
+    must not select a speech endpoint, so it is deliberately not consulted.
+    """
     return [
         model
         for model in LOCAL_ENGINES[provider]["list_models"]()
-        if model.get("model_type") in {"audio_stt", "audio_tts", "audio_sts"}
-        or "audio" in model.get("capabilities", [])
+        if model.get("model_type") in SPEECH_MODEL_TYPES
+        or SPEECH_CAPABILITIES & set(model.get("capabilities", []) or [])
     ]
 
 
@@ -469,7 +519,7 @@ def merge_local_pools(ollama_models, provider_pools):
     return models
 
 
-def merged_local_pool(include_cloud=False):
+def merged_local_pool(include_cloud=False, local_only=False):
     """Merge active engine pools with oMLX-first equivalence preference.
 
     When an oMLX model is equivalent to an Ollama model — same normalized
@@ -480,10 +530,24 @@ def merged_local_pool(include_cloud=False):
     classification (tier_resolve) can union capability metadata that only
     Ollama reports (e.g. ``audio`` via ``ollama show``); engine pool
     entries themselves carry no capabilities at merge time.
+
+    ``local_only`` refuses to contact an engine whose configured endpoint is
+    not loopback, so media inspection cannot leak a provider credential to a
+    remote host during discovery.
     """
-    models = iter_engine_models("ollama", include_cloud)
+    providers = active_engines()
+    if local_only:
+        local = []
+        for provider in providers:
+            endpoint = local_endpoint_for(provider, "openai")
+            if endpoint and url_is_loopback(endpoint[0]):
+                local.append(provider)
+        providers = local
+    models = (
+        iter_engine_models("ollama", include_cloud) if "ollama" in providers else []
+    )
     pools = []
-    for provider in active_engines():
+    for provider in providers:
         if provider == "ollama":
             continue
         try:
@@ -550,14 +614,14 @@ def probe_engine_model(provider, model, operation, key_value=None, timeout=5):
     return probe(base_url, model, key_reference, key_value=key_value, timeout=timeout)
 
 
-def local_provider_block(provider, models):
+def local_provider_block(provider, models, *, check_health=True):
     """Build the shared OpenCode-style local provider block for an engine."""
     engine = resolve_engine(provider)
     endpoint = local_endpoint_for(provider, "openai") if engine else None
     if engine is None or endpoint is None:
         return None
     health_check = engine.get("health_check")
-    if health_check and not health_check()[0]:
+    if check_health and health_check and not health_check()[0]:
         return None
     base_url, api_key_env = endpoint
     block = {

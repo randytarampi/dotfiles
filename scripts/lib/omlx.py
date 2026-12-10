@@ -75,7 +75,13 @@ def map_omlx_capabilities(model_entry):
     expose reliable override fields, so this carries a documented false-positive risk.
     Unknown model types receive no capabilities and are excluded downstream
     rather than being assumed to be language models.
+
+    Speech-service types carry ``stt`` or ``tts`` (never ``audio``, which means
+    audio input in a chat completion). See ``local_engines`` for the vocabulary
+    and the oMLX source evidence behind the ``audio_sts`` mapping.
     """
+    from local_engines import speech_capabilities_for_model_type
+
     model_type = model_entry.get("model_type", "")
     capabilities = set()
     if model_type in {"llm", "vlm"}:
@@ -85,8 +91,7 @@ def map_omlx_capabilities(model_entry):
         capabilities.add("thinking")
     if model_type == "vlm":
         capabilities.add("vision")
-    if model_type in {"audio_stt", "audio_tts", "audio_sts"}:
-        capabilities.add("audio")
+    capabilities |= speech_capabilities_for_model_type(model_type)
     if (
         model_entry.get("supports_tools") is False
         or model_entry.get("tool_support") is False

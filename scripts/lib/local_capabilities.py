@@ -42,6 +42,7 @@ FINGERPRINT_VERSION = 4
 PROBE_VERSION = 1
 DEFAULT_TTL_DAYS = 7
 CACHE_PATH = Path.home() / ".local/share/dotfiles/local-capabilities/cache.json"
+MEDIA_CACHE_PATH = Path.home() / ".local/share/dotfiles/local-capabilities/media.json"
 FINGERPRINT_FIELDS = (
     "id",
     "model_path",
@@ -344,9 +345,7 @@ def record_result(
                 os.fsync(handle.fileno())
             os.replace(temporary, path)
         except Exception:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(temporary)
-            except OSError:
-                pass
             raise
     return path

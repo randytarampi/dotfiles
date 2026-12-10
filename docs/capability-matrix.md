@@ -62,6 +62,10 @@ Context Mode is an opt-in, default-off native context-management layer (`DOTFILE
 |---|---|
 | Ollama via Vulkan | Planned; serving and discovery verification only. Not benchmarked. |
 
+## Local media routes
+
+All configured tools share one capability vocabulary and one inspection command rather than per-tool audio semantics. `scripts/detect-media.py routes --json` reports speech-to-text, text-to-speech, vision and acoustic routes with `qualified`, `unverified`, `available` or `unsupported` state; `qualify` writes the identity-bound media cache, and `inspect-media.py` composes bounded dialogue, visual and acoustic observations. Metadata is discovery only, and v1 selects no cloud fallback or gateway alias. See [media.md](media.md).
+
 ## Configuration notes
 
 - Providers use each tool's native environment/config format. The OpenCode tier registry is reused by Pi, Junie, and local fallback generation where useful.

@@ -1,5 +1,8 @@
 # Unified Multi-Provider Chat Frontend (Open WebUI)
 
+
+Deploy reconciliation never probes inference. Run `make openwebui-stt` as an explicit owner action to probe the bounded local STT route; read-only checks still never probe.
+
 > **Status: implemented (Phases 4a–4f).** This document is the research-backed design for a unified chat frontend over the repo's local engines and cloud providers. The reconciler (`scripts/lib/openwebui.py`), configure script (`scripts/configure-openwebui.py`), and deployment wiring (`.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl`, LaunchAgent `com.openwebui.web`, Caddy `chat.<domain>`) are committed and live-validated against `open-webui==0.11.4` (venv 2.3 GB, ~800 MB RSS, 612 models discovered in the pilot reconciliation). Gate it on with `DOTFILES_RUN_OPENWEBUI_SETUP=1` in `~/.env` + `make deploy`; see `.env.example` for the full variable set.
 
 ## TL;DR

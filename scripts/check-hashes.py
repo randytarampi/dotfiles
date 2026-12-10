@@ -28,6 +28,9 @@ NON_TRACKED_CONFIGS = {
     # Point-in-time catalogue snapshots (PR E0) are review documentation, not
     # deploy inputs; a hash trigger would rerun config on every snapshot.
     "configs/litellm/model-snapshot-2026-10-22.md",
+    # Media probe fixtures are used by the on-demand qualification command, not
+    # by chezmoi deployment.
+    "configs/media-probe/fixtures.json",
 }
 # Scripts that are verification/audit tools, not config inputs — no hash trigger needed
 NON_TRACKED_SCRIPTS = {
@@ -82,6 +85,10 @@ NON_TRACKED_SCRIPTS = {
     "scripts/configure-paseo-tailnet.py",  # Owner-only Makefile CLI; never chezmoi-deployed
     "scripts/configure-paseo-hermes.py",  # Owner-only Makefile CLI; never chezmoi-deployed
     "scripts/migrate-env-sections.py",  # Owner-only I2 CLI; never a chezmoi deploy input
+    "scripts/detect-media.py",  # On-demand owner-gated media inspection; never a deployed config input
+    "scripts/lib/media_routes.py",  # Library of the on-demand media inspection command
+    "scripts/inspect-media.py",  # On-demand owner-gated media intent CLI; never a deployed config input
+    "scripts/lib/media_intents.py",  # Library of the on-demand media intent CLI
 }
 
 # Hash trigger pattern: # <path>: {{ include "<path>" | sha256sum }}

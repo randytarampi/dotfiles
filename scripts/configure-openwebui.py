@@ -53,7 +53,12 @@ def _parser():
     parser.add_argument(
         "--probe-routes",
         action="store_true",
-        help="Explicitly probe local audio and embedding routes before qualification",
+        help="Probe local routes before qualification (owner action).",
+    )
+    parser.add_argument(
+        "--probe-stt",
+        action="store_true",
+        help="Probe only the STT route before qualification (owner action).",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reconcile", action="store_true")
@@ -846,10 +851,21 @@ def main():
             return 1
     if read_only and getattr(args, "probe_routes", False):
         logger.warning("--probe-routes is ignored in check/dry-run modes")
+    if read_only and getattr(args, "probe_stt", False):
+        logger.warning("--probe-stt is ignored in check/dry-run modes")
     desired = compute_desired_state(
         probe_routes=bool(getattr(args, "probe_routes", False)) and not read_only,
+        probe_stt=bool(getattr(args, "probe_stt", False)) and not read_only,
         read_only=read_only,
     )
+    if getattr(args, "probe_stt", False) and not read_only:
+        stt = (desired.get("audio") or {}).get("stt")
+        if not stt:
+            logger.error(
+                "Open WebUI STT probe failed to resolve a qualified route; "
+                "refusing to report success"
+            )
+            return 1
     try:
         if args.check or args.dry_run:
             result = reconcile(

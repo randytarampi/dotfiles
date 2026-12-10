@@ -1290,7 +1290,8 @@
         "--reconcile-mcp",
         "--reconcile-catalogue",
         "--check",
-        "--probe-routes"
+        "--probe-routes",
+        "--probe-stt"
       ],
       "positional_operand": null,
       "child_scripts": []
@@ -1748,6 +1749,50 @@
         "--client"
       ],
       "positional_operand": null,
+      "child_scripts": []
+    },
+    {
+      "path": "scripts/detect-media.py",
+      "capabilities": [
+        "public",
+        "inspect",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--json",
+        "--provider",
+        "--model",
+        "--cache"
+      ],
+      "positional_operand": {
+        "shape": "routes|qualify"
+      },
+      "child_scripts": []
+    },
+    {
+      "path": "scripts/inspect-media.py",
+      "capabilities": [
+        "public",
+        "inspect",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--json",
+        "--intent",
+        "--start",
+        "--duration",
+        "--vision-frames",
+        "--acoustic-samples",
+        "--cache",
+        "--release-derived"
+      ],
+      "positional_operand": "media_file",
       "child_scripts": []
     }
   ]

@@ -59,8 +59,11 @@ from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
 )
 from local_engines import (  # noqa: E402 -- local import follows bootstrap.
     engine_gate_active,
+    iter_engine_discovery,
+    local_endpoint_for,
     local_provider_block,
     resolve_engine,
+    url_is_loopback,
 )
 from basic_memory_ownership import ensure_basic_memory_ownership  # noqa: E402
 from opencode_plugins import (  # noqa: E402  # sys.path bootstrap above is intentional.
@@ -156,7 +159,9 @@ def local_ollama_context(native):
     )
 
 
-def build_local_provider(provider: str, models: list[dict]) -> dict[str, object] | None:
+def build_local_provider(
+    provider: str, models: list[dict], *, check_health: bool = True
+) -> dict[str, object] | None:
     """Build an OpenCode local-engine provider from the shared registry."""
     if not engine_gate_active(provider):
         return None
@@ -203,7 +208,84 @@ def build_local_provider(provider: str, models: list[dict]) -> dict[str, object]
     return local_provider_block(
         provider,
         {model["name"]: _model_entry(model) for model in models},
+        check_health=check_health,
     )
+
+
+def _admit_direct_local(config, owner, model):
+    """Admit one unwrapped local selection through discovery evidence."""
+    label = f"{owner}/{model}"
+    if model.endswith(":cloud") or "-cloud" in model:
+        raise RuntimeError(
+            f"Direct local selection {label} is a cloud stub, not an installed local "
+            "model"
+        )
+    disabled = config.get("disabled_providers") or []
+    if owner in disabled:
+        raise RuntimeError(
+            f"Direct local selection {label} targets a disabled provider; enable it "
+            "explicitly before selecting it"
+        )
+    providers = config.setdefault("providers", {})
+    provider = providers.get(owner)
+    settings = (provider or {}).get("settings") or {}
+    existing_base = settings.get("baseURL") or settings.get("baseUrl")
+    if existing_base and not url_is_loopback(existing_base):
+        raise RuntimeError(
+            f"Direct local selection {label} has a non-loopback provider endpoint: "
+            f"{existing_base}"
+        )
+    engine_endpoint = local_endpoint_for(owner, "openai")
+    if not engine_endpoint or not url_is_loopback(engine_endpoint[0]):
+        raise RuntimeError(
+            f"Direct local selection {label} has no loopback engine endpoint"
+        )
+    if not engine_gate_active(owner):
+        raise RuntimeError(
+            f"Direct local selection {label} requires the {owner} engine gate"
+        )
+    discovery = iter_engine_discovery(owner)
+    if discovery.status != "ok_models":
+        raise RuntimeError(
+            f"Direct local selection {label} cannot verify installed models: "
+            f"{discovery.reason or discovery.status}"
+        )
+    record = next(
+        (item for item in discovery.records if item.get("name") == model), None
+    )
+    if record is None:
+        raise RuntimeError(
+            f"Direct local selection {label} is not an installed, discovered model"
+        )
+    canonical = build_local_provider(owner, [record], check_health=False)
+    if not canonical or not url_is_loopback(
+        (canonical.get("settings") or {}).get("baseURL", "")
+    ):
+        raise RuntimeError(
+            f"Direct local selection {label} has no loopback provider block"
+        )
+    canonical_base = canonical["settings"]["baseURL"]
+    if existing_base and existing_base.rstrip("/") != canonical_base.rstrip("/"):
+        raise RuntimeError(
+            f"Direct local selection {label} targets a provider endpoint that does "
+            f"not match discovery: {existing_base} != {canonical_base}"
+        )
+    if provider is None:
+        providers[owner] = canonical
+    else:
+        merged = provider.setdefault("settings", {})
+        merged.setdefault("baseURL", canonical_base)
+        provider.setdefault("package", canonical.get("package"))
+        provider.setdefault("name", canonical.get("name", owner))
+        provider.setdefault("models", {}).setdefault(model, canonical["models"][model])
+        final_base = merged.get("baseURL") or merged.get("baseUrl") or ""
+        if not url_is_loopback(final_base) or final_base.rstrip(
+            "/"
+        ) != canonical_base.rstrip("/"):
+            raise RuntimeError(
+                f"Direct local selection {label} final provider endpoint is not the "
+                f"discovered loopback endpoint: {final_base or 'missing'}"
+            )
 
 
 def register_local_provider(config: dict, provider: str, block: dict | None) -> None:
@@ -537,6 +619,11 @@ def apply_litellm_client_gate(config: dict) -> None:
     if not key_path.is_file() or key_path.is_symlink():
         raise RuntimeError(f"OpenCode LiteLLM key file is unavailable: {key_path}")
     providers = config.setdefault("providers", {})
+    local_provider_blocks = {
+        name: provider
+        for name, provider in providers.items()
+        if name in {"ollama", "omlx", "llamacpp"}
+    }
     models = {}
     for provider_name, provider in providers.items():
         for model_id, model in (provider.get("models", {}) or {}).items():
@@ -650,6 +737,7 @@ def apply_litellm_client_gate(config: dict) -> None:
         gateway_url=base_url,
     )
     config["providers"] = {
+        **local_provider_blocks,
         "litellm": {
             "name": "LiteLLM",
             "package": OPENCODE_V2_COMPATIBLE_PROVIDER_PACKAGE,
@@ -658,7 +746,7 @@ def apply_litellm_client_gate(config: dict) -> None:
                 "apiKey": resolution["api_key"],
             },
             "models": models,
-        }
+        },
     }
 
     model_fields = {"model", "small_model", "primaryModel", "smallModel"}
@@ -669,6 +757,9 @@ def apply_litellm_client_gate(config: dict) -> None:
         owner, model_id = value.split("/", 1)
         if not owner or not model_id:
             raise RuntimeError(f"Malformed OpenCode model selection: {value!r}")
+        if owner in {"ollama", "omlx", "llamacpp"}:
+            _admit_direct_local(config, owner, model_id)
+            return value
         identity = (
             f"google/models/{model_id.removeprefix('models/')}"
             if owner == "google"
@@ -783,6 +874,9 @@ def apply_litellm_slim_gate(
             raise RuntimeError(f"Malformed OpenCode model selection: {value!r}")
         if owner in direct_exceptions:
             return value
+        if owner in local_owners and not wrapped:
+            _admit_direct_local(config, owner, model)
+            return value
         # Anthropic selections route through the Meridian gateway aliases
         # (same canonical model IDs, meridian/ owner namespace). When
         # Meridian does not serve but the gateway has a direct Anthropic
@@ -812,19 +906,6 @@ def apply_litellm_slim_gate(
                 if item.split("/", 1)[0] == "anthropic"
                 and canonical_allowlist_key(item.split("/", 1)[1]) == canonical_model
             ]
-        if not matches and owner in local_owners:
-            if wrapped:
-                raise RuntimeError(
-                    f"Wrapped LiteLLM selection has no gateway alias: {value}"
-                )
-            if value in previous_values:
-                raise RuntimeError(
-                    f"UNRESOLVED OpenCode Slim selection: missing gateway alias "
-                    f"{owner}/{model}. Re-run generation once the alias exists."
-                )
-            raise RuntimeError(
-                f"OpenCode Slim selection has no LiteLLM gateway alias: {value}"
-            )
         if not matches and owner == "ollama-cloud":
             served_stub = _ollama_cloud_served_stub(value, available)
             if served_stub:
@@ -944,13 +1025,22 @@ def apply_litellm_slim_gate(
                 if isinstance(tier, dict)
                 else None
             )
+            tier_council = tier.get("council", {}) if isinstance(tier, dict) else {}
+            tier_presets = (
+                tier_council.get("presets", {})
+                if isinstance(tier_council, dict)
+                else {}
+            )
             if (
                 name not in unavailable
                 and dependency
+                and dependency not in tier_presets
                 and (dependency not in council_presets or dependency in unavailable)
             ):
+                cause = unavailable.get(dependency)
                 unavailable[name] = RuntimeError(
                     f"Unavailable council choice: {dependency}"
+                    + (f": {cause}" if cause else "")
                 )
                 changed = True
     for name, error in sorted(unavailable.items()):
@@ -1033,7 +1123,7 @@ def route_dynamic_free_registry(registry, audit, preset, config):
                 "apiKey": "{file:" + str(key_path.resolve()) + "}",
             },
             "models": models,
-        }
+        },
     }
 
     def rewrite(node):

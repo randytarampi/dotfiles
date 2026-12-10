@@ -128,7 +128,7 @@ def test_build_local_provider_adds_effective_limits(monkeypatch):
         patch.object(
             configure,
             "local_provider_block",
-            side_effect=lambda provider, models: {"models": models},
+            side_effect=lambda provider, models, **kwargs: {"models": models},
         ),
     ):
         block = configure.build_local_provider(

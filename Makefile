@@ -444,6 +444,9 @@ openwebui-stop: ## Stop Open WebUI service
 		else svc_failed "open-webui stop failed"; exit 1; fi; \
 	else svc_skip "Open WebUI is unsupported on this platform"; fi
 
+openwebui-stt: ## Qualify the local Open WebUI STT route (owner action; probes inference)
+	@$(LOAD_ENV); python3 scripts/configure-openwebui.py --probe-stt
+
 openwebui-restart: ## Restart Open WebUI service
 	@$(LOAD_ENV); if [ "$${DOTFILES_RUN_OPENWEBUI_SETUP:-0}" != "1" ]; then echo "Open WebUI gate is off — skipping"; exit 0; fi; \
 	if [ "$$(uname)" = "Darwin" ]; then \

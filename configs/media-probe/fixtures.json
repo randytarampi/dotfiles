@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "description": "Hearing-check speech fixtures. Real, permissively licensed recordings may replace these by pinned URL once their licence is verified; synthetic clips remain the offline fallback.",
+  "speech": [
+    {
+      "path": "probe-deploy.wav",
+      "sha256": "b33d434aef219f03d1b9dc2bc3749bb7dc0545403dacd9a2c43305be9c1dae99",
+      "bytes": 137184,
+      "duration_s": 4.29,
+      "transcript": "The deploy failed because the database migration timed out on the third retry.",
+      "keywords": [
+        "deploy",
+        "migration",
+        "timed out",
+        "retry"
+      ],
+      "source": "synthetic speech generated for this repository with macOS `say` (Samantha voice)",
+      "licence": "synthetic output; no third-party recording or voice model is redistributed"
+    },
+    {
+      "path": "probe-revenue.wav",
+      "sha256": "e84dc139ebd4f56b179132716c45c8eadc8fe0fb5030183436b31a1707ceff79",
+      "bytes": 111454,
+      "duration_s": 3.48,
+      "transcript": "Quarterly revenue grew twelve percent while churn stayed flat.",
+      "keywords": [
+        "quarterly",
+        "revenue",
+        "churn",
+        "flat"
+      ],
+      "source": "synthetic speech generated for this repository with macOS `say` (Samantha voice)",
+      "licence": "synthetic output; no third-party recording or voice model is redistributed"
+    }
+  ],
+  "synthetic": [
+    "silence",
+    "tone",
+    "noise",
+    "tone_then_noise",
+    "noise_then_tone"
+  ]
+}

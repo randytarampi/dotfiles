@@ -21,9 +21,24 @@ import local_capabilities
 import logger
 from ai_models import is_ollama_decision_model_name, is_specialized_model_name
 from discover_models import find_ollama, list_local_ollama_models
-from local_engines import local_endpoint_for, resolve_engine
+from local_engines import (
+    SPEECH_CAPABILITIES,
+    SPEECH_MODEL_TYPES,
+    local_endpoint_for,
+    resolve_engine,
+)
 
 _WARNED_MESSAGES = set()
+
+
+def _media_cache_exists():
+    """True only when the on-demand media cache exists for this home."""
+    path = getattr(local_capabilities, "MEDIA_CACHE_PATH", None)
+    try:
+        return bool(path and path.exists())
+    except OSError:
+        return False
+
 
 # A single family classifier: new candidates require positive chat capability
 # metadata; established patterns retain their previous permissive contract.
@@ -436,31 +451,22 @@ def resolve_roles_from_list(
             ):
                 continue
 
-        has_audio_capability = (
-            "audio" in model.get("capabilities", [])
+        # Speech services are services, not chat seats. They resolve through
+        # the speech-service discovery and the media routes, never through role
+        # classification. `audio` on a chat model means hearing (audio input in
+        # a chat completion) and is handled with the other chat capabilities.
+        record_capabilities = (
+            set(model.get("capabilities", []) or [])
             if isinstance(model, dict)
-            else False
+            else set()
         )
-        has_audio_capability = has_audio_capability or "audio" in details.get(
-            "capabilities", []
-        )
-        # Multimodal Gemma 4 models with tools can occupy the lightweight and
-        # vision buckets; they are also added to audio below. Keep audio-only
-        # Gemma 4 models in the audio category.
-        is_gemma4_vision_model = (
-            "gemma4" in name_lower
-            and "vision" in model.get("capabilities", [])
-            and "tools" in model.get("capabilities", [])
-            if isinstance(model, dict)
-            else False
-        )
-        if isinstance(model, dict) and (
-            model.get("model_type") in {"audio_stt", "audio_tts", "audio_sts"}
-            or (has_audio_capability and not is_gemma4_vision_model)
+        effective_type = str(details.get("model_type") or record_type or "").lower()
+        if effective_type in SPEECH_MODEL_TYPES or (
+            SPEECH_CAPABILITIES & record_capabilities
         ):
-            category = "audio"
-        else:
-            category = None
+            continue
+
+        category = None
 
         code_family = _code_family_policy(model_name)
         reasoning_name = any(
@@ -514,6 +520,11 @@ def resolve_roles_from_list(
                 "size_gb": size_gb,
                 "primary_category": category,
                 "provider": provider,
+                "capabilities": (
+                    sorted(set(model.get("capabilities") or []))
+                    if isinstance(model, dict)
+                    else []
+                ),
                 "code_name_qualified": category == "code-gen"
                 and code_family is not None,
                 "strict_code_caps": (
@@ -608,7 +619,14 @@ def resolve_roles_from_list(
             param_count = details.get("param_count")
             if param_count is not None:
                 model["param_count"] = param_count
-            capabilities = set(details.get("capabilities", []))
+            discovery_caps = set(model.get("capabilities") or [])
+            details_caps = set(details.get("capabilities", []))
+            # Strict code-family admission must not recover optimistic tool
+            # support from the discovery record when the selected-engine
+            # qualification withheld it.
+            if model.get("strict_code_caps"):
+                discovery_caps.discard("tools")
+            capabilities = discovery_caps | details_caps
             # Weight equivalence is not transport equivalence. Retain the
             # legacy bridge only for candidates outside strict admission.
             if not model["strict_code_caps"]:
@@ -623,6 +641,59 @@ def resolve_roles_from_list(
             model["is_moe"] = bool(details.get("is_moe")) or bool(model.get("is_moe"))
 
         classified[cat].sort(key=_size_sort_key, reverse=True)
+
+    # Behavioural media evidence can demote a metadata-granted capability. It
+    # never promotes one: a model must already claim vision to be probed, and a
+    # failed sight check removes vision from the vision and solo candidates.
+    # The cached answer is identity-bound and expires. Import the probe layer
+    # only when a media cache exists so routine config generation pays nothing.
+    media_probe = None
+    if _media_cache_exists():
+        import media_probe as media_probe_module
+
+        media_probe = media_probe_module
+    if media_probe is not None:
+        for cat in ("reasoning", "code-gen", "lightweight", "vision", "all"):
+            for model in classified[cat]:
+                capabilities = model.get("capabilities") or []
+                if "vision" not in capabilities:
+                    continue
+                provider = model.get("provider", "ollama")
+                endpoint_info = local_endpoint_for(provider, "openai")
+                if not endpoint_info:
+                    continue
+                evidence = media_probe.cached_media_evidence(
+                    provider,
+                    model["name"],
+                    endpoint=endpoint_info[0],
+                    api_key_env=endpoint_info[1],
+                )
+                if evidence.get("vision") is False:
+                    model["capabilities"] = [
+                        capability
+                        for capability in capabilities
+                        if capability != "vision"
+                    ]
+                    model["media_vision_rejected"] = (
+                        evidence.get("reasons", {}).get("vision")
+                        or "behavioural sight check failed"
+                    )
+
+    # Hearing candidates are collected after capability enrichment and before
+    # the category capability filters below: a model may accept audio input
+    # without being a valid tool-capable chat seat. Speech services never
+    # reach this point.
+    hearing_candidates = []
+    seen_hearing = set()
+    for cat in ("reasoning", "code-gen", "lightweight", "vision", "all"):
+        for model in classified[cat]:
+            key = (model.get("provider", "ollama"), model["name"])
+            if key in seen_hearing:
+                continue
+            caps = set(model.get("capabilities") or [])
+            if "audio" in caps and "completion" in caps:
+                seen_hearing.add(key)
+                hearing_candidates.append(model)
 
     # Density sorting is intentionally separate: reasoning and solo prefer
     # dense models over MoE models before considering embedding and size.
@@ -718,10 +789,15 @@ def resolve_roles_from_list(
     )
     classified["vision"].sort(key=_size_sort_key, reverse=True)
 
-    audio_models = classified["audio"] + [
-        m for m in classified["lightweight"] if "audio" in m.get("capabilities", [])
-    ]
-    classified["audio"] = list({m["name"]: m for m in audio_models}.values())
+    # Hearing bucket: chat-capable models that accept audio input. Speech
+    # services never enter it (they are services, not seats). Deduplicate on
+    # provider plus name so same-named models from different engines stay
+    # distinct.
+    classified["audio"] = list(
+        {
+            (m.get("provider", "ollama"), m["name"]): m for m in hearing_candidates
+        }.values()
+    )
     classified["audio"].sort(key=_size_sort_key, reverse=True)
 
     if not classified["vision"]:
@@ -730,7 +806,7 @@ def resolve_roles_from_list(
         )
     if not classified["audio"]:
         _warn_once(
-            "No audio-capable local models found; audio role will not have a local model"
+            "No hearing-capable local chat models found; the audio category will be empty"
         )
 
     if not classified["code-gen"] and classified["reasoning"]:

@@ -315,7 +315,7 @@ def ownership_catalogue(proxy_mode=None):
     return catalogue
 
 
-def compute_desired_state(probe_routes=False, read_only=False):
+def compute_desired_state(probe_routes=False, read_only=False, probe_stt=False):
     """Build desired entries; inactive/keyless providers remain ownership-known.
 
     ``read_only`` marks the diagnostic (--check/--dry-run) context: gateway
@@ -433,8 +433,16 @@ def compute_desired_state(probe_routes=False, read_only=False):
                 "ollama": [],
             }
     audio_selection = {}
+    # A full route probe includes the STT arm; --probe-stt is the narrow
+    # owner action that qualifies only speech-to-text. Read-only diagnostics
+    # never probe, regardless of the caller's flags.
+    if read_only:
+        probe_routes = False
+        probe_stt = False
+    probe_stt = probe_stt or probe_routes
     audio = _desired_audio_settings(
         probe_routes=probe_routes,
+        qualify_stt=probe_stt,
         selection_records=audio_selection,
         read_only=read_only,
     )
@@ -775,7 +783,7 @@ def _served_wire_alias(provider, model, endpoint, key_value):
 
 
 def _desired_audio_settings(
-    probe_routes=False, selection_records=None, read_only=False
+    probe_routes=False, selection_records=None, read_only=False, qualify_stt=False
 ):
     """Return the owned speech settings, or None when oMLX is unavailable."""
     if "omlx" in _disabled() or "omlx" not in active_engines():
@@ -826,7 +834,7 @@ def _desired_audio_settings(
         gateway_endpoint or endpoint[0],
         key_reference,
         probe_stt,
-        full_probe=probe_routes,
+        full_probe=qualify_stt or probe_routes,
         key_value=gateway_key if gateway else None,
     )
     locator_options = (
