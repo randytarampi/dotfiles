@@ -1291,7 +1291,8 @@
         "--reconcile-catalogue",
         "--check",
         "--probe-routes",
-        "--probe-stt"
+        "--probe-stt",
+        "--probe-tts"
       ],
       "positional_operand": null,
       "child_scripts": []

@@ -60,6 +60,11 @@ def _parser():
         action="store_true",
         help="Probe only the STT route before qualification (owner action).",
     )
+    parser.add_argument(
+        "--probe-tts",
+        action="store_true",
+        help="Probe only the TTS route before qualification (owner action).",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--reconcile", action="store_true")
     mode.add_argument("--check", action="store_true")
@@ -853,9 +858,12 @@ def main():
         logger.warning("--probe-routes is ignored in check/dry-run modes")
     if read_only and getattr(args, "probe_stt", False):
         logger.warning("--probe-stt is ignored in check/dry-run modes")
+    if read_only and getattr(args, "probe_tts", False):
+        logger.warning("--probe-tts is ignored in check/dry-run modes")
     desired = compute_desired_state(
         probe_routes=bool(getattr(args, "probe_routes", False)) and not read_only,
         probe_stt=bool(getattr(args, "probe_stt", False)) and not read_only,
+        probe_tts=bool(getattr(args, "probe_tts", False)) and not read_only,
         read_only=read_only,
     )
     if getattr(args, "probe_stt", False) and not read_only:
@@ -863,6 +871,14 @@ def main():
         if not stt:
             logger.error(
                 "Open WebUI STT probe failed to resolve a qualified route; "
+                "refusing to report success"
+            )
+            return 1
+    if getattr(args, "probe_tts", False) and not read_only:
+        tts = (desired.get("audio") or {}).get("tts")
+        if not tts:
+            logger.error(
+                "Open WebUI TTS probe failed to resolve a qualified route; "
                 "refusing to report success"
             )
             return 1

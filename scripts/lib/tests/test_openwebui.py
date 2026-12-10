@@ -2254,7 +2254,9 @@ def test_gateway_embedding_readonly_mode_not_resolved(monkeypatch):
     assert desired["embedding_status"] == "unavailable"
     record = desired["embedding_selection"]
     assert record["qualification"] == "unknown"
-    assert record["reason"] == "gateway inventory not resolved in read-only mode"
+    assert (
+        record["reason"] == "gateway inventory not probed; preserving managed settings"
+    )
     assert called == []
 
 

@@ -446,6 +446,8 @@ openwebui-stop: ## Stop Open WebUI service
 
 openwebui-stt: ## Qualify the local Open WebUI STT route (owner action; probes inference)
 	@$(LOAD_ENV); python3 scripts/configure-openwebui.py --probe-stt
+openwebui-tts: ## Qualify the local Open WebUI TTS route (owner action; probes inference)
+	@$(LOAD_ENV); python3 scripts/configure-openwebui.py --probe-tts
 
 openwebui-restart: ## Restart Open WebUI service
 	@$(LOAD_ENV); if [ "$${DOTFILES_RUN_OPENWEBUI_SETUP:-0}" != "1" ]; then echo "Open WebUI gate is off — skipping"; exit 0; fi; \
