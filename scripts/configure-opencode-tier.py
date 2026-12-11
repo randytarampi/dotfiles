@@ -580,13 +580,13 @@ def orchestrate_tier_switch(
         for preset_name in list(target_config.get("presets", {})):
             if preset_name == tier:
                 continue
-            if not tier_registry.uses_local_placeholders(registry, preset_name):
-                continue
             if preset_name not in source_presets_data:
                 logger.warning(
                     "No source preset '%s' found; local placeholders not materialized",
                     preset_name,
                 )
+                continue
+            if not tier_registry.uses_local_placeholders(registry, preset_name):
                 continue
             preset_profile = tier_registry.get_profile_name(registry, preset_name)
             category_key = preset_profile or ""
@@ -626,7 +626,8 @@ def orchestrate_tier_switch(
                 preset_profile or "none",
             )
     elif any(
-        tier_registry.uses_local_placeholders(registry, name)
+        name in source_presets_data
+        and tier_registry.uses_local_placeholders(registry, name)
         for name in target_config.get("presets", {})
     ):
         logger.warning(
@@ -640,18 +641,14 @@ def orchestrate_tier_switch(
     target_config["council"]["default_preset"] = source_council.get("default_preset")
     source_presets = json.loads(json.dumps(source_council.get("presets", {}) or {}))
 
-    for other_tier_name, other_tier_config in tiers_dict.items():
-        other_council = other_tier_config.get("council", {})
-        other_presets = other_council.get("presets", {})
-        if other_tier_name in other_presets:
-            other_preset = other_presets[other_tier_name]
-            if (
-                isinstance(other_preset, dict)
-                and "council" in other_preset
-                and other_tier_name in source_presets
-            ):
-                council_preset = other_preset["council"]
-                source_presets[other_tier_name]["council"] = council_preset
+    # Keep a council definition for every preset the registry exposes, not just
+    # the active one. OMO-Slim resolves councils by name at runtime, so a local
+    # preset selected after this switch must not fall back to the previous
+    # tier's councillors (or fail because its name is absent).
+    for other_tier_config in tiers_dict.values():
+        other_presets = other_tier_config.get("council", {}).get("presets", {})
+        for preset_name, preset_value in (other_presets or {}).items():
+            source_presets.setdefault(preset_name, json.loads(json.dumps(preset_value)))
 
     target_config["council"]["presets"] = source_presets
 

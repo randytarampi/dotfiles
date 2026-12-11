@@ -979,11 +979,27 @@ def apply_litellm_slim_gate(
         raise RuntimeError("Slim presets must be an object")
     has_selector = isinstance(selected_preset, str) and bool(selected_preset)
 
-    def validate_section(section, location):
+    def validate_section(section, location, *, mutate_local=True):
+        if mutate_local:
+            try:
+                return visit(section)
+            except RuntimeError as error:
+                raise RuntimeError(f"{location}: {error}") from error
+        # Inactive local presets must be validated without admitting their
+        # providers into the consumer inventory: this standalone path does not
+        # write opencode.json, and a cloud switch must not fail because an
+        # inactive local preset needs a provider block persisted later.
+        saved_providers = config.get("providers")
+        config["providers"] = copy.deepcopy(saved_providers or {})
         try:
             return visit(section)
         except RuntimeError as error:
             raise RuntimeError(f"{location}: {error}") from error
+        finally:
+            if saved_providers is None:
+                config.pop("providers", None)
+            else:
+                config["providers"] = saved_providers
 
     if not has_selector:
         return visit(result)
@@ -997,6 +1013,9 @@ def apply_litellm_slim_gate(
     council_presets = councils.get("presets", {})
     if not isinstance(council_presets, dict):
         raise RuntimeError("Slim council presets must be an object")
+    required = {selected_preset}
+    if councils.get("default_preset"):
+        required.add(councils["default_preset"])
     names = set(presets) | set(tiers) | set(council_presets)
     unavailable = {}
     routed = {}
@@ -1004,7 +1023,11 @@ def apply_litellm_slim_gate(
         try:
             routed[name] = [
                 (
-                    validate_section(section[name], f"{label}.{name}")
+                    validate_section(
+                        section[name],
+                        f"{label}.{name}",
+                        mutate_local=name in required,
+                    )
                     if name in section
                     else None
                 )
@@ -1046,9 +1069,6 @@ def apply_litellm_slim_gate(
                 changed = True
     for name, error in sorted(unavailable.items()):
         logger.warning("Omitting unavailable Slim choice %s: %s", name, error)
-    required = {selected_preset}
-    if councils.get("default_preset"):
-        required.add(councils["default_preset"])
     for name in required:
         if name not in names or name in unavailable:
             raise RuntimeError(
