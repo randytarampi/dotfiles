@@ -415,6 +415,89 @@ def test_inactive_local_presets_are_materialized_for_runtime_switch(tmp_path):
     )
 
 
+def test_council_presets_resolve_with_their_own_category_maps():
+    councils = {
+        "local-quiet": {"alpha": {"model": "_local:reasoning"}},
+        "local-loud": {"alpha": {"model": "_local:reasoning"}},
+        "local-solo": {"alpha": {"model": "_local:solo"}},
+    }
+    resolved = configure_tier.resolve_council_presets(
+        councils,
+        {
+            "local-quiet": {"reasoning": "quiet-reasoning"},
+            "local-loud": {"reasoning": "loud-reasoning"},
+        },
+        {"reasoning": "fallback-reasoning", "solo": "fallback-solo"},
+    )
+    assert resolved["local-quiet"]["alpha"]["model"] == "quiet-reasoning"
+    assert resolved["local-loud"]["alpha"]["model"] == "loud-reasoning"
+    assert resolved["local-solo"]["alpha"]["model"] == "fallback-solo"
+
+
+def test_council_presets_resolve_with_each_presets_profile(tmp_path):
+    config = {
+        "preset": "local-quiet",
+        "providers": {},
+        "presets": {
+            "local-quiet": {"alpha": {"model": "_local:reasoning"}},
+            "local-loud": {"alpha": {"model": "_local:reasoning"}},
+        },
+        "_tiers": {
+            "local-quiet": {
+                "profile": {"name": "quiet"},
+                "council": {
+                    "default_preset": "local-quiet",
+                    "presets": {
+                        "local-quiet": {"alpha": {"model": "_local:reasoning"}},
+                        "local-loud": {"alpha": {"model": "_local:reasoning"}},
+                    },
+                },
+            },
+            "local-loud": {
+                "profile": {"name": "loud"},
+                "council": {
+                    "default_preset": "local-loud",
+                    "presets": {"local-loud": {"alpha": {"model": "_local:reasoning"}}},
+                },
+            },
+        },
+    }
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    target = target_dir / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(config), encoding="utf-8")
+
+    def classify(_models, _registry, _preset, _min=0, profile=None, **_kwargs):
+        return {"reasoning": f"{profile or 'none'}-reasoning"}
+
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(target_dir)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(
+            configure_tier,
+            "list_local_ollama_models",
+            return_value=["reasoning-model"],
+        ),
+        patch.object(
+            configure_tier, "filter_omlx_models_for_gate", side_effect=lambda m: m
+        ),
+        patch.object(
+            configure_tier.tier_registry,
+            "classify_models_for_preset",
+            side_effect=classify,
+        ),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        configure_tier.orchestrate_tier_switch("local-quiet", False, [])
+
+    written = json.loads(target.read_text(encoding="utf-8"))
+    councils = written["council"]["presets"]
+    assert councils["local-quiet"]["alpha"]["model"] == "quiet-reasoning"
+    assert councils["local-loud"]["alpha"]["model"] == "loud-reasoning"
+
+
 def test_council_null_preset_values_are_ignored_without_crashing(tmp_path):
     config = {
         "preset": "local",
