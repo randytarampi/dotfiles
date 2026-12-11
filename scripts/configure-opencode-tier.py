@@ -362,6 +362,7 @@ def orchestrate_tier_switch(
     local_preset = tier_registry.uses_local_placeholders(registry, resolution_preset)
 
     local_role_models = {}
+    models_list = []
     if (not no_local_fallbacks or local_preset) and not dynamic_free:
         models_list = list_local_ollama_models()
         models_list = filter_omlx_models_for_gate(models_list)
@@ -527,6 +528,68 @@ def orchestrate_tier_switch(
     else:
         logger.warning(
             f"No preset '{tier}' found in source presets; role assignments not updated"
+        )
+
+    # Materialize every placeholder-bearing preset in the target config, not
+    # just the active one. OMO-Slim's preset picker and editor read this file
+    # directly, so an unresolved `_local:` entry there is a visible, unrunnable
+    # model until the next tier switch. Each preset keeps its own resolution
+    # profile (quiet/balanced/loud/none); models are discovered once per run.
+    if models_list:
+        materialized_local_categories = {}
+        for preset_name in list(target_config.get("presets", {})):
+            if preset_name == tier:
+                continue
+            if not tier_registry.uses_local_placeholders(registry, preset_name):
+                continue
+            if preset_name not in source_presets_data:
+                logger.warning(
+                    "No source preset '%s' found; local placeholders not materialized",
+                    preset_name,
+                )
+                continue
+            preset_profile = tier_registry.get_profile_name(registry, preset_name)
+            category_key = preset_profile or ""
+            if category_key not in materialized_local_categories:
+                preset_categories = tier_registry.classify_models_for_preset(
+                    models_list,
+                    registry,
+                    preset_name,
+                    min_reasoning_embedding,
+                    profile=preset_profile,
+                    evidence_mode=evidence_mode,
+                )
+                tier_registry.apply_placeholder_overrides(
+                    preset_categories, category_models
+                )
+                materialized_local_categories[category_key] = preset_categories
+            preset_role_models = tier_registry.materialize_role_models(
+                registry,
+                preset_name,
+                materialized_local_categories[category_key],
+                tier_registry.filter_role_overrides(role_models, preset_name),
+            )
+            preset_source = json.loads(json.dumps(source_presets_data[preset_name]))
+            preset_source.pop("marketplace", None)
+            for role, model in preset_role_models.items():
+                if role in preset_source and isinstance(preset_source[role], dict):
+                    if model is None:
+                        del preset_source[role]
+                    else:
+                        preset_source[role]["model"] = model
+            target_config["presets"][preset_name] = preset_source
+            logger.info(
+                "Materialized local preset '%s' (%s profile) for runtime switching",
+                preset_name,
+                preset_profile or "none",
+            )
+    elif any(
+        tier_registry.uses_local_placeholders(registry, name)
+        for name in target_config.get("presets", {})
+    ):
+        logger.warning(
+            "Local models were not discovered for this run; inactive local "
+            "presets keep _local: placeholders until discovery succeeds"
         )
 
     source_council = tier_config.get("council", {})

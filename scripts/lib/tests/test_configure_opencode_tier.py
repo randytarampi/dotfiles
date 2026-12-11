@@ -343,6 +343,78 @@ def test_dynamic_tier_evidence_refusal_preserves_directory_snapshot(
         assert not directory.exists()
 
 
+def test_inactive_local_presets_are_materialized_for_runtime_switch(tmp_path):
+    config = {
+        "preset": "pro",
+        "providers": {},
+        "presets": {
+            "pro": {"orchestrator": {"model": "ollama-cloud/cloud-model"}},
+            "local": {
+                "orchestrator": {"model": "_local:code-gen"},
+                "oracle": {"model": "_local:reasoning"},
+            },
+            "local-quiet": {
+                "orchestrator": {"model": "_local:code-gen"},
+                "explorer": {"model": "_local:lightweight"},
+            },
+            "local-loud": {"orchestrator": {"model": "_local:code-gen"}},
+            "local-solo": {"orchestrator": {"model": "_local:solo"}},
+        },
+        "_tiers": {
+            "pro": {"profile": {"name": "balanced"}},
+            "local": {"profile": {"name": "balanced"}},
+            "local-quiet": {"profile": {"name": "quiet"}},
+            "local-loud": {"profile": {"name": "loud"}},
+            "local-solo": {},
+        },
+    }
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    target = target_dir / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(config), encoding="utf-8")
+    categories = {
+        "code-gen": "ollama/code-model",
+        "reasoning": "ollama/reasoning-model",
+        "lightweight": "ollama/light-model",
+        "vision": "ollama/vision-model",
+        "solo": "ollama/solo-model",
+    }
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(target_dir)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(
+            configure_tier,
+            "list_local_ollama_models",
+            return_value=["code-model", "reasoning-model"],
+        ),
+        patch.object(
+            configure_tier.tier_registry,
+            "classify_models_for_preset",
+            return_value=dict(categories),
+        ),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        configure_tier.orchestrate_tier_switch("local-quiet", False, [])
+
+    written = json.loads(target.read_text(encoding="utf-8"))
+    assert written["preset"] == "local-quiet"
+    for preset_name, preset in written["presets"].items():
+        models = [
+            role.get("model")
+            for role in preset.values()
+            if isinstance(role, dict) and role.get("model")
+        ]
+        assert not any(
+            isinstance(model, str) and model.startswith("_local:") for model in models
+        ), preset_name
+    assert written["presets"]["local"]["orchestrator"]["model"] == "ollama/code-model"
+    assert (
+        written["presets"]["local-solo"]["orchestrator"]["model"] == "ollama/solo-model"
+    )
+
+
 def test_council_null_preset_values_are_ignored_without_crashing(tmp_path):
     config = {
         "preset": "local",

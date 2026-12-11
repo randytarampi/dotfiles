@@ -941,10 +941,19 @@ def resolve_roles_from_list(
                 return route(src[0])
         else:
             return None
-        # Final fallback: scan all categories for the Nth available model
+        # Final fallback: scan all categories for the Nth distinct model.
+        # Categories overlap (a code-gen model is promoted into reasoning), so
+        # deduplicate by route before indexing; otherwise a secondary council
+        # seat resolves to the same model as the primary seat.
         all_models = []
+        seen_routes = set()
         for c in ["reasoning", "code-gen", "lightweight", "vision"]:
-            all_models.extend(classified.get(c, []))
+            for model in classified.get(c, []):
+                model_route = route(model)
+                if model_route in seen_routes:
+                    continue
+                seen_routes.add(model_route)
+                all_models.append(model)
         all_models = [
             model
             for model in all_models
