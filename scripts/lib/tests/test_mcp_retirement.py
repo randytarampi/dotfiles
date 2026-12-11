@@ -1,0 +1,33 @@
+from mcp_retirement import retire_managed_entries, retire_opencode_mcp
+
+
+def test_retire_managed_entries_removes_known_signatures():
+    servers = {
+        "idea": {"type": "streamable-http", "url": "http://127.0.0.1:64342/stream"},
+        "xcode": {"command": "xcrun", "args": ["mcpbridge"]},
+        "keep": {"command": "other"},
+    }
+    assert retire_managed_entries(servers) == {"idea", "xcode"}
+    assert servers == {"keep": {"command": "other"}}
+
+
+def test_retire_managed_entries_preserves_custom_same_name_entries():
+    servers = {
+        "idea": {"type": "http", "url": "http://127.0.0.1:9999/custom"},
+        "xcode": {"command": "xcrun", "args": ["other"]},
+    }
+    assert retire_managed_entries(servers) == set()
+    assert set(servers) == {"idea", "xcode"}
+
+
+def test_retire_opencode_mcp_handles_flat_and_native_shapes():
+    mcp = {
+        "idea": {"type": "remote", "url": "http://127.0.0.1:64342/stream"},
+        "servers": {
+            "xcode": {"type": "local", "command": ["xcrun", "mcpbridge"]},
+            "keep": {"type": "local", "command": ["keep"]},
+        },
+    }
+    assert retire_opencode_mcp(mcp) == {"idea", "xcode"}
+    assert "idea" not in mcp
+    assert set(mcp["servers"]) == {"keep"}

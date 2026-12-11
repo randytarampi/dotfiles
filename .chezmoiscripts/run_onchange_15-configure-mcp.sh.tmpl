@@ -33,6 +33,7 @@ source "${LIB_DIR}/env.sh"
 # configs/mcp/testrigor.json: {{ include "configs/mcp/testrigor.json" | sha256sum }}
 # scripts/configure-mcps.py: {{ include "scripts/configure-mcps.py" | sha256sum }}
 # scripts/configure-mcp-tool.py: {{ include "scripts/configure-mcp-tool.py" | sha256sum }}
+# scripts/lib/mcp_retirement.py: {{ include "scripts/lib/mcp_retirement.py" | sha256sum }}
 
 # Load env before gate (DOTFILES_RUN_MCP_SETUP is in ~/.env)
 load_env || warn "\$HOME/.env not found, skipping env load"

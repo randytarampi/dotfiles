@@ -1,0 +1,59 @@
+"""Retire managed MCP entries that are no longer generated.
+
+Name alone is not proof of ownership. An entry is removed only when its
+transport still matches the signature that this repository used to emit.
+"""
+
+IDEA_STREAM_URL = "http://127.0.0.1:64342/stream"
+IDEA_TYPES = frozenset({"http", "streamable-http", "remote", "sse"})
+XCODE_COMMAND = ("xcrun", "mcpbridge")
+
+
+def _idea_entry(entry):
+    return (
+        isinstance(entry, dict)
+        and entry.get("url") == IDEA_STREAM_URL
+        and entry.get("type") in IDEA_TYPES
+    )
+
+
+def _xcode_entry(entry):
+    if not isinstance(entry, dict):
+        return False
+    command = entry.get("command")
+    args = entry.get("args") or []
+    if isinstance(command, list):
+        return tuple(command) == XCODE_COMMAND
+    return command == XCODE_COMMAND[0] and list(args) == [XCODE_COMMAND[1]]
+
+
+_RETIRED = {
+    "idea": _idea_entry,
+    "xcode": _xcode_entry,
+}
+
+RETIRED_MCP_NAMES = frozenset(_RETIRED)
+
+
+def retire_managed_entries(servers):
+    """Remove retired managed servers from one MCP server map in place."""
+    removed = set()
+    if not isinstance(servers, dict):
+        return removed
+    for name in list(servers):
+        matcher = _RETIRED.get(name.lower())
+        if matcher and matcher(servers[name]):
+            del servers[name]
+            removed.add(name)
+    return removed
+
+
+def retire_opencode_mcp(mcp):
+    """Retire managed servers from OpenCode's flat or native MCP shapes."""
+    removed = set()
+    if not isinstance(mcp, dict):
+        return removed
+    removed |= retire_managed_entries(mcp)
+    if isinstance(mcp.get("servers"), dict):
+        removed |= retire_managed_entries(mcp["servers"])
+    return removed
