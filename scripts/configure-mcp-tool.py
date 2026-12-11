@@ -984,9 +984,15 @@ def orchestrate_mcp_config(args):
             template_list = registry_templates
     else:
         servers = tool_config.get("mcp_servers", [])
-        from xcode_mcp import enabled_entries
-
-        template_list = enabled_entries(servers)
+        template_list = [
+            item["template"]
+            for item in servers
+            if "template" in item
+            and (
+                not item.get("opt_in_gate")
+                or os.environ.get(item["opt_in_gate"]) == "1"
+            )
+        ]
 
     if args.include or args.exclude:
         template_list = filter_mcp_templates(template_list, args.include, args.exclude)
@@ -1000,11 +1006,6 @@ def orchestrate_mcp_config(args):
         template_path = os.path.join(templates_dir, template_name + ".json")
         if not os.path.isfile(template_path):
             raise ValueError("unknown or missing MCP template: " + template_name)
-
-    if "xcode" in template_list:
-        from xcode_mcp import require_available
-
-        require_available()
 
     mcp_defs = resolve_defs_list(templates_dir, template_list, tool_config, args.mode)
 

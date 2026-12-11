@@ -105,7 +105,6 @@ The OpenCode CI config `configs/opencode/ci/opencode.json` mirrors the local def
 | `github` | remote | `Authorization: Bearer {env:GITHUB_TOKEN}` |
 | `grep` | remote (`https://mcp.grep.app`) | the `gh_grep` MCP; anonymous |
 | `codegraph` | local (`codegraph serve --mcp`) | binary installed by `scripts/ci-codegraph.sh` |
-| `idea` | excluded | local IDE only |
 | `sentry` | excluded | no secret in CI scope |
 
 For the repo **Settings → Copilot → MCP servers** UI (no API for this — manual, per repo), the config blocks need explicit `type` fields; Copilot's schema accepts `local`/`stdio`/`http`/`sse` and rejects typos like `sdio` (verified live 2026-09-05):

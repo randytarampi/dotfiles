@@ -25,18 +25,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -56,18 +49,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -87,9 +73,6 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
@@ -103,10 +86,6 @@
               "${workspaceFolder}"
             ]
           }
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -126,18 +105,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -157,9 +129,6 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
@@ -168,10 +137,6 @@
           "extra_fields": {
             "enabled": true
           }
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -191,18 +156,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -222,18 +180,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -254,18 +205,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -273,17 +217,13 @@
       "mcp_path": "~/Library/Application Support/Claude/claude_desktop_config.json",
       "project_mcp_path": ".claude/claude_desktop_config.json",
       "format": "json-mcpServers-merge",
-      "note": "Claude Desktop legacy file supports stdio only; idea (IntelliJ URL) intentionally excluded. Remote MCP (sentry, github, context7) managed via Connectors UI.",
+      "note": "Claude Desktop legacy file supports stdio only. Remote MCP (sentry, github, context7) managed via Connectors UI.",
       "mcp_servers": [
         {
           "template": "basic-memory"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -303,18 +243,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -349,10 +282,6 @@
         },
         {
           "template": "github"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -387,10 +316,6 @@
         },
         {
           "template": "github"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -410,18 +335,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -441,18 +359,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     },
@@ -472,18 +383,11 @@
           "name_override": "github"
         },
         {
-          "template": "idea"
-        },
-        {
           "template": "sentry",
           "name_override": "Sentry"
         },
         {
           "template": "codegraph"
-        },
-        {
-          "template": "xcode",
-          "opt_in_gate": "DOTFILES_RUN_XCODE_MCP_SETUP"
         }
       ]
     }

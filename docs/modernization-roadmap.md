@@ -49,7 +49,7 @@ The owner reports sustained working LiteLLM connections in **Codex CLI, Junie, I
 
 Implementation history and the operator-only safety runbook are in the
 [delivery ledger](delivery-ledger-2026-11.md). These component guides stay live:
-[paseo.md](paseo.md), [xcode-mcp.md](xcode-mcp.md).
+[paseo.md](paseo.md).
 
 ## 5. Local-model, data and client boundaries
 
