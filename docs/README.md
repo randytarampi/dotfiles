@@ -59,7 +59,6 @@ this file (or linked from one that is).
 - [copilot-cli-gateway-acceptance.md](copilot-cli-gateway-acceptance.md) — Copilot CLI acceptance (unsupported)
 - [cursor-gateway-acceptance.md](cursor-gateway-acceptance.md) — Cursor acceptance (unsupported)
 - [vscode-gateway-acceptance.md](vscode-gateway-acceptance.md) — VS Code acceptance
-- [xcode-mcp.md](xcode-mcp.md) — Xcode MCP bridge
 
 ## Services, remote access and memory
 

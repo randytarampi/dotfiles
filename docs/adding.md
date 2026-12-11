@@ -33,9 +33,7 @@ The former `local-mini`, `local-nano` and `local-pro` aliases are retired runtim
 4. Regenerate all configs: `scripts/configure-mcps.py`
 
 Notes:
-- `idea.json` uses SSE transport by default — set `IJ_MCP_TRANSPORT=stdio` for stdio mode
 - `sentry.json` passes `SENTRY_ACCESS_TOKEN` via `env`, not CLI args — don't expose tokens in command strings
-- `run_onchange_15-configure-mcp.sh.tmpl` sources `detect-ij-mcp.py` output before the gate check
 
 ### Formats
 
@@ -58,7 +56,7 @@ Use `json-mcpServers-merge` (not `json-mcpServers`) when the target file is a sh
 
 Some tools cannot consume the full template set. Check the target app's documented schema before adding a template to a tool:
 
-- **Claude Desktop** (`claude_desktop_config.json`) is **stdio-only**. Its parser is gated by a Zod schema that rejects `url`/`type`/`transport` fields; passing them causes the app to silently destroy the entire `mcpServers` block and strip `preferences` keys on save (see anthropics/claude-code#37286). Exclude the `idea` template (IntelliJ streamable-HTTP) from `claude_desktop`. Remote MCP for Claude Desktop is managed via the Connectors UI or the `mcp-remote` stdio bridge, not the config file.
+- **Claude Desktop** (`claude_desktop_config.json`) is **stdio-only**. Its parser is gated by a Zod schema that rejects `url`/`type`/`transport` fields; passing them causes the app to silently destroy the entire `mcpServers` block and strip `preferences` keys on save (see anthropics/claude-code#37286). Remote MCP for Claude Desktop is managed via the Connectors UI or the `mcp-remote` stdio bridge, not the config file.
 - **ChatGPT Desktop** has no local MCP config file — MCP is configured via workspace/UI connectors. Do not add it to `global-mcps.json`.
 - **VS Code** uses the `servers` top-level key (not `mcpServers`) with an explicit `type: stdio|http` field — use the `json-servers` format. It supports both stdio and HTTP servers.
 

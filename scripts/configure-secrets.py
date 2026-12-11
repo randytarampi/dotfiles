@@ -17,7 +17,6 @@ if LIB_DIR not in sys.path:
 
 import logger
 from env import load_env
-from idea import resolve_idea_mcp_server
 from cli_helpers import add_common_args
 
 
@@ -117,22 +116,7 @@ def main():
             f"No Sentry token found — set SENTRY_AUTH_TOKEN in environment or {credentials_file}"
         )
 
-    # 3. IntelliJ paths
-    transport = os.environ.get("IJ_MCP_TRANSPORT", "sse")
-    logger.info(f"Resolving IntelliJ MCP server paths (transport: {transport})...")
-
-    java_bin, classpath = resolve_idea_mcp_server(transport)
-    if java_bin and classpath:
-        logger.info("IntelliJ MCP paths resolved (stdio mode)")
-    else:
-        if transport == "sse":
-            logger.info("IntelliJ MCP using SSE transport (no java/classpath needed)")
-        else:
-            logger.warning(
-                "IntelliJ IDEA not found or MCP server jars not detected — stdio mode won't work"
-            )
-
-    # 4. Additional MCP Template Vars
+    # 3. Additional MCP Template Vars
     logger.info("Resolving additional MCP environment variables...")
     shortcut_token = os.environ.get("SHORTCUT_API_TOKEN", "")
     mdb_client_id = os.environ.get("MDB_MCP_API_CLIENT_ID", "")
@@ -160,8 +144,6 @@ def main():
 export GH_TOKEN="{gh_token}"
 export GITHUB_TOKEN="$GH_TOKEN"
 export SENTRY_AUTH_TOKEN="{sentry_token}"
-export IJ_MCP_SERVER_JAVA="{java_bin}"
-export IJ_MCP_SERVER_CLASSPATH="{classpath}"
 export SHORTCUT_API_TOKEN="{shortcut_token}"
 export MDB_MCP_API_CLIENT_ID="{mdb_client_id}"
 export MDB_MCP_API_CLIENT_SECRET="{mdb_client_secret}"
@@ -207,14 +189,6 @@ export BETTERSTACK_API_TOKEN="{betterstack_token}"
         f"  • GitHub PAT: {'set' if gh_token else 'missing'}",
         f"  • Sentry token: {'set' if sentry_token else 'missing'}",
     ]
-
-    if transport == "stdio":
-        summary_lines.append(f"  • IntelliJ JVM: {'set' if java_bin else 'missing'}")
-        summary_lines.append(
-            f"  • IntelliJ classpath: {'set' if classpath else 'missing'}"
-        )
-    else:
-        summary_lines.append("  • IntelliJ MCP: SSE transport (no JVM needed)")
 
     if shortcut_token:
         summary_lines.append("  • Shortcut token: set")

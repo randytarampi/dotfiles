@@ -25,8 +25,9 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # 2026-11-27: retire the redundant Linux package sub-gate; the environment
 # template is byte-identical to the pre-#406 version at 440e04d9.
 # Refreshed for the LiteLLM 1.108.26 and Open WebUI 0.14.0 pin bumps.
+# 2026-12-11: removed the Idea and Xcode MCP registration lanes.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "644cd36dea94e58baa7b32f1dbb5846288428adf3845e819b97bc047c0d885fc"
+    "cd39fa7771b44af82e9ca1bb86b6ad478b8b819203d51a799ce6730f6bfa3466"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 
@@ -59,7 +60,6 @@ REMOTE_GATES = (
     b"DOTFILES_RUN_PASEO_MCP_SETUP",
     b"DOTFILES_RUN_PASEO_VOICE_SETUP",
     b"DOTFILES_RUN_PASEO_METADATA_SETUP",
-    b"DOTFILES_RUN_XCODE_MCP_SETUP",
     b"DOTFILES_RUN_PASEO_HERMES_ACP_SETUP",
     b"DOTFILES_PASEO_RELAY",
     b"DOTFILES_OPENWEBUI_PUBLIC",

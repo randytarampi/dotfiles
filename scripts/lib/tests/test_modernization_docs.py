@@ -81,9 +81,9 @@ def test_retired_paseo_plan_has_no_live_navigation_links():
 
 
 def test_consolidated_roadmap_preserves_paseo_navigation():
-    """The replacement must still lead to the live Paseo runbook and Xcode bridge."""
+    """The replacement must still lead to the live Paseo runbook."""
     links = set(_links((ROOT / ROADMAP).read_text(encoding="utf-8")))
-    assert {"paseo.md", "xcode-mcp.md"} <= links
+    assert "paseo.md" in links
     assert any(RETIRED_PLAN in target for target in links)
 
 
