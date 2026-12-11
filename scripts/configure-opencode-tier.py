@@ -75,6 +75,43 @@ def _merge_dynamic_free_registry(target, resolved, selected):
     return result
 
 
+def resolve_council_presets(
+    council_presets, category_models_by_preset, fallback_category_models
+):
+    """Resolve each council preset with the categories classified for it.
+
+    A council preset may belong to a different local profile than the active
+    tier. Falling back to one active-tier category map silently gives that
+    council the wrong models, so resolve per preset first and use the active
+    map only when a preset has no own classification.
+    """
+    fallback_category_models = fallback_category_models or {}
+
+    def resolve_value(value, category_models):
+        if isinstance(value, str):
+            category = tier_registry.collect_placeholder_categories(value)
+            return category_models.get(category, value) if category else value
+        if isinstance(value, dict):
+            return {
+                key: (
+                    item
+                    if key == "marketplace"
+                    else resolve_value(item, category_models)
+                )
+                for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [resolve_value(item, category_models) for item in value]
+        return value
+
+    return {
+        name: resolve_value(
+            preset, category_models_by_preset.get(name, fallback_category_models)
+        )
+        for name, preset in (council_presets or {}).items()
+    }
+
+
 def _dynamic_gateway_aliases(environ, audit):
     """Bind selected upstream identities to aliases advertised by LiteLLM."""
     from pathlib import Path
@@ -535,6 +572,9 @@ def orchestrate_tier_switch(
     # directly, so an unresolved `_local:` entry there is a visible, unrunnable
     # model until the next tier switch. Each preset keeps its own resolution
     # profile (quiet/balanced/loud/none); models are discovered once per run.
+    preset_category_models = (
+        {tier: fallback_role_models} if fallback_role_models else {}
+    )
     if models_list:
         materialized_local_categories = {}
         for preset_name in list(target_config.get("presets", {})):
@@ -563,10 +603,12 @@ def orchestrate_tier_switch(
                     preset_categories, category_models
                 )
                 materialized_local_categories[category_key] = preset_categories
+            preset_categories = materialized_local_categories[category_key]
+            preset_category_models[preset_name] = preset_categories
             preset_role_models = tier_registry.materialize_role_models(
                 registry,
                 preset_name,
-                materialized_local_categories[category_key],
+                preset_categories,
                 tier_registry.filter_role_overrides(role_models, preset_name),
             )
             preset_source = json.loads(json.dumps(source_presets_data[preset_name]))
@@ -624,22 +666,10 @@ def orchestrate_tier_switch(
 
     if fallback_role_models:
         logger.info("Resolving _local: model placeholders...")
-
-        def resolve_value(value):
-            if isinstance(value, str):
-                category = tier_registry.collect_placeholder_categories(value)
-                return fallback_role_models.get(category, value) if category else value
-            if isinstance(value, dict):
-                return {
-                    key: (item if key == "marketplace" else resolve_value(item))
-                    for key, item in value.items()
-                }
-            if isinstance(value, list):
-                return [resolve_value(item) for item in value]
-            return value
-
-        target_config["council"]["presets"] = resolve_value(
-            target_config["council"]["presets"]
+        target_config["council"]["presets"] = resolve_council_presets(
+            target_config["council"]["presets"],
+            preset_category_models,
+            fallback_role_models,
         )
     else:
         logger.warning(
