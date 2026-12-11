@@ -7,18 +7,24 @@ transport still matches the signature that this repository used to emit.
 IDEA_STREAM_URL = "http://127.0.0.1:64342/stream"
 IDEA_TYPES = frozenset({"http", "streamable-http", "remote", "sse"})
 XCODE_COMMAND = ("xcrun", "mcpbridge")
+IDEA_MANAGED_KEYS = frozenset({"type", "url"})
+XCODE_MANAGED_KEYS = frozenset({"type", "command", "args", "disabled", "enabled"})
+
+
+def _only_managed_keys(entry, allowed):
+    return isinstance(entry, dict) and set(entry) <= allowed
 
 
 def _idea_entry(entry):
     return (
-        isinstance(entry, dict)
+        _only_managed_keys(entry, IDEA_MANAGED_KEYS)
         and entry.get("url") == IDEA_STREAM_URL
         and entry.get("type") in IDEA_TYPES
     )
 
 
 def _xcode_entry(entry):
-    if not isinstance(entry, dict):
+    if not _only_managed_keys(entry, XCODE_MANAGED_KEYS):
         return False
     command = entry.get("command")
     args = entry.get("args") or []
