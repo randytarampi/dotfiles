@@ -42,7 +42,7 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 | **local-quiet** | Local profile — quiet candidate ranking | Prefers Mellum-class code-gen and small reasoning models; ranks one candidate per category without hardware or latency guarantees |
 | **local-loud** | Local profile — quality-first ranking | Ranks MoE/Ornith, dense Qwen and Gemma vision candidates; no hardware-fit, latency or concurrency guarantee |
 
-These profile tiers share the same placeholder map: orchestrator/designer/fixer use `_local:code-gen`, oracle/council use `_local:reasoning`, librarian/explorer use `_local:lightweight`, and observer uses `_local:vision`. Profile policy ranks and admits discovered models at resolution time; the placeholders remain the configuration contract.
+These profile tiers share the same placeholder map: orchestrator/designer/fixer use `_local:code-gen`, oracle/council use `_local:reasoning`, librarian/explorer use `_local:lightweight`, and observer uses `_local:vision`. Profile policy ranks and admits discovered models at resolution time; the placeholders remain the source-configuration contract. `configure-opencode-tier.py` materializes every local preset in the deployed Slim config, not just the active one, so the OMO-Slim preset picker and editor show and run real model IDs after a runtime switch. Each preset is resolved with its own profile, and inactive presets are left as placeholders only when local discovery fails.
 
 Quiet, balanced (`local`) and loud are resolution-time ranking policies over the same `_local:<category>` placeholders. They do not guarantee hardware fit, latency or concurrency (see Measured Local Profile Contracts below).
 

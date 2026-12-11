@@ -117,6 +117,36 @@ def test_index_three_placeholders_degrade_to_existing_model():
     assert resolved["code-gen_3"] in {resolved["code-gen"], resolved["code-gen_2"]}
 
 
+def test_indexed_seats_deduplicate_fallback_candidates():
+    models = [
+        {"name": "flint:7b", "provider": "ollama", "param_count": 7},
+        {"name": "tiny:1b", "provider": "ollama", "param_count": 1},
+    ]
+    details = {
+        "flint:7b": {
+            "param_count": 7,
+            "capabilities": ["thinking", "completion", "tools"],
+            "is_moe": False,
+        },
+        "tiny:1b": {
+            "param_count": 1,
+            "capabilities": ["thinking", "completion", "tools"],
+            "is_moe": False,
+        },
+    }
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details[name],
+    ):
+        resolved = tier_resolve.resolve_roles_from_list(models)
+
+    # flint is promoted into reasoning as well as code-gen, so a naive
+    # cross-category scan would return flint again for index 1.
+    assert resolved["code-gen"] == "ollama/flint:7b"
+    assert resolved["code-gen_2"] == "ollama/tiny:1b"
+
+
 def test_loud_council_gamma_resolves_on_small_fleets():
     models = [{"name": "smol-coder:4b", "provider": "ollama", "param_count": 4}]
     details = {
