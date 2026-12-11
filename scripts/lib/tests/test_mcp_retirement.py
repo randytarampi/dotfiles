@@ -20,6 +20,23 @@ def test_retire_managed_entries_preserves_custom_same_name_entries():
     assert set(servers) == {"idea", "xcode"}
 
 
+def test_retire_managed_entries_preserves_matching_transport_with_custom_fields():
+    servers = {
+        "idea": {
+            "type": "streamable-http",
+            "url": "http://127.0.0.1:64342/stream",
+            "headers": {"Authorization": "Bearer custom"},
+        },
+        "xcode": {
+            "command": "xcrun",
+            "args": ["mcpbridge"],
+            "env": {"DEVELOPER_DIR": "/custom"},
+        },
+    }
+    assert retire_managed_entries(servers) == set()
+    assert set(servers) == {"idea", "xcode"}
+
+
 def test_retire_opencode_mcp_handles_flat_and_native_shapes():
     mcp = {
         "idea": {"type": "remote", "url": "http://127.0.0.1:64342/stream"},
