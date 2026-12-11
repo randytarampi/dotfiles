@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # env gate fingerprint: {{ env "DOTFILES_RUN_OPENCODE_SETUP" | sha256sum }}
+# retirement gate fingerprint: {{ env "DOTFILES_RETIRE_MCP_SERVERS" | default "0" | sha256sum }}
 # LiteLLM gate fingerprint: {{ env "DOTFILES_RUN_LITELLM_SETUP" | default "0" }}:{{ env "DOTFILES_USE_LITELLM_PROXY" | default "0" }}
 
 LIB_DIR="{{ .chezmoi.sourceDir }}/scripts/lib"

@@ -26,8 +26,9 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # template is byte-identical to the pre-#406 version at 440e04d9.
 # Refreshed for the LiteLLM 1.108.26 and Open WebUI 0.14.0 pin bumps.
 # 2026-12-11: removed the Idea and Xcode MCP registration lanes.
+# 2026-12-12: added the opt-in retired MCP cleanup gate.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "cd39fa7771b44af82e9ca1bb86b6ad478b8b819203d51a799ce6730f6bfa3466"
+    "236324225b45168f8e4c57e277bafdd8071d775087c7b6c1ab1db35f3d05191f"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 
