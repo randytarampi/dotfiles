@@ -506,7 +506,11 @@ def test_gateway_local_identity_advertises_effective_window(monkeypatch):
     monkeypatch.delenv("OLLAMA_CONTEXT_LENGTH", raising=False)
     monkeypatch.setenv("DOTFILES_LOCAL_CONTEXT_CEILING", "200000")
     configure_pi._model_details_cache.clear()
-    details = {"context_length": 1048576, "max_output_tokens": 512}
+    details = {
+        "context_length": 1048576,
+        "max_output_tokens": 512,
+        "capabilities": ["thinking", "completion", "tools"],
+    }
     with patch.object(configure_pi, "get_model_details", return_value=details):
         entry = configure_pi.gateway_model_entry("omlx/Qwen4")
     # Pi's gateway transport reports no window and Pi defaults to 128K, so the
@@ -514,6 +518,11 @@ def test_gateway_local_identity_advertises_effective_window(monkeypatch):
     assert entry["id"] == "omlx/Qwen4"
     assert entry["contextWindow"] == 200000
     assert entry["maxTokens"] == 512
+    # The gateway alias must expose the same capability contract as the direct
+    # entry; otherwise preset variants such as `max` are silently clamped.
+    assert entry["thinkingLevelMap"] == {"xhigh": "max"}
+    assert entry["compat"]["supportsReasoningEffort"] is True
+    assert entry["compat"]["thinkingFormat"] == "openai"
 
 
 def test_gateway_local_identity_defers_to_pi_when_its_engine_gate_is_off(monkeypatch):

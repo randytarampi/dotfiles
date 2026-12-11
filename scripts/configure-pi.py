@@ -329,7 +329,17 @@ def gateway_model_entry(identity, bare_local_models=None):
         windows.append((_model_context_window(model, True, provider), model, provider))
     if not windows:
         return entry
-    entry["contextWindow"] = min(window for window, _, _ in windows)
+    tightest_window, tightest_model, tightest_provider = min(windows)
+    # The direct provider entry carries compat and thinkingLevelMap; the
+    # gateway alias must expose the same capability contract or Pi silently
+    # clamps local preset variants (for example `max`) to a lower level on the
+    # gateway route. Copy the identity-level fields, not the window we just
+    # computed from the tightest candidate.
+    direct_entry = model_entry(tightest_model, local=True, provider=tightest_provider)
+    for field in ("compat", "thinkingLevelMap", "input", "reasoning"):
+        if field in direct_entry:
+            entry[field] = direct_entry[field]
+    entry["contextWindow"] = tightest_window
     entry["maxTokens"] = min(
         resolve_output_tokens(
             window, _model_details(model, provider).get("max_output_tokens")
