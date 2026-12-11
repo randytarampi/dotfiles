@@ -929,21 +929,12 @@ def resolve_roles_from_list(
             candidate = route(src[index])
             if index == 0 or candidate not in exclude_routes:
                 return candidate
-        if (
-            index >= 1
-            and len(src) == 1
-            and (not fallback_category or not classified.get(fallback_category))
-            and _has_required_capabilities(src[0], ["completion"])
-        ):
-            return route(src[0])
         if fallback_category:
             src_fb = classified.get(fallback_category, [])
             if index < len(src_fb):
                 candidate = route(src_fb[index])
                 if index == 0 or candidate not in exclude_routes:
                     return candidate
-            if index >= 1 and not src_fb and len(src) == 1:
-                return route(src[0])
         else:
             return None
         # Final fallback: scan all categories for the Nth distinct model.

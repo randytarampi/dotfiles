@@ -151,6 +151,38 @@ def test_indexed_seats_deduplicate_fallback_candidates():
     assert resolved["lightweight_2"] == "ollama/flint:7b"
 
 
+def test_secondary_seat_checks_other_categories_before_resident_reuse():
+    models = [
+        {"name": "mellum:6b", "provider": "ollama", "param_count": 6},
+        {"name": "tiny:1b", "provider": "ollama", "param_count": 1},
+    ]
+    details = {
+        "mellum:6b": {
+            "param_count": 6,
+            "capabilities": ["completion", "tools"],
+            "is_moe": False,
+        },
+        "tiny:1b": {
+            "param_count": 1,
+            "capabilities": ["completion", "tools"],
+            "is_moe": False,
+        },
+    }
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details[name],
+    ):
+        resolved = tier_resolve.resolve_roles_from_list(models)
+
+    # reasoning is empty, so code-gen_2 must not reuse code-gen before finding
+    # the distinct lightweight resident.
+    assert resolved["code-gen"] == "ollama/mellum:6b"
+    assert resolved["code-gen_2"] == "ollama/tiny:1b"
+    assert resolved["lightweight"] == "ollama/tiny:1b"
+    assert resolved["lightweight_2"] == "ollama/mellum:6b"
+
+
 def test_loud_council_gamma_resolves_on_small_fleets():
     models = [{"name": "smol-coder:4b", "provider": "ollama", "param_count": 4}]
     details = {
