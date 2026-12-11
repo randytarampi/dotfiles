@@ -25,9 +25,43 @@ from env import load_env
 from basic_memory_ownership import ensure_basic_memory_ownership  # noqa: E402
 from mcp_retirement import (  # noqa: E402
     RETIRED_MCP_NAMES,
+    find_managed_entries,
+    find_opencode_managed_entries,
     retire_managed_entries,
     retire_opencode_mcp,
 )
+
+
+def _retirement_enabled():
+    return os.environ.get("DOTFILES_RETIRE_MCP_SERVERS", "0") == "1"
+
+
+def _maybe_retire(servers):
+    matches = find_managed_entries(servers)
+    if not matches:
+        return set()
+    if _retirement_enabled():
+        return retire_managed_entries(servers)
+    logger.warning(
+        "Preserving retired managed MCP server(s) %s; set "
+        "DOTFILES_RETIRE_MCP_SERVERS=1 for one explicit cleanup run",
+        ", ".join(sorted(matches)),
+    )
+    return set()
+
+
+def _maybe_retire_opencode(mcp):
+    matches = find_opencode_managed_entries(mcp)
+    if not matches:
+        return set()
+    if _retirement_enabled():
+        return retire_opencode_mcp(mcp)
+    logger.warning(
+        "Preserving retired managed MCP server(s) %s; set "
+        "DOTFILES_RETIRE_MCP_SERVERS=1 for one explicit cleanup run",
+        ", ".join(sorted(matches)),
+    )
+    return set()
 
 
 def _ensure_toml_runtime():
@@ -645,7 +679,7 @@ def merge_configs_to_file(fmt, mcp_path, output, *, backup=False):
         new_data = json.loads(output)
         content = current_text.strip()
         existing = json.loads(content) if content else {}
-        retired = retire_managed_entries(existing.get("mcpServers"))
+        retired = _maybe_retire(existing.get("mcpServers"))
         if retired:
             logger.info("Retired stale MCP server(s): %s", ", ".join(sorted(retired)))
         # Gemini settings.json is shared with the user and holds unrelated
@@ -688,7 +722,7 @@ def merge_configs_to_file(fmt, mcp_path, output, *, backup=False):
         content = current_text.strip()
         existing = json.loads(content) if content else {}
         namespace_key = "servers" if fmt == "json-servers" else "mcpServers"
-        retired = retire_managed_entries(existing.get(namespace_key))
+        retired = _maybe_retire(existing.get(namespace_key))
         if retired:
             logger.info("Retired stale MCP server(s): %s", ", ".join(sorted(retired)))
         if set(new_data) != {namespace_key} or not isinstance(
@@ -719,7 +753,7 @@ def merge_configs_to_file(fmt, mcp_path, output, *, backup=False):
         new_data = json.loads(output)
         content = current_text.strip()
         existing = json.loads(content) if content else {}
-        retired = retire_opencode_mcp(existing.get("mcp"))
+        retired = _maybe_retire_opencode(existing.get("mcp"))
         if retired:
             logger.info("Retired stale MCP server(s): %s", ", ".join(sorted(retired)))
         if "mcp" in new_data:
@@ -764,7 +798,7 @@ def merge_configs_to_file(fmt, mcp_path, output, *, backup=False):
             )
         existing_data = tomllib.loads(content)
         generated_data = tomllib.loads(output)
-        retired_names = retire_managed_entries(existing_data.get("mcp_servers"))
+        retired_names = _maybe_retire(existing_data.get("mcp_servers"))
         if retired_names:
             logger.info(
                 "Retired stale MCP server(s): %s", ", ".join(sorted(retired_names))
@@ -826,7 +860,7 @@ def _combine_pi_mcp_documents(old_data, generated_data, adapter_data):
             raise ValueError("Pi MCP files must contain object-valued mcpServers")
         servers.update(candidate)
     result["mcpServers"] = servers
-    retired = retire_managed_entries(servers)
+    retired = _maybe_retire(servers)
     if retired:
         logger.info("Retired stale MCP server(s): %s", ", ".join(sorted(retired)))
     return result

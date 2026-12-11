@@ -52,6 +52,10 @@ Each tool in `global-mcps.json` declares a `format` that `configure-mcp-tool.py`
 
 Use `json-mcpServers-merge` (not `json-mcpServers`) when the target file is a shared app config that contains other top-level keys (e.g. `claude_desktop_config.json` has `coworkUserFilesPath`, `preferences`). The plain `json-mcpServers` format overwrites the entire file and would clobber those keys. The four shared-namespace formats now retain unselected registrations, even when their names happen to match a repository template: name matching is **not** proof of earlier ownership. Potentially stale name matches are warned about but require explicit manual retirement. A currently generated name still replaces the same-name entry; only `basic-memory` has a separate fail-closed customization guard. Customized `github` or `sentry` entries may still be overwritten (a pre-existing limitation, not repaired by this change). `json-settings-merge` (Gemini) remains a top-level replacement. Non-atomic writes, backup/symlink handling and TOML retirement are separate [#359](https://github.com/randytarampi/dotfiles/issues/359) work. Review existing user-owned registrations before any real deployment.
 
+### Retiring a managed MCP server
+
+Remove the server from `configs/mcp/global-mcps.json` and delete its templates first. Normal deployment then **preserves and warns** about exact legacy signatures in client configs. Run `DOTFILES_RETIRE_MCP_SERVERS=1 make deploy` once to remove only entries whose transport and fields still match the retired managed shape; entries with custom headers, environment or other fields are preserved. Verify the affected client files, then unset the variable. The Idea and Xcode retirement in [PR #463](https://github.com/randytarampi/dotfiles/pull/463) follows this path.
+
 ### Per-tool constraints
 
 Some tools cannot consume the full template set. Check the target app's documented schema before adding a template to a tool:

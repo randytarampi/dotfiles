@@ -66,7 +66,10 @@ from local_engines import (  # noqa: E402 -- local import follows bootstrap.
     url_is_loopback,
 )
 from basic_memory_ownership import ensure_basic_memory_ownership  # noqa: E402
-from mcp_retirement import retire_opencode_mcp  # noqa: E402
+from mcp_retirement import (  # noqa: E402
+    find_opencode_managed_entries,
+    retire_opencode_mcp,
+)
 from opencode_plugins import (  # noqa: E402  # sys.path bootstrap above is intentional.
     active_plugin_specs,
     context_mode_permission_rules,
@@ -2540,9 +2543,19 @@ def main():
     config["permissions"].extend(context_mode_permission_rules(configured_plugins))
     if config.get("mcp"):
         config["mcp"] = _native_mcp_config(config["mcp"])
-        retired = retire_opencode_mcp(config["mcp"])
-        if retired:
-            logger.info("Retired stale MCP server(s): %s", ", ".join(sorted(retired)))
+        retired_matches = find_opencode_managed_entries(config["mcp"])
+        if retired_matches:
+            if os.environ.get("DOTFILES_RETIRE_MCP_SERVERS", "0") == "1":
+                retired = retire_opencode_mcp(config["mcp"])
+                logger.info(
+                    "Retired stale MCP server(s): %s", ", ".join(sorted(retired))
+                )
+            else:
+                logger.warning(
+                    "Preserving retired managed MCP server(s) %s; set "
+                    "DOTFILES_RETIRE_MCP_SERVERS=1 for one explicit cleanup run",
+                    ", ".join(sorted(retired_matches)),
+                )
     config.pop("server", None)
     config.pop("logLevel", None)
 

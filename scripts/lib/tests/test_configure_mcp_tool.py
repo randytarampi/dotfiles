@@ -649,7 +649,8 @@ def test_shared_merge_rejects_invalid_generated_map_without_mutation(
     assert path.read_bytes() == before
 
 
-def test_json_merge_retires_managed_idea_and_xcode(tmp_path):
+def test_json_merge_retires_managed_idea_and_xcode(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOTFILES_RETIRE_MCP_SERVERS", "1")
     module = load_script()
     path = tmp_path / "mcp.json"
     path.write_text(
@@ -675,7 +676,39 @@ def test_json_merge_retires_managed_idea_and_xcode(tmp_path):
     assert set(json.loads(path.read_text())["mcpServers"]) == {"keep"}
 
 
-def test_opencode_merge_retires_managed_flat_and_native_entries(tmp_path):
+def test_json_merge_preserves_retired_signature_by_default(tmp_path, caplog):
+    module = load_script()
+    path = tmp_path / "mcp.json"
+    path.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "idea": {
+                        "type": "streamable-http",
+                        "url": "http://127.0.0.1:64342/stream",
+                    },
+                    "xcode": {"command": "xcrun", "args": ["mcpbridge"]},
+                    "keep": {"command": "keep"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    module.merge_configs_to_file(
+        "json-mcpServers-merge",
+        path,
+        json.dumps({"mcpServers": {"keep": {"command": "keep"}}}),
+    )
+    assert set(json.loads(path.read_text())["mcpServers"]) == {
+        "idea",
+        "xcode",
+        "keep",
+    }
+    assert "DOTFILES_RETIRE_MCP_SERVERS=1" in caplog.text
+
+
+def test_opencode_merge_retires_managed_flat_and_native_entries(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOTFILES_RETIRE_MCP_SERVERS", "1")
     module = load_script()
     path = tmp_path / "opencode.json"
     path.write_text(
@@ -708,7 +741,8 @@ def test_opencode_merge_retires_managed_flat_and_native_entries(tmp_path):
     assert set(mcp["servers"]) == {"keep"}
 
 
-def test_toml_merge_retires_managed_idea_and_xcode(tmp_path):
+def test_toml_merge_retires_managed_idea_and_xcode(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOTFILES_RETIRE_MCP_SERVERS", "1")
     module = load_script()
     path = tmp_path / "config.toml"
     path.write_text(
@@ -729,7 +763,8 @@ def test_toml_merge_retires_managed_idea_and_xcode(tmp_path):
     assert "[mcp_servers.keep]" in text
 
 
-def test_pi_adapter_merge_retires_managed_idea_and_xcode(tmp_path):
+def test_pi_adapter_merge_retires_managed_idea_and_xcode(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOTFILES_RETIRE_MCP_SERVERS", "1")
     module = load_script()
     path = tmp_path / "mcp-adapter.json"
     path.write_text(

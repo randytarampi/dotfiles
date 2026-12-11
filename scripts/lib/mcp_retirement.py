@@ -41,17 +41,34 @@ _RETIRED = {
 RETIRED_MCP_NAMES = frozenset(_RETIRED)
 
 
+def find_managed_entries(servers):
+    """Return retired managed server names without mutating the map."""
+    if not isinstance(servers, dict):
+        return set()
+    matches = set()
+    for name, entry in servers.items():
+        matcher = _RETIRED.get(name.lower())
+        if matcher and matcher(entry):
+            matches.add(name)
+    return matches
+
+
 def retire_managed_entries(servers):
     """Remove retired managed servers from one MCP server map in place."""
-    removed = set()
-    if not isinstance(servers, dict):
-        return removed
-    for name in list(servers):
-        matcher = _RETIRED.get(name.lower())
-        if matcher and matcher(servers[name]):
-            del servers[name]
-            removed.add(name)
+    removed = find_managed_entries(servers)
+    for name in removed:
+        del servers[name]
     return removed
+
+
+def find_opencode_managed_entries(mcp):
+    """Return retired managed servers from OpenCode's flat or native shapes."""
+    if not isinstance(mcp, dict):
+        return set()
+    matches = find_managed_entries(mcp)
+    if isinstance(mcp.get("servers"), dict):
+        matches |= find_managed_entries(mcp["servers"])
+    return matches
 
 
 def retire_opencode_mcp(mcp):
