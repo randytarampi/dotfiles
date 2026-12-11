@@ -372,13 +372,17 @@ def test_inactive_local_presets_are_materialized_for_runtime_switch(tmp_path):
     target_dir.mkdir()
     target = target_dir / "oh-my-opencode-slim.json"
     target.write_text(json.dumps(config), encoding="utf-8")
-    categories = {
-        "code-gen": "ollama/code-model",
-        "reasoning": "ollama/reasoning-model",
-        "lightweight": "ollama/light-model",
-        "vision": "ollama/vision-model",
-        "solo": "ollama/solo-model",
-    }
+
+    def classify(_models, _registry, _tier, _min=0, profile=None, **_kwargs):
+        tag = profile or "none"
+        return {
+            "code-gen": f"{tag}-code-model",
+            "reasoning": f"{tag}-reasoning-model",
+            "lightweight": f"{tag}-light-model",
+            "vision": f"{tag}-vision-model",
+            "solo": f"{tag}-solo-model",
+        }
+
     with (
         patch.dict(os.environ, {"OPENCODE_DIR": str(target_dir)}),
         patch.object(
@@ -392,7 +396,7 @@ def test_inactive_local_presets_are_materialized_for_runtime_switch(tmp_path):
         patch.object(
             configure_tier.tier_registry,
             "classify_models_for_preset",
-            return_value=dict(categories),
+            side_effect=classify,
         ),
         patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
     ):
@@ -409,10 +413,115 @@ def test_inactive_local_presets_are_materialized_for_runtime_switch(tmp_path):
         assert not any(
             isinstance(model, str) and model.startswith("_local:") for model in models
         ), preset_name
-    assert written["presets"]["local"]["orchestrator"]["model"] == "ollama/code-model"
+    assert written["presets"]["local"]["orchestrator"]["model"] == "balanced-code-model"
     assert (
-        written["presets"]["local-solo"]["orchestrator"]["model"] == "ollama/solo-model"
+        written["presets"]["local-quiet"]["orchestrator"]["model"] == "quiet-code-model"
     )
+    assert (
+        written["presets"]["local-loud"]["orchestrator"]["model"] == "loud-code-model"
+    )
+    assert (
+        written["presets"]["local-solo"]["orchestrator"]["model"] == "none-solo-model"
+    )
+
+
+def test_custom_target_preset_without_source_does_not_crash(tmp_path):
+    source_config = {
+        "preset": "local",
+        "providers": {},
+        "presets": {"local": {"orchestrator": {"model": "_local:code-gen"}}},
+        "_tiers": {"local": {"profile": {"name": "balanced"}}},
+    }
+    target_config = {
+        **source_config,
+        "presets": {
+            **source_config["presets"],
+            "my-local": {"orchestrator": {"model": "_local:code-gen"}},
+        },
+    }
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    target = target_dir / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(target_config), encoding="utf-8")
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(target_dir)}),
+        patch.object(
+            configure_tier.tier_registry,
+            "load_registry",
+            return_value=source_config,
+        ),
+        patch.object(
+            configure_tier,
+            "list_local_ollama_models",
+            return_value=["code-model"],
+        ),
+        patch.object(
+            configure_tier.tier_registry,
+            "classify_models_for_preset",
+            return_value={"code-gen": "ollama/code-model"},
+        ),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        configure_tier.orchestrate_tier_switch("local", False, [])
+
+    written = json.loads(target.read_text(encoding="utf-8"))
+    assert written["presets"]["my-local"]["orchestrator"]["model"] == "_local:code-gen"
+    assert written["presets"]["local"]["orchestrator"]["model"] == "ollama/code-model"
+
+
+def test_cloud_switch_retains_local_council_definitions(tmp_path):
+    config = {
+        "preset": "local-loud",
+        "providers": {},
+        "presets": {
+            "pro": {"orchestrator": {"model": "ollama-cloud/cloud-model"}},
+            "local": {"orchestrator": {"model": "_local:reasoning"}},
+            "local-loud": {
+                "orchestrator": {"model": "_local:reasoning"},
+                "council": {"model": "_local:reasoning"},
+            },
+        },
+        "_tiers": {
+            "pro": {
+                "profile": {"name": "balanced"},
+                "council": {
+                    "default_preset": "pro",
+                    "presets": {"pro": {"alpha": {"model": "cloud-a"}}},
+                },
+            },
+            "local": {
+                "profile": {"name": "balanced"},
+                "council": {
+                    "default_preset": "local",
+                    "presets": {"local": {"alpha": {"model": "_local:reasoning"}}},
+                },
+            },
+            "local-loud": {
+                "profile": {"name": "loud"},
+                "council": {
+                    "default_preset": "local-loud",
+                    "presets": {"local-loud": {"alpha": {"model": "_local:reasoning"}}},
+                },
+            },
+        },
+    }
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    target = target_dir / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(config), encoding="utf-8")
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(target_dir)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        configure_tier.orchestrate_tier_switch("pro", False, [])
+
+    written = json.loads(target.read_text(encoding="utf-8"))
+    assert written["council"]["default_preset"] == "pro"
+    assert set(written["council"]["presets"]) >= {"pro", "local-loud"}
 
 
 def test_council_presets_resolve_with_their_own_category_maps():

@@ -1111,6 +1111,45 @@ def test_opencode_slim_gateway_keeps_existing_local_direct_selection(
     ) == {"roles": {"x": {"model": "omlx/new-model"}}}
 
 
+def test_inactive_local_preset_validation_does_not_mutate_providers(
+    tmp_path, monkeypatch
+):
+    configure_opencode = _load_script(
+        "configure_opencode_inactive_local", "configure-opencode.py"
+    )
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda *_: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("existing-model"),
+    )
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    config = {"providers": {"litellm": {"models": {}}}}
+    before = json.dumps(config, sort_keys=True)
+    slim = {
+        "preset": "pro",
+        "presets": {
+            "pro": {"orchestrator": {"model": "meridian/cloud-model"}},
+            "local-quiet": {"orchestrator": {"model": "omlx/existing-model"}},
+        },
+        "council": {
+            "default_preset": "pro",
+            "presets": {"pro": {"alpha": {"model": "meridian/cloud-model"}}},
+        },
+    }
+    routed = configure_opencode.apply_litellm_slim_gate(
+        slim, config, selected_preset="pro"
+    )
+    assert json.dumps(config, sort_keys=True) == before
+    assert (
+        routed["presets"]["local-quiet"]["orchestrator"]["model"]
+        == "omlx/existing-model"
+    )
+
+
 def test_opencode_slim_gateway_installs_existing_local_model_alias(
     tmp_path, monkeypatch
 ):
@@ -3625,10 +3664,12 @@ def test_standalone_tier_switch_wraps_selections_and_direct_mode_is_canonical(
     # This fixture advertises every configured gateway alias. Its exact
     # selection count guards against partial deletion while the active-tier
     # assertions verify the intended producer-to-consumer model identities.
-    assert len(routed) == 92
+    # Every selectable preset now keeps its council definition too.
+    assert len(routed) == 131
     assert unwrapped == []
     assert "pro" in output["presets"]
     assert "pro" in output["council"]["presets"]
+    assert set(output["council"]["presets"]) >= {"pro", "local-loud"}
     for role, selected in deployed_slim["presets"]["pro"].items():
         if not isinstance(selected, dict) or "model" not in selected:
             continue
