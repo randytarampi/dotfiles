@@ -56,6 +56,33 @@ def _comparison_shape(entry, *, copilot_wildcard_tools=False):
     }
 
 
+def _managed_protocol_upgrade(previous, generated, *, copilot_wildcard_tools=False):
+    """Allow the managed Basic Memory entry to gain a pinned MCP revision.
+
+    OpenCode's ``auto`` negotiation races FastMCP's 2026-07-28 discovery probe
+    and then falls back to a rejected initialize handshake. The managed entry
+    therefore pins the protocol it serves. Existing entries that predate the
+    pin (or explicitly rely on ``auto``) may adopt it, but any other explicit
+    protocol remains user-owned and still refuses overwrite.
+    """
+    if not isinstance(previous, dict) or not isinstance(generated, dict):
+        return False
+    managed_protocol = generated.get("protocol")
+    if managed_protocol is None:
+        return False
+    previous_protocol = previous.get("protocol")
+    if previous_protocol not in (None, "auto", managed_protocol):
+        return False
+
+    def shape_without_protocol(entry):
+        return _comparison_shape(
+            {key: value for key, value in entry.items() if key != "protocol"},
+            copilot_wildcard_tools=copilot_wildcard_tools,
+        )
+
+    return shape_without_protocol(previous) == shape_without_protocol(generated)
+
+
 def ensure_basic_memory_ownership(
     existing, generated, namespace, *, copilot_wildcard_tools=False
 ):
@@ -80,6 +107,12 @@ def ensure_basic_memory_ownership(
             after.get("basic-memory"), copilot_wildcard_tools=copilot_wildcard_tools
         )
         if before_shape != after_shape:
+            if _managed_protocol_upgrade(
+                previous,
+                after.get("basic-memory"),
+                copilot_wildcard_tools=copilot_wildcard_tools,
+            ):
+                return
             raise ValueError(
                 "existing basic-memory MCP configuration differs from the managed "
                 "template; refusing to overwrite user-owned vault/arguments/env/settings"

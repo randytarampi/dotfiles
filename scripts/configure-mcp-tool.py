@@ -328,6 +328,8 @@ def format_configs_to_str(fmt, defs):
                 entry = {"type": "local"}
                 cmd_array = [d["command"]] + d.get("args", [])
                 entry["command"] = cmd_array
+                if d.get("protocol"):
+                    entry["protocol"] = d["protocol"]
             if d.get("env") and any(v for v in d["env"].values()):
                 entry["environment"] = {k: v for k, v in d["env"].items() if v}
             if _resolved_headers(d):

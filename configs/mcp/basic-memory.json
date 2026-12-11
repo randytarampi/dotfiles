@@ -1,6 +1,7 @@
 {
   "name": "basic-memory",
   "type": "command",
+  "protocol": "2026-07-28",
   "command": "uvx",
   "args": [
     "--prerelease=allow",

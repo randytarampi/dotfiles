@@ -126,6 +126,34 @@ def test_identical_memory_registration_is_idempotent():
     assert ensure_basic_memory_ownership(previous, generated, "mcpServers") is None
 
 
+def test_managed_protocol_upgrade_is_allowed():
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    record = {
+        "command": canonical["command"],
+        "args": canonical["args"],
+        "env": canonical["env"],
+    }
+    generated_record = {**record, "protocol": canonical["protocol"]}
+    previous = {"mcpServers": {"basic-memory": record}}
+    generated = {"mcpServers": {"basic-memory": generated_record}}
+    assert ensure_basic_memory_ownership(previous, generated, "mcpServers") is None
+
+
+def test_explicit_divergent_protocol_still_rejects_divergence():
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    record = {
+        "command": canonical["command"],
+        "args": canonical["args"],
+        "env": canonical["env"],
+        "protocol": "legacy",
+    }
+    generated_record = {**record, "protocol": canonical["protocol"]}
+    previous = {"mcpServers": {"basic-memory": record}}
+    generated = {"mcpServers": {"basic-memory": generated_record}}
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
 def test_wildcard_tool_filter_is_equivalent_to_no_filter():
     canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     record = {
