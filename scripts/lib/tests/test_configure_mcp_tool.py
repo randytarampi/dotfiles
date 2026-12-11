@@ -704,6 +704,23 @@ def test_basic_memory_v2_native_entry_with_identical_substance_passes(tmp_path):
     )
 
 
+def test_basic_memory_v2_native_entry_accepts_managed_protocol_upgrade(tmp_path):
+    module = load_script()
+    path = tmp_path / "opencode.json"
+    entry = {
+        "type": "local",
+        "command": list(_V2_BUNDLE),
+        "environment": {"BASIC_MEMORY_FORCE_LOCAL": "true"},
+    }
+    existing = {"mcp": {"basic-memory": entry}}
+    generated = {"mcp": {"basic-memory": {**entry, "protocol": "2026-07-28"}}}
+    path.write_text(json.dumps(existing), encoding="utf-8")
+    module.merge_configs_to_file("opencode-internal", path, json.dumps(generated))
+    assert (
+        json.loads(path.read_text())["mcp"]["basic-memory"]["protocol"] == "2026-07-28"
+    )
+
+
 def test_basic_memory_v2_native_entry_with_different_env_refuses(tmp_path):
     module = load_script()
     path = tmp_path / "opencode.json"
@@ -852,6 +869,10 @@ def test_basic_memory_registry_renders_compatible_runtime_across_all_clients():
             )
         assert command == [expected["command"], *expected["args"]], tool
         assert env == expected["env"], tool
+        if spec["format"] == "opencode-internal":
+            assert entry["protocol"] == expected["protocol"], tool
+        else:
+            assert "protocol" not in entry, tool
 
 
 def test_basic_memory_absent_from_generated_set_preserves_unproven_owner(
