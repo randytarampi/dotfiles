@@ -1111,7 +1111,7 @@ def test_opencode_slim_gateway_keeps_existing_local_direct_selection(
     ) == {"roles": {"x": {"model": "omlx/new-model"}}}
 
 
-def test_inactive_local_preset_validation_does_not_mutate_providers(
+def test_inactive_local_preset_is_omitted_when_standalone_cannot_persist_provider(
     tmp_path, monkeypatch
 ):
     configure_opencode = _load_script(
@@ -1144,10 +1144,46 @@ def test_inactive_local_preset_validation_does_not_mutate_providers(
         slim, config, selected_preset="pro"
     )
     assert json.dumps(config, sort_keys=True) == before
+    assert "local-quiet" not in routed["presets"]
+
+
+def test_full_generation_persists_inactive_local_admissions(tmp_path, monkeypatch):
+    configure_opencode = _load_script(
+        "configure_opencode_inactive_local_full", "configure-opencode.py"
+    )
+    monkeypatch.setattr(configure_opencode, "engine_gate_active", lambda _: True)
+    monkeypatch.setattr(local_engines, "engine_gate_active", lambda *_: True)
+    monkeypatch.setattr(
+        configure_opencode,
+        "iter_engine_discovery",
+        lambda _: _local_discovery("existing-model"),
+    )
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    config = {"providers": {"litellm": {"models": {}}}}
+    slim = {
+        "preset": "pro",
+        "presets": {
+            "pro": {"orchestrator": {"model": "meridian/cloud-model"}},
+            "local-quiet": {"orchestrator": {"model": "omlx/existing-model"}},
+        },
+        "council": {
+            "default_preset": "pro",
+            "presets": {"pro": {"alpha": {"model": "meridian/cloud-model"}}},
+        },
+    }
+    routed = configure_opencode.apply_litellm_slim_gate(
+        slim,
+        config,
+        selected_preset="pro",
+        persist_local_admissions=True,
+    )
     assert (
         routed["presets"]["local-quiet"]["orchestrator"]["model"]
         == "omlx/existing-model"
     )
+    assert "omlx" in config["providers"]
 
 
 def test_opencode_slim_gateway_installs_existing_local_model_alias(

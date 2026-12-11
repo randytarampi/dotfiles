@@ -807,6 +807,7 @@ def apply_litellm_slim_gate(
     *,
     preserve_dynamic=False,
     selected_preset=None,
+    persist_local_admissions=False,
 ) -> dict:
     """Route every Slim selection using the gateway inventory built for OpenCode."""
     if not get_litellm_proxy_mode():
@@ -983,19 +984,22 @@ def apply_litellm_slim_gate(
     has_selector = isinstance(selected_preset, str) and bool(selected_preset)
 
     def validate_section(section, location, *, mutate_local=True):
-        if mutate_local:
+        if mutate_local or persist_local_admissions:
             try:
                 return visit(section)
             except RuntimeError as error:
                 raise RuntimeError(f"{location}: {error}") from error
-        # Inactive local presets must be validated without admitting their
-        # providers into the consumer inventory: this standalone path does not
-        # write opencode.json, and a cloud switch must not fail because an
-        # inactive local preset needs a provider block persisted later.
+        # Standalone tier switching writes only the Slim file. Validate an
+        # inactive local preset against a disposable inventory, but reject it
+        # if it would require a consumer provider/model that this path cannot
+        # persist; the caller then omits the choice with a warning. Full
+        # generation sets persist_local_admissions so the paired config keeps
+        # the admitted providers and models.
         saved_providers = config.get("providers")
-        config["providers"] = copy.deepcopy(saved_providers or {})
+        working_providers = copy.deepcopy(saved_providers or {})
+        config["providers"] = working_providers
         try:
-            return visit(section)
+            result = visit(section)
         except RuntimeError as error:
             raise RuntimeError(f"{location}: {error}") from error
         finally:
@@ -1003,6 +1007,12 @@ def apply_litellm_slim_gate(
                 config.pop("providers", None)
             else:
                 config["providers"] = saved_providers
+        if working_providers != (saved_providers or {}):
+            raise RuntimeError(
+                f"{location}: inactive local selection needs a provider or model "
+                "that only a full OpenCode generation persists"
+            )
+        return result
 
     if not has_selector:
         return visit(result)
@@ -1212,7 +1222,11 @@ def prepare_config_candidates(
             else {}
         )
         slim_candidate = apply_litellm_slim_gate(
-            slim_data, config, previous_slim, **gate_kwargs
+            slim_data,
+            config,
+            previous_slim,
+            persist_local_admissions=True,
+            **gate_kwargs,
         )
     return (
         json.dumps(config, indent=2) + "\n",
@@ -1503,6 +1517,7 @@ def prepare_tier_candidate(
                 consumer_config,
                 previous_slim,
                 selected_preset=selected_preset or staged_slim.get("preset"),
+                persist_local_admissions=True,
             )
         )
     return json.dumps(routed, indent=2) + "\n"
