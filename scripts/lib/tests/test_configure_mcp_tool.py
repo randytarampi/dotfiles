@@ -649,6 +649,110 @@ def test_shared_merge_rejects_invalid_generated_map_without_mutation(
     assert path.read_bytes() == before
 
 
+def test_json_merge_retires_managed_idea_and_xcode(tmp_path):
+    module = load_script()
+    path = tmp_path / "mcp.json"
+    path.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "idea": {
+                        "type": "streamable-http",
+                        "url": "http://127.0.0.1:64342/stream",
+                    },
+                    "xcode": {"command": "xcrun", "args": ["mcpbridge"]},
+                    "keep": {"command": "keep"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    module.merge_configs_to_file(
+        "json-mcpServers-merge",
+        path,
+        json.dumps({"mcpServers": {"keep": {"command": "keep"}}}),
+    )
+    assert set(json.loads(path.read_text())["mcpServers"]) == {"keep"}
+
+
+def test_opencode_merge_retires_managed_flat_and_native_entries(tmp_path):
+    module = load_script()
+    path = tmp_path / "opencode.json"
+    path.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "idea": {
+                        "type": "remote",
+                        "url": "http://127.0.0.1:64342/stream",
+                    },
+                    "servers": {
+                        "xcode": {
+                            "type": "local",
+                            "command": ["xcrun", "mcpbridge"],
+                        },
+                        "keep": {"type": "local", "command": ["keep"]},
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    module.merge_configs_to_file(
+        "opencode-internal",
+        path,
+        json.dumps({"mcp": {"keep": {"type": "local", "command": ["keep"]}}}),
+    )
+    mcp = json.loads(path.read_text())["mcp"]
+    assert "idea" not in mcp
+    assert set(mcp["servers"]) == {"keep"}
+
+
+def test_toml_merge_retires_managed_idea_and_xcode(tmp_path):
+    module = load_script()
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[mcp_servers.idea]\ntype = "streamable-http"\n'
+        'url = "http://127.0.0.1:64342/stream"\n\n'
+        '[mcp_servers.xcode]\ncommand = "xcrun"\nargs = ["mcpbridge"]\n\n'
+        '[mcp_servers.keep]\ncommand = "keep"\n',
+        encoding="utf-8",
+    )
+    module.merge_configs_to_file(
+        "toml-mcpServers",
+        path,
+        '[mcp_servers.keep]\ncommand = "keep"\n',
+    )
+    text = path.read_text()
+    assert "[mcp_servers.idea]" not in text
+    assert "[mcp_servers.xcode]" not in text
+    assert "[mcp_servers.keep]" in text
+
+
+def test_pi_adapter_merge_retires_managed_idea_and_xcode(tmp_path):
+    module = load_script()
+    path = tmp_path / "mcp-adapter.json"
+    path.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "idea": {
+                        "type": "streamable-http",
+                        "url": "http://127.0.0.1:64342/stream",
+                    },
+                    "xcode": {"command": "xcrun", "args": ["mcpbridge"]},
+                    "keep": {"command": "keep"},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    module.merge_pi_adapter_config(
+        path, json.dumps({"mcpServers": {"keep": {"command": "keep"}}})
+    )
+    assert set(json.loads(path.read_text())["mcpServers"]) == {"keep"}
+
+
 def test_basic_memory_collision_allows_identical_json_and_non_memory_entries(tmp_path):
     module = load_script()
     path = tmp_path / "client.json"
@@ -719,6 +823,41 @@ def test_basic_memory_v2_native_entry_accepts_managed_protocol_upgrade(tmp_path)
     assert (
         json.loads(path.read_text())["mcp"]["basic-memory"]["protocol"] == "2026-07-28"
     )
+
+
+def test_basic_memory_native_opencode_merge_updates_existing_server_map(tmp_path):
+    module = load_script()
+    registry = json.loads(
+        (ROOT.parent / "configs/mcp/global-mcps.json").read_text(encoding="utf-8")
+    )
+    spec = registry["tools"]["opencode"]
+    definitions = module.resolve_defs_list(
+        str(ROOT.parent / "configs/mcp/templates"), ["basic-memory"], spec, "global"
+    )
+    generated = module.format_configs_to_str(spec["format"], definitions)
+    generated_entry = json.loads(generated)["mcp"]["basic-memory"]
+    existing_entry = {
+        key: value for key, value in generated_entry.items() if key != "protocol"
+    }
+    path = tmp_path / "opencode.json"
+    path.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "basic-memory": existing_entry,
+                        "keep": {"type": "local", "command": ["keep"]},
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    module.merge_configs_to_file("opencode-internal", path, generated)
+    mcp = json.loads(path.read_text())["mcp"]
+    assert mcp["servers"]["basic-memory"]["protocol"] == "2026-07-28"
+    assert "basic-memory" not in mcp
+    assert mcp["servers"]["keep"] == {"type": "local", "command": ["keep"]}
 
 
 def test_basic_memory_v2_native_entry_with_different_env_refuses(tmp_path):

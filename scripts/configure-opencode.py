@@ -66,6 +66,7 @@ from local_engines import (  # noqa: E402 -- local import follows bootstrap.
     url_is_loopback,
 )
 from basic_memory_ownership import ensure_basic_memory_ownership  # noqa: E402
+from mcp_retirement import retire_opencode_mcp  # noqa: E402
 from opencode_plugins import (  # noqa: E402  # sys.path bootstrap above is intentional.
     active_plugin_specs,
     context_mode_permission_rules,
@@ -2519,6 +2520,9 @@ def main():
     config["permissions"].extend(context_mode_permission_rules(configured_plugins))
     if config.get("mcp"):
         config["mcp"] = _native_mcp_config(config["mcp"])
+        retired = retire_opencode_mcp(config["mcp"])
+        if retired:
+            logger.info("Retired stale MCP server(s): %s", ", ".join(sorted(retired)))
     config.pop("server", None)
     config.pop("logLevel", None)
 
