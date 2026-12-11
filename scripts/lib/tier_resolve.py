@@ -921,11 +921,14 @@ def resolve_roles_from_list(
             "local-solo may use a degraded text fallback; use local for a separate observer"
         )
 
-    def pick(category, fallback_category=None, index=0):
+    def pick(category, fallback_category=None, index=0, exclude_routes=None):
         """Pick the Nth model (0-based) from a category, with fallback."""
+        exclude_routes = exclude_routes or set()
         src = classified.get(category, [])
         if index < len(src):
-            return route(src[index])
+            candidate = route(src[index])
+            if index == 0 or candidate not in exclude_routes:
+                return candidate
         if (
             index >= 1
             and len(src) == 1
@@ -936,7 +939,9 @@ def resolve_roles_from_list(
         if fallback_category:
             src_fb = classified.get(fallback_category, [])
             if index < len(src_fb):
-                return route(src_fb[index])
+                candidate = route(src_fb[index])
+                if index == 0 or candidate not in exclude_routes:
+                    return candidate
             if index >= 1 and not src_fb and len(src) == 1:
                 return route(src[0])
         else:
@@ -959,40 +964,61 @@ def resolve_roles_from_list(
             for model in all_models
             if not model["strict_code_caps"] or codegen_capable(model)
         ]
-        if index < len(all_models):
-            return route(all_models[index])
-        if (
-            index >= 1
-            and all_models
-            and all(
+        if index >= 1:
+            # A secondary seat must not repeat the route already assigned to
+            # its primary seat when a distinct alternative exists.
+            eligible_models = [
+                model for model in all_models if route(model) not in exclude_routes
+            ]
+            if eligible_models:
+                candidate_index = (
+                    index - 1 if len(eligible_models) < len(all_models) else index
+                )
+                if candidate_index < len(eligible_models):
+                    return route(eligible_models[candidate_index])
+                return route(eligible_models[0])
+            if all_models and all(
                 _has_required_capabilities(model, ["completion"])
                 for model in all_models
-            )
-        ):
-            # Secondary seats (index >= 1) exist for council diversity; on
-            # fleets too small to supply one, reuse an available resident so
-            # the seat still resolves — diversity then comes from variants,
-            # as in local-solo. Primary seats (index 0) legitimately stay
-            # unset when their category is empty.
-            return route(all_models[0])
-        if index >= 1:
+            ):
+                # Secondary seats (index >= 1) exist for council diversity; on
+                # fleets too small to supply one, reuse an available resident so
+                # the seat still resolves — diversity then comes from variants,
+                # as in local-solo. Primary seats (index 0) legitimately stay
+                # unset when their category is empty.
+                return route(all_models[0])
             return None
+        if index < len(all_models):
+            return route(all_models[index])
         return None
 
+    selected_routes = {}
+
+    def pick_role(category, fallback_category=None, index=0):
+        resolved = pick(
+            category,
+            fallback_category,
+            index=index,
+            exclude_routes=selected_routes.get(category, set()) if index else None,
+        )
+        if resolved:
+            selected_routes.setdefault(category, set()).add(resolved)
+        return resolved
+
     role_map = {
-        "reasoning": pick("reasoning", "code-gen"),
-        "reasoning_2": pick("reasoning", "code-gen", index=1),
-        "reasoning_3": pick("reasoning", "code-gen", index=2),
-        "code-gen": pick("code-gen", "reasoning"),
-        "code-gen_2": pick("code-gen", "reasoning", index=1),
-        "code-gen_3": pick("code-gen", "reasoning", index=2),
-        "lightweight": pick("lightweight", "code-gen"),
-        "lightweight_2": pick("lightweight", "code-gen", index=1),
-        "lightweight_3": pick("lightweight", "code-gen", index=2),
-        "vision": pick("vision"),
-        "audio": pick("audio"),
-        "solo": pick("solo", "code-gen"),
-        "solo_2": pick("solo", "code-gen", index=1),
+        "reasoning": pick_role("reasoning", "code-gen"),
+        "reasoning_2": pick_role("reasoning", "code-gen", index=1),
+        "reasoning_3": pick_role("reasoning", "code-gen", index=2),
+        "code-gen": pick_role("code-gen", "reasoning"),
+        "code-gen_2": pick_role("code-gen", "reasoning", index=1),
+        "code-gen_3": pick_role("code-gen", "reasoning", index=2),
+        "lightweight": pick_role("lightweight", "code-gen"),
+        "lightweight_2": pick_role("lightweight", "code-gen", index=1),
+        "lightweight_3": pick_role("lightweight", "code-gen", index=2),
+        "vision": pick_role("vision"),
+        "audio": pick_role("audio"),
+        "solo": pick_role("solo", "code-gen"),
+        "solo_2": pick_role("solo", "code-gen", index=1),
     }
 
     resolved = {role: model for role, model in role_map.items() if model}

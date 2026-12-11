@@ -145,6 +145,10 @@ def test_indexed_seats_deduplicate_fallback_candidates():
     # cross-category scan would return flint again for index 1.
     assert resolved["code-gen"] == "ollama/flint:7b"
     assert resolved["code-gen_2"] == "ollama/tiny:1b"
+    # The lightweight seat is tiny, so its secondary seat must use the
+    # distinct fallback rather than repeating tiny.
+    assert resolved["lightweight"] == "ollama/tiny:1b"
+    assert resolved["lightweight_2"] == "ollama/flint:7b"
 
 
 def test_loud_council_gamma_resolves_on_small_fleets():
