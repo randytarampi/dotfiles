@@ -38,6 +38,7 @@ from file_utils import backup_file, write_text_file  # noqa: E402
 # Resolve symlinks: ~/.junie may be a symlink to ~/.ai
 HOME = os.path.expanduser("~")
 JUNIE_DIR = os.path.realpath(os.path.join(HOME, ".junie"))
+PI_AGENT_FILE = os.path.join(HOME, ".pi", "agent", "AGENTS.md")
 
 AGENT_FILES = [
     os.path.join(HOME, ".claude", "CLAUDE.md"),
@@ -47,7 +48,7 @@ AGENT_FILES = [
     os.path.join(HOME, ".cursor", "AGENTS.md"),
     os.path.join(JUNIE_DIR, "AGENTS.md"),
     os.path.join(HOME, ".copilot", "copilot-instructions.md"),
-    os.path.join(HOME, ".pi", "agent", "AGENTS.md"),
+    PI_AGENT_FILE,
     os.path.join(HOME, ".snowflake", "cortex", "AGENTS.md"),
     os.path.join(HOME, "Documents", "Cline", "Rules", "AGENTS.md"),
 ]
@@ -78,6 +79,36 @@ def extract_guidance(source_path):
     # Extract content between markers (inclusive of markers)
     guidance = text[start_idx : end_idx + len(MARKER_END)]
     return guidance
+
+
+def extract_pi_guidance(source_path):
+    """Read the Pi-only guidance fragment, without any managed markers."""
+    with open(source_path, encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def with_pi_guidance(guidance, pi_guidance):
+    """Insert Pi-only guidance inside the existing managed block."""
+    end_idx = guidance.rfind(MARKER_END)
+    if end_idx == -1:
+        return guidance
+    return f"{guidance[:end_idx].rstrip()}\n\n{pi_guidance}\n{guidance[end_idx:]}"
+
+
+def pi_target_collision(pi_path):
+    """Return a shared destination that the Pi target aliases, if any."""
+    if not os.path.exists(pi_path):
+        return None
+    candidates = [*AGENT_FILES, os.path.join(HOME, "AGENTS.md")]
+    for other in candidates:
+        if other == pi_path or not os.path.exists(other):
+            continue
+        try:
+            if os.path.samefile(pi_path, other):
+                return other
+        except OSError:
+            continue
+    return None
 
 
 def resolve_symlink_path(path):
@@ -334,6 +365,20 @@ def main():
         sys.exit(1)
 
     guidance = extract_guidance(source_path)
+    pi_source_path = os.path.join(DOTFILES_DIR, "configs", "agents", "pi-agents.md")
+    if not os.path.exists(pi_source_path):
+        logger.error(f"Pi guidance source not found: {pi_source_path}")
+        sys.exit(1)
+    pi_guidance = extract_pi_guidance(pi_source_path)
+
+    collision = pi_target_collision(PI_AGENT_FILE)
+    if collision:
+        logger.error(
+            "Refusing to write Pi-only guidance: %s aliases shared destination %s",
+            PI_AGENT_FILE,
+            collision,
+        )
+        sys.exit(1)
 
     # Write ~/AGENTS.md as a convenience copy of the home-level guidance
     home_agents = os.path.join(HOME, "AGENTS.md")
@@ -351,8 +396,17 @@ def main():
     drift = False
 
     for path in AGENT_FILES:
+        path_guidance = (
+            with_pi_guidance(guidance, pi_guidance)
+            if path == PI_AGENT_FILE
+            else guidance
+        )
         result = inject(
-            path, guidance, dry_run=args.dry_run, force=args.force, check=args.check
+            path,
+            path_guidance,
+            dry_run=args.dry_run,
+            force=args.force,
+            check=args.check,
         )
         if result:
             updated += 1
