@@ -1,4 +1,5 @@
 import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
@@ -110,6 +111,88 @@ class RepoGuidanceTests(unittest.TestCase):
         text = path.read_text()
         self.assertIn("Shared policy.", text)
         self.assertTrue(text.endswith("\n\n# After\n"))
+
+
+class PiGuidanceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        self.script = ROOT / "configure-agent-guidance.py"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def run_script(self, *args):
+        return subprocess.run(
+            [sys.executable, str(self.script), *args],
+            env={**os.environ, "HOME": str(self.home)},
+            capture_output=True,
+            text=True,
+        )
+
+    def test_pi_only_fragment_survives_regeneration(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pi_path = self.home / ".pi/agent/AGENTS.md"
+        self.assertIn("### Delegating from Pi", pi_path.read_text())
+        self.assertNotIn(
+            "### Delegating from Pi", (self.home / "AGENTS.md").read_text()
+        )
+        for relative in (
+            ".claude/CLAUDE.md",
+            ".gemini/GEMINI.md",
+            ".codex/AGENTS.md",
+            ".config/opencode/AGENTS.md",
+            ".cursor/AGENTS.md",
+            ".copilot/copilot-instructions.md",
+            ".snowflake/cortex/AGENTS.md",
+            "Documents/Cline/Rules/AGENTS.md",
+        ):
+            self.assertNotIn(
+                "### Delegating from Pi", (self.home / relative).read_text()
+            )
+        before = {
+            path: path.read_bytes()
+            for path in self.home.rglob("*")
+            if path.is_file() and not path.name.endswith(".bak")
+        }
+        self.assertEqual(self.run_script().returncode, 0)
+        after = {
+            path: path.read_bytes()
+            for path in self.home.rglob("*")
+            if path.is_file() and not path.name.endswith(".bak")
+        }
+        self.assertEqual(before, after)
+        self.assertEqual(self.run_script("--check").returncode, 0)
+
+    def test_pi_target_collision_is_refused_without_unlinking(self):
+        opencode = self.home / ".config/opencode/AGENTS.md"
+        opencode.parent.mkdir(parents=True)
+        opencode.write_text("# OpenCode manual content\n")
+        pi_path = self.home / ".pi/agent/AGENTS.md"
+        pi_path.parent.mkdir(parents=True)
+        os.link(opencode, pi_path)
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("aliases shared destination", result.stderr + result.stdout)
+        self.assertEqual(opencode.read_text(), "# OpenCode manual content\n")
+        self.assertTrue(pi_path.exists())
+
+    def test_unmarked_pi_file_is_preserved_without_force(self):
+        pi_path = self.home / ".pi/agent/AGENTS.md"
+        pi_path.parent.mkdir(parents=True)
+        pi_path.write_text("# Manual Pi instructions\n")
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(pi_path.read_text(), "# Manual Pi instructions\n")
+        self.assertEqual(self.run_script("--force").returncode, 0)
+        text = pi_path.read_text()
+        self.assertTrue(text.startswith("# Manual Pi instructions\n"))
+        self.assertIn("### Delegating from Pi", text)
+
+    def test_dry_run_writes_nothing(self):
+        self.assertEqual(self.run_script("--dry-run").returncode, 0)
+        self.assertFalse((self.home / "AGENTS.md").exists())
+        self.assertFalse((self.home / ".pi").exists())
 
 
 if __name__ == "__main__":

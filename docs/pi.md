@@ -63,6 +63,7 @@ Run `scripts/configure-project.py --steps pi` or set `DOTFILES_PROJECT_PI=1` to 
 - Use Pi as a lightweight, scriptable terminal agent when a full OpenCode session is unnecessary.
 - Switch between OpenAI, Anthropic, Ollama, and Meridian providers through Pi's generated `models.json`.
 - Delegate parallel work to the pi-subagents built-ins (scout, researcher, worker, reviewer, oracle, delegate). Matching roles are pinned from the preset; new reviewer configurations inherit the Pi default model instead of the OMO visual observer's model; existing reviewer overrides are preserved.
+- Pi's managed guidance includes a Pi-only delegation section rendered from `configs/agents/pi-agents.md`; other agent destinations receive only the shared home guidance.
 
 ## Model resolution
 
