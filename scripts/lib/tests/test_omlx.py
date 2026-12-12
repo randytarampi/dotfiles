@@ -1111,6 +1111,34 @@ def test_opencode_slim_gateway_keeps_existing_local_direct_selection(
     ) == {"roles": {"x": {"model": "omlx/new-model"}}}
 
 
+def test_retired_mcp_entries_are_carried_forward_for_policy(tmp_path):
+    configure_opencode = _load_script(
+        "configure_opencode_retired_carry", "configure-opencode.py"
+    )
+    installed = tmp_path / "opencode.json"
+    installed.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "idea": {
+                            "type": "remote",
+                            "url": "http://127.0.0.1:64342/stream",
+                        },
+                        "keep": {"type": "local", "command": ["keep"]},
+                    },
+                    "xcode": {"type": "local", "command": ["xcrun", "mcpbridge"]},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    mcp = {}
+    configure_opencode._carry_forward_retired_mcp(mcp, installed)
+    assert set(mcp) == {"idea", "xcode"}
+    assert "keep" not in mcp
+
+
 def test_inactive_local_preset_is_omitted_when_standalone_cannot_persist_provider(
     tmp_path, monkeypatch
 ):

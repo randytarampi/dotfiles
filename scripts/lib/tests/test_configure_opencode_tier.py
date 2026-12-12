@@ -425,6 +425,40 @@ def test_inactive_local_presets_are_materialized_for_runtime_switch(tmp_path):
     )
 
 
+def test_paired_writer_defers_litellm_gate_to_parent(tmp_path, monkeypatch):
+    config = {
+        "preset": "pro",
+        "providers": {},
+        "presets": {
+            "pro": {"orchestrator": {"model": "meridian/cloud-model"}},
+            "local": {"orchestrator": {"model": "_local:reasoning"}},
+        },
+        "_tiers": {
+            "pro": {"profile": {"name": "balanced"}},
+            "local": {"profile": {"name": "balanced"}},
+        },
+    }
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    target = target_dir / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setenv("OPENCODE_DIR", str(target_dir))
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
+    with (
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=True),
+        patch.object(configure_tier, "load_effective_opencode_config") as load_config,
+    ):
+        configure_tier.orchestrate_tier_switch("pro", False, [], paired_writer=True)
+    load_config.assert_not_called()
+    written = json.loads(target.read_text(encoding="utf-8"))
+    assert written["preset"] == "pro"
+
+
 def test_custom_target_preset_without_source_does_not_crash(tmp_path):
     source_config = {
         "preset": "local",

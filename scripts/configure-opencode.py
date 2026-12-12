@@ -67,6 +67,7 @@ from local_engines import (  # noqa: E402 -- local import follows bootstrap.
 )
 from basic_memory_ownership import ensure_basic_memory_ownership  # noqa: E402
 from mcp_retirement import (  # noqa: E402
+    RETIRED_MCP_NAMES,
     find_opencode_managed_entries,
     retire_opencode_mcp,
 )
@@ -533,6 +534,28 @@ def meridian_preserved_entries(config_dir_path):
         if _meridian_entry_matches(value):
             entries.append(entry)
     return entries
+
+
+def _carry_forward_retired_mcp(mcp_config, installed_path):
+    """Keep installed retired-name entries visible to the retirement policy."""
+    if not isinstance(mcp_config, dict) or not os.path.isfile(installed_path):
+        return
+    try:
+        with open(installed_path, "r", encoding="utf-8") as installed_handle:
+            installed_mcp = json.load(installed_handle).get("mcp", {})
+    except (OSError, ValueError):
+        return
+    if not isinstance(installed_mcp, dict):
+        return
+    installed_servers = installed_mcp.get("servers", {})
+    for retired_name in RETIRED_MCP_NAMES:
+        if retired_name in mcp_config:
+            continue
+        candidate = installed_mcp.get(retired_name)
+        if candidate is None and isinstance(installed_servers, dict):
+            candidate = installed_servers.get(retired_name)
+        if isinstance(candidate, dict):
+            mcp_config[retired_name] = candidate
 
 
 def _native_mcp_config(mcp_config):
@@ -1975,6 +1998,14 @@ def main():
         else:
             mcp_config = mrg_data["mcp"]
 
+    # Direct global regeneration replaces the MCP map from templates. Carry
+    # forward installed retired-name entries so the opt-in retirement policy
+    # sees them instead of silently dropping user-owned registrations.
+    if args.mode == "global":
+        _carry_forward_retired_mcp(
+            mcp_config, os.path.join(config_dir_path, OPENCODE_CONFIG_FILE_NAME)
+        )
+
     # Read externalized models configs
     openai_models_path = os.path.join(
         configs_dir_path, "opencode", "openai-models.json"
@@ -2731,10 +2762,14 @@ def main():
                 + forward_model_override_args(args)
                 + forward_min_reasoning_embedding_arg(args)
             )
-            tier_args = [
-                sys.executable,
-                os.path.join(SCRIPT_DIR, "configure-opencode-tier.py"),
-            ] + tier_args_list
+            tier_args = (
+                [
+                    sys.executable,
+                    os.path.join(SCRIPT_DIR, "configure-opencode-tier.py"),
+                ]
+                + tier_args_list
+                + ["--paired-writer"]
+            )
             tier_candidate = prepare_tier_candidate(
                 config_dir_path,
                 tier_args,
@@ -2747,6 +2782,12 @@ def main():
     except Exception as e:
         logger.critical(f"Failed to prepare OpenCode Slim config: {e}")
         sys.exit(1)
+
+    # The paired tier writer may admit late-bound local providers/models into
+    # the live consumer config. Re-serialize after staging so the installed
+    # opencode.json includes every admission the final Slim payload references.
+    if tier_candidate is not None:
+        opencode_candidate = json.dumps(config, indent=2) + "\n"
 
     slim_output_path = os.path.join(config_dir_path, "oh-my-opencode-slim.json")
     if args.dry_run:
