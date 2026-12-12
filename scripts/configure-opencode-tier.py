@@ -402,6 +402,7 @@ def orchestrate_tier_switch(
 
     local_role_models = {}
     models_list = []
+    classification_report = {}
     if (not no_local_fallbacks or local_preset) and not dynamic_free:
         models_list = list_local_ollama_models()
         models_list = filter_omlx_models_for_gate(models_list)
@@ -413,6 +414,7 @@ def orchestrate_tier_switch(
                 min_reasoning_embedding,
                 profile=profile,
                 evidence_mode=evidence_mode,
+                classification_report=classification_report,
             )
 
     tier_registry.apply_placeholder_overrides(local_role_models, category_models)
@@ -434,6 +436,16 @@ def orchestrate_tier_switch(
         logger.info(
             f"Classified local models: {json.dumps(local_role_models, indent=2)}"
         )
+        candidate_pools = classification_report.get("candidate_pools") or {}
+        if any(candidate_pools.values()):
+            logger.info(
+                f"Local candidate pools: {json.dumps(candidate_pools, indent=2)}"
+            )
+        speech_services = classification_report.get("speech_services") or {}
+        if any(speech_services.values()):
+            logger.info(
+                f"Local speech services: {json.dumps(speech_services, indent=2)}"
+            )
         if local_role_models:
             local_role_models_logged = tier_registry.materialize_role_models(
                 registry,
