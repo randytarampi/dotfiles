@@ -103,6 +103,19 @@ def test_missing_context_field_transitions_match(tmp_path, status):
         "omlx", native_only, endpoint=ENDPOINT, cache_path=cache
     ) == {"completion", "tools", "thinking"}
 
+    reverse_cache = tmp_path / "reverse.json"
+    local_capabilities.record_result(
+        "omlx",
+        native_only,
+        True,
+        ["completion", "tools", "thinking"],
+        endpoint=ENDPOINT,
+        cache_path=reverse_cache,
+    )
+    assert local_capabilities.qualified_capabilities(
+        "omlx", max_only, endpoint=ENDPOINT, cache_path=reverse_cache
+    ) == {"completion", "tools", "thinking"}
+
 
 def test_wrong_provider_model_or_fingerprint_is_ignored(tmp_path, status):
     cache = tmp_path / "capabilities.json"

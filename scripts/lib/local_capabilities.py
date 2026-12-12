@@ -146,7 +146,15 @@ def fingerprint_candidates(status, endpoint=None):
                 }
             )
         elif max_window is not None:
-            variants.append({**status, "model_context_length": max_window})
+            with_native_field = {**status, "model_context_length": max_window}
+            variants.append(with_native_field)
+            variants.append(
+                {
+                    key: value
+                    for key, value in with_native_field.items()
+                    if key != "max_context_window"
+                }
+            )
         if "max_context_window" in status:
             variants.append(
                 {
