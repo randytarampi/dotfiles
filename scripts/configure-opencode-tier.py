@@ -436,16 +436,6 @@ def orchestrate_tier_switch(
         logger.info(
             f"Classified local models: {json.dumps(local_role_models, indent=2)}"
         )
-        candidate_pools = classification_report.get("candidate_pools") or {}
-        if any(candidate_pools.values()):
-            logger.info(
-                f"Local candidate pools: {json.dumps(candidate_pools, indent=2)}"
-            )
-        speech_services = classification_report.get("speech_services") or {}
-        if any(speech_services.values()):
-            logger.info(
-                f"Local speech services: {json.dumps(speech_services, indent=2)}"
-            )
         if local_role_models:
             local_role_models_logged = tier_registry.materialize_role_models(
                 registry,
@@ -460,6 +450,12 @@ def orchestrate_tier_switch(
             if local_assignments:
                 logger.info("Local role assignments:\n" + "\n".join(local_assignments))
         # Log the active tier's role assignments (cloud for cloud tiers, local for local tiers)
+    candidate_pools = classification_report.get("candidate_pools") or {}
+    if any(candidate_pools.values()):
+        logger.info(f"Local candidate pools: {json.dumps(candidate_pools, indent=2)}")
+    speech_services = classification_report.get("speech_services") or {}
+    if any(speech_services.values()):
+        logger.info(f"Local speech services: {json.dumps(speech_services, indent=2)}")
     # Report the actual resolved roles. Whether an override was skipped is a
     # separate audit fact; it must never hide the active role assignment.
     role_assignments = [
