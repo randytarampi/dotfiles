@@ -1121,12 +1121,22 @@ def test_retired_mcp_entries_are_carried_forward_for_policy(tmp_path):
             {
                 "mcp": {
                     "servers": {
+                        "idea": {
+                            "type": "remote",
+                            "url": "http://127.0.0.1:64342/stream",
+                            "headers": {"Authorization": "Bearer native"},
+                        },
                         "Idea": {
                             "type": "remote",
                             "url": "http://127.0.0.1:64342/stream",
-                            "headers": {"Authorization": "Bearer custom"},
+                            "headers": {"Authorization": "Bearer mixed"},
                         },
                         "keep": {"type": "local", "command": ["keep"]},
+                    },
+                    "idea": {
+                        "type": "remote",
+                        "url": "http://127.0.0.1:64342/stream",
+                        "headers": {"Authorization": "Bearer flat"},
                     },
                     "xcode": {
                         "type": "local",
@@ -1140,8 +1150,9 @@ def test_retired_mcp_entries_are_carried_forward_for_policy(tmp_path):
     )
     mcp = {}
     configure_opencode._carry_forward_retired_mcp(mcp, installed)
-    assert set(mcp) == {"Idea", "xcode"}
-    assert mcp["Idea"]["headers"] == {"Authorization": "Bearer custom"}
+    assert set(mcp) == {"idea", "Idea", "xcode"}
+    assert mcp["idea"]["headers"] == {"Authorization": "Bearer native"}
+    assert mcp["Idea"]["headers"] == {"Authorization": "Bearer mixed"}
     assert "keep" not in mcp
 
 

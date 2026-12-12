@@ -59,6 +59,23 @@ def test_retire_managed_entries_accepts_native_default_disabled_only():
     assert set(preserved) == {"idea"}
 
 
+def test_retire_managed_entries_rejects_non_boolean_policy_flags():
+    servers = {
+        "idea": {
+            "type": "remote",
+            "url": "http://127.0.0.1:64342/stream",
+            "disabled": "false",
+        },
+        "xcode": {
+            "command": "xcrun",
+            "args": ["mcpbridge"],
+            "enabled": "true",
+        },
+    }
+    assert retire_managed_entries(servers) == set()
+    assert set(servers) == {"idea", "xcode"}
+
+
 def test_retire_opencode_mcp_handles_flat_and_native_shapes():
     mcp = {
         "idea": {"type": "remote", "url": "http://127.0.0.1:64342/stream"},

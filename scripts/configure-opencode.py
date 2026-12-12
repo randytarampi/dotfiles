@@ -548,9 +548,12 @@ def _carry_forward_retired_mcp(mcp_config, installed_path):
     if not isinstance(installed_mcp, dict):
         return
     installed_servers = installed_mcp.get("servers", {})
-    present = {name.lower() for name in mcp_config}
+    present = set(mcp_config)
+    # Native mcp.servers is authoritative on exact-key collisions; the old
+    # MCP-only writer could also leave flat siblings behind. Preserve distinct
+    # key spellings rather than collapsing them case-insensitively.
     candidates = []
-    for source in (installed_mcp, installed_servers):
+    for source in (installed_servers, installed_mcp):
         if isinstance(source, dict):
             candidates.extend(
                 (name, entry)
@@ -558,10 +561,10 @@ def _carry_forward_retired_mcp(mcp_config, installed_path):
                 if name != "servers" and name.lower() in RETIRED_MCP_NAMES
             )
     for name, candidate in candidates:
-        if name.lower() in present or not isinstance(candidate, dict):
+        if name in present or not isinstance(candidate, dict):
             continue
         mcp_config[name] = candidate
-        present.add(name.lower())
+        present.add(name)
 
 
 def _native_mcp_config(mcp_config):
