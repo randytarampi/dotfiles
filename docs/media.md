@@ -54,6 +54,8 @@ The shared `inspect-media` skill documents the invocation for projected tools. I
 
 The command is the shared interface. Tools with projected skills can call it directly; the media inspection skill documents the invocation. A tool without a skill can still run `detect-media.py routes --json` and report the result. Do not add per-tool audio semantics: the capability words and the evidence states are the contract.
 
+Skill availability is not guaranteed: tools discover skills progressively, and a delegated or differently configured session may not expose `inspect-media`; the local command remains the fallback interface. Consent is cooperative — the local-only rule binds the agent, not the file. For private or possibly private media, the session must run locally and use the skill or the local command. If the session's locality or provider cannot be established, or neither interface is available, do not substitute an ad-hoc transcription or frame extraction and do not pass the file to another session; offer the owner the local `scripts/inspect-media.py` command instead. Public or synthetic files are unaffected.
+
 ## Portability and limits
 
 Engine adapters are discovered at runtime, so another machine may have Ollama only, oMLX only, a different model set, or no local engine. The probes do not assume this host's models, names or memory. The committed speech fixtures are synthetic and small so the check can run offline; their WAV hashes are verified but the transcript/keyword mapping is hand-authored, not machine-verified. They are not a quality benchmark. Other operating systems and very small machines are not exercised by this repository's tests.

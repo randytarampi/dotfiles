@@ -70,7 +70,14 @@ this file (or linked from one that is).
 - [basic-memory.md](basic-memory.md) — shared MCP memory
 - [paseo.md](paseo.md) — Paseo runbook: install/upgrade, security, exposure, daemon lifecycle, integrations
 
+## Recovery and acceptance
+
+- [gateway-recovery.md](gateway-recovery.md) — recovering the local AI stack from a stock terminal (rehearsal not run)
+- [hardware-acceptance.md](hardware-acceptance.md) — self-hosted runner threat model and GO/NO-GO checklist
+- [web-chat-brief.md](web-chat-brief.md) — paste-ready brief for browser chat tools with no host access
+
 ## Review automation and history
 
 - [agentic-review.md](agentic-review.md) — agentic PR review workflows, labels, trusted refs
 - [historical-attribution-migration.md](historical-attribution-migration.md) — the contribution-attribution migration record
+- [delivery-ledger-2026-11.md](delivery-ledger-2026-11.md) — dated delivery, merge and acceptance evidence (history, not a live plan)
