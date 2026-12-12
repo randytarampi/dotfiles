@@ -1121,13 +1121,18 @@ def test_retired_mcp_entries_are_carried_forward_for_policy(tmp_path):
             {
                 "mcp": {
                     "servers": {
-                        "idea": {
+                        "Idea": {
                             "type": "remote",
                             "url": "http://127.0.0.1:64342/stream",
+                            "headers": {"Authorization": "Bearer custom"},
                         },
                         "keep": {"type": "local", "command": ["keep"]},
                     },
-                    "xcode": {"type": "local", "command": ["xcrun", "mcpbridge"]},
+                    "xcode": {
+                        "type": "local",
+                        "command": ["xcrun", "mcpbridge"],
+                        "disabled": False,
+                    },
                 }
             }
         ),
@@ -1135,7 +1140,8 @@ def test_retired_mcp_entries_are_carried_forward_for_policy(tmp_path):
     )
     mcp = {}
     configure_opencode._carry_forward_retired_mcp(mcp, installed)
-    assert set(mcp) == {"idea", "xcode"}
+    assert set(mcp) == {"Idea", "xcode"}
+    assert mcp["Idea"]["headers"] == {"Authorization": "Bearer custom"}
     assert "keep" not in mcp
 
 

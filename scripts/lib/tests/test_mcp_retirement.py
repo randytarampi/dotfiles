@@ -37,6 +37,28 @@ def test_retire_managed_entries_preserves_matching_transport_with_custom_fields(
     assert set(servers) == {"idea", "xcode"}
 
 
+def test_retire_managed_entries_accepts_native_default_disabled_only():
+    servers = {
+        "idea": {
+            "type": "remote",
+            "url": "http://127.0.0.1:64342/stream",
+            "disabled": False,
+        },
+        "xcode": {"command": "xcrun", "args": ["mcpbridge"], "disabled": False},
+    }
+    assert retire_managed_entries(servers) == {"idea", "xcode"}
+
+    preserved = {
+        "idea": {
+            "type": "remote",
+            "url": "http://127.0.0.1:64342/stream",
+            "disabled": True,
+        }
+    }
+    assert retire_managed_entries(preserved) == set()
+    assert set(preserved) == {"idea"}
+
+
 def test_retire_opencode_mcp_handles_flat_and_native_shapes():
     mcp = {
         "idea": {"type": "remote", "url": "http://127.0.0.1:64342/stream"},
