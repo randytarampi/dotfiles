@@ -1357,7 +1357,9 @@
       "accepted_flags": [
         "--help",
         "--dry-run",
-        "--require-ready"
+        "--require-ready",
+        "--config-only",
+        "--port"
       ],
       "positional_operand": null,
       "child_scripts": []

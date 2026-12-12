@@ -72,7 +72,7 @@ def _fake_gateway(monkeypatch):
     calls = []
     records = []
 
-    def request(url, method, key, payload=None):
+    def request(url, method, key, payload=None, timeout=30):
         calls.append((url, method, payload))
         if "/key/list?return_full_object=true&page=" in url:
             return {"keys": list(records)}
@@ -615,7 +615,7 @@ def test_claude_strict_key_check_uses_attribution_and_labels_unqualified_message
 ):
     calls = []
 
-    def request(url, method, key, payload=None):
+    def request(url, method, key, payload=None, timeout=30):
         calls.append((url, method, key))
         return {"data": []}
 
@@ -637,7 +637,7 @@ def test_claude_strict_key_check_uses_attribution_and_labels_unqualified_message
 def test_claude_strict_authentication_failure_fails_readiness(monkeypatch, tmp_path):
     calls = []
 
-    def request(url, method, key, payload=None):
+    def request(url, method, key, payload=None, timeout=30):
         calls.append(url)
         if key == "bad-key":
             raise OSError("401")
@@ -728,7 +728,7 @@ def test_main_provision_calls_use_registry_enforcement_default():
 def test_strict_auth_checks_client_identity(monkeypatch, tmp_path):
     calls = []
 
-    def request(url, method, key, payload=None):
+    def request(url, method, key, payload=None, timeout=30):
         calls.append((url, method, key, payload))
         if "/key/list?return_full_object=true&page=" in url:
             return {"keys": []}
@@ -803,7 +803,7 @@ def test_stale_service_env_key_refuses_new_alias(tmp_path, monkeypatch, strict):
     key_file = tmp_path / "clients/opencode.key"
     assert not key_file.exists()
 
-    def request(url, method, master_key, payload=None):
+    def request(url, method, master_key, payload=None, timeout=30):
         calls.append((url, method))
         if "/key/list" in url:
             return {"keys": []}
@@ -859,7 +859,7 @@ def test_preflight_rejects_conflicting_or_unsafe_canonical_sources(
             key_file.chmod(0o600)
     before = service_env.read_bytes()
 
-    def request(url, method, master_key, payload=None):
+    def request(url, method, master_key, payload=None, timeout=30):
         calls.append((url, method))
         if "/key/list" in url:
             return {"keys": [{"key_alias": "opencode"}]}
@@ -899,10 +899,10 @@ def test_backed_row_provisions_and_preserves_key_on_second_apply(monkeypatch, tm
     records = ["opencode", "pi"]
     original_request = configure_litellm._request_json
 
-    def existing_aliases(url, method, key, payload=None):
+    def existing_aliases(url, method, key, payload=None, timeout=30):
         if "/key/list?return_full_object=true" in url:
             return {"keys": [{"key_alias": alias} for alias in records]}
-        return original_request(url, method, key, payload)
+        return original_request(url, method, key, payload, timeout=timeout)
 
     monkeypatch.setattr(configure_litellm, "_request_json", existing_aliases)
     assert configure_litellm.provision_app_keys("master", service)
@@ -942,7 +942,7 @@ def test_negative_failures_remain_distinct(monkeypatch, tmp_path, error, status)
 def test_complete_paginated_registry_includes_page_two_alias(monkeypatch):
     calls = []
 
-    def request(url, method, _key, payload=None):
+    def request(url, method, _key, payload=None, timeout=30):
         calls.append((url, method))
         assert payload is None
         if url.endswith("&page=1"):
@@ -979,7 +979,7 @@ def test_partial_key_registry_refuses_to_authorize_provisioning(
 ):
     calls = []
 
-    def request(url, method, _key, payload=None):
+    def request(url, method, _key, payload=None, timeout=30):
         calls.append((url, method))
         if "/health/liveliness" in url:
             return {"status": "healthy"}
@@ -1003,7 +1003,7 @@ def test_partial_key_registry_refuses_to_authorize_provisioning(
 def test_page_two_existing_alias_is_not_generated_again(monkeypatch, tmp_path):
     calls = []
 
-    def request(url, method, _key, payload=None):
+    def request(url, method, _key, payload=None, timeout=30):
         calls.append((url, method))
         assert payload is None
         if url.endswith("/health/liveliness"):

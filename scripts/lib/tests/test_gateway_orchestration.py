@@ -60,6 +60,16 @@ litellm_service_plist() { printf '%s/Library/LaunchAgents/com.litellm.proxy.plis
 litellm_service_start() { record start; }
 litellm_service_restart() { record restart; }
 litellm_service_stop() { record stop; }
+litellm_service_definition_port() { printf '%s\\n' "${LITELLM_PORT:-4000}"; }
+litellm_service_require_definition() { record definition; }
+litellm_wait_ready() {
+  local i
+  for i in 1 2 3; do
+    curl -fsS "http://127.0.0.1:${1:-4000}/health/readiness" >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
 """,
     )
     _write(
@@ -78,7 +88,7 @@ uname) printf '%s\\n' "$TEST_PLATFORM";;
 sleep) :;;
 pkill) record pkill;;
 curl) [[ "${FAILURE:-}" != readiness ]] || exit 22; record ready;;
-systemctl) [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start;;
+systemctl) [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start; [[ "$*" != *FragmentPath* ]] || printf '%s\n' "$HOME/.config/systemd/user/litellm.service";;
 python3.11)
   mkdir -p "$3/bin"
   printf '#!/bin/bash\\nexit 0\\n' > "$3/bin/python"; chmod +x "$3/bin/python";;
