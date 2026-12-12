@@ -1,7 +1,6 @@
 {
   "name": "basic-memory",
   "type": "command",
-  "protocol": "2026-07-28",
   "command": "uvx",
   "args": [
     "--prerelease=allow",
@@ -11,6 +10,7 @@
     "mcp"
   ],
   "env": {
+    "UV_OFFLINE": "1",
     "BASIC_MEMORY_NO_PROMOS": "1",
     "BASIC_MEMORY_LOGFIRE_ENABLED": "false",
     "BASIC_MEMORY_LOGFIRE_SEND_TO_LOGFIRE": "false",

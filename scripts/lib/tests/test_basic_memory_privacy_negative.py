@@ -126,30 +126,55 @@ def test_identical_memory_registration_is_idempotent():
     assert ensure_basic_memory_ownership(previous, generated, "mcpServers") is None
 
 
-def test_managed_protocol_upgrade_is_allowed():
+def test_managed_transport_upgrade_is_allowed():
     canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
-    record = {
-        "command": canonical["command"],
-        "args": canonical["args"],
-        "env": canonical["env"],
+    env = dict(canonical["env"])
+    env.pop("UV_OFFLINE", None)
+    previous = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": env,
+                "protocol": "2026-07-28",
+            }
+        }
     }
-    generated_record = {**record, "protocol": canonical["protocol"]}
-    previous = {"mcpServers": {"basic-memory": record}}
-    generated = {"mcpServers": {"basic-memory": generated_record}}
+    generated = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": canonical["env"],
+            }
+        }
+    }
     assert ensure_basic_memory_ownership(previous, generated, "mcpServers") is None
 
 
-def test_explicit_divergent_protocol_still_rejects_divergence():
+def test_user_selected_protocol_still_rejects_transport_upgrade():
     canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
-    record = {
-        "command": canonical["command"],
-        "args": canonical["args"],
-        "env": canonical["env"],
-        "protocol": "legacy",
+    env = dict(canonical["env"])
+    env.pop("UV_OFFLINE", None)
+    previous = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": env,
+                "protocol": "legacy",
+            }
+        }
     }
-    generated_record = {**record, "protocol": canonical["protocol"]}
-    previous = {"mcpServers": {"basic-memory": record}}
-    generated = {"mcpServers": {"basic-memory": generated_record}}
+    generated = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": canonical["env"],
+            }
+        }
+    }
     with pytest.raises(ValueError, match="refusing to overwrite"):
         ensure_basic_memory_ownership(previous, generated, "mcpServers")
 

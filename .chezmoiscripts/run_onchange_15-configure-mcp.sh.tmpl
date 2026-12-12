@@ -51,6 +51,17 @@ MCP_TARGET="$HOME/.config/opencode/mcp"
 
 info "Configuring MCP tools..."
 
+# Basic Memory runs uvx with UV_OFFLINE=1 so a DNS/index outage cannot stop the
+# MCP from starting. Warm the cache once when it is absent; a failed warm is a
+# warning, not a deploy failure, because the user may be offline.
+if command -v uvx >/dev/null 2>&1; then
+  if ! uvx --offline --prerelease=allow --from basic-memory==1.0.0 basic-memory --version >/dev/null 2>&1; then
+    info "Warming Basic Memory uvx cache..."
+    uvx --prerelease=allow --from basic-memory==1.0.0 basic-memory --version >/dev/null 2>&1 ||
+      warn "Basic Memory cache warm failed; first start may fail until uvx can resolve packages"
+  fi
+fi
+
 mkdir -p "$MCP_TARGET"
 
 # Remove MCP configs that no longer exist in source (e.g. deleted servers).
