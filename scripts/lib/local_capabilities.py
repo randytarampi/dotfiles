@@ -38,11 +38,15 @@ except ImportError:  # pragma: no cover - Windows.
         _msvcrt = None
 
 CACHE_VERSION = 1
-FINGERPRINT_VERSION = 4
+FINGERPRINT_VERSION = 5
 PROBE_VERSION = 1
 DEFAULT_TTL_DAYS = 7
 CACHE_PATH = Path.home() / ".local/share/dotfiles/local-capabilities/cache.json"
 MEDIA_CACHE_PATH = Path.home() / ".local/share/dotfiles/local-capabilities/media.json"
+# Context caps are deliberately excluded: oMLX reports the effective
+# max_context_window while a model is loaded and the native
+# model_context_length when it is unloaded, and tool/thinking qualification
+# does not depend on either value.
 FINGERPRINT_FIELDS = (
     "id",
     "model_path",
@@ -53,8 +57,6 @@ FINGERPRINT_FIELDS = (
     "model_type",
     "config_model_type",
     "estimated_size",
-    "model_context_length",
-    "max_context_window",
     "max_tokens",
     "thinking_default",
     "enable_thinking",
@@ -106,6 +108,10 @@ def fingerprint(status, endpoint=None):
 
     This is an observed-status fingerprint, not a checkpoint digest. Fields that
     oMLX does not expose are absent and therefore explicitly unobservable.
+    Context caps are omitted because oMLX reports the effective
+    ``max_context_window`` while loaded and the native
+    ``model_context_length`` when unloaded; tool and thinking capability do not
+    depend on either value.
     """
     if not isinstance(status, dict):
         return None
@@ -119,55 +125,6 @@ def fingerprint(status, endpoint=None):
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-
-
-def fingerprint_candidates(status, endpoint=None):
-    """Return the fingerprints that describe one serving configuration.
-
-    oMLX reports ``max_context_window`` as the effective cap while a model is
-    loaded and as the native ``model_context_length`` when it is unloaded.
-    Tool and thinking capability do not depend on that cap, so an entry
-    recorded with either spelling (or without the field) is still an exact
-    match for the same model and serving configuration.
-    """
-    candidates = []
-    native = status.get("model_context_length") if isinstance(status, dict) else None
-    max_window = status.get("max_context_window") if isinstance(status, dict) else None
-    variants = [status]
-    if isinstance(status, dict):
-        if native is not None:
-            with_native_cap = {**status, "max_context_window": native}
-            variants.append(with_native_cap)
-            variants.append(
-                {
-                    key: value
-                    for key, value in with_native_cap.items()
-                    if key != "model_context_length"
-                }
-            )
-        elif max_window is not None:
-            with_native_field = {**status, "model_context_length": max_window}
-            variants.append(with_native_field)
-            variants.append(
-                {
-                    key: value
-                    for key, value in with_native_field.items()
-                    if key != "max_context_window"
-                }
-            )
-        if "max_context_window" in status:
-            variants.append(
-                {
-                    key: value
-                    for key, value in status.items()
-                    if key != "max_context_window"
-                }
-            )
-    for variant in variants:
-        candidate = fingerprint(variant, endpoint)
-        if candidate and candidate not in candidates:
-            candidates.append(candidate)
-    return candidates
 
 
 def entry_key(provider, model_id):
@@ -267,8 +224,8 @@ def qualified_capabilities(provider, status, endpoint=None, now=None, cache_path
     """Return cached capabilities for an exact, fresh, qualified model."""
     model_id = model_identity(status)
     origin = _endpoint(endpoint)
-    expected = fingerprint_candidates(status, origin)
-    if model_id is None or not expected:
+    expected = fingerprint(status, origin)
+    if model_id is None or expected is None:
         return set()
     entry = load_cache(cache_path)["models"].get(entry_key(provider, model_id))
     if not entry_is_fresh(entry, now=now):
@@ -279,7 +236,7 @@ def qualified_capabilities(provider, status, endpoint=None, now=None, cache_path
         return set()
     if entry.get("fingerprint_version") != FINGERPRINT_VERSION:
         return set()
-    if entry.get("fingerprint") not in expected:
+    if entry.get("fingerprint") != expected:
         return set()
     capabilities = entry.get("capabilities")
     if not isinstance(capabilities, list):

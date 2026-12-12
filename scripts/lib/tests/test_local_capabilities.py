@@ -55,7 +55,7 @@ def test_record_and_read_exact_qualified_capabilities(tmp_path, status):
     ) == {"completion", "tools", "thinking"}
 
 
-def test_effective_context_cap_does_not_invalidate_capabilities(tmp_path, status):
+def test_context_field_transitions_do_not_invalidate_capabilities(tmp_path, status):
     cache = tmp_path / "capabilities.json"
     local_capabilities.record_result(
         "omlx",
@@ -65,56 +65,25 @@ def test_effective_context_cap_does_not_invalidate_capabilities(tmp_path, status
         endpoint=ENDPOINT,
         cache_path=cache,
     )
-    unloaded = dict(status, max_context_window=1010000)
-    assert local_capabilities.qualified_capabilities(
-        "omlx", unloaded, endpoint=ENDPOINT, cache_path=cache
-    ) == {"completion", "tools", "thinking"}
-    without_cap = {
-        key: value for key, value in status.items() if key != "max_context_window"
-    }
-    assert local_capabilities.qualified_capabilities(
-        "omlx", without_cap, endpoint=ENDPOINT, cache_path=cache
-    ) == {"completion", "tools", "thinking"}
-    changed_native = dict(
-        status, model_context_length=524288, max_context_window=524288
-    )
+    variants = [
+        dict(status, max_context_window=1010000),
+        {key: value for key, value in status.items() if key != "max_context_window"},
+        {key: value for key, value in status.items() if key != "model_context_length"},
+        {
+            key: value
+            for key, value in status.items()
+            if key not in {"max_context_window", "model_context_length"}
+        },
+        dict(status, model_context_length=1010000, max_context_window=1048576),
+    ]
+    for variant in variants:
+        assert local_capabilities.qualified_capabilities(
+            "omlx", variant, endpoint=ENDPOINT, cache_path=cache
+        ) == {"completion", "tools", "thinking"}
+    changed_thinking = dict(status, thinking_default=True)
     assert not local_capabilities.qualified_capabilities(
-        "omlx", changed_native, endpoint=ENDPOINT, cache_path=cache
+        "omlx", changed_thinking, endpoint=ENDPOINT, cache_path=cache
     )
-
-
-def test_missing_context_field_transitions_match(tmp_path, status):
-    cache = tmp_path / "capabilities.json"
-    max_only = {
-        key: value for key, value in status.items() if key != "model_context_length"
-    }
-    local_capabilities.record_result(
-        "omlx",
-        max_only,
-        True,
-        ["completion", "tools", "thinking"],
-        endpoint=ENDPOINT,
-        cache_path=cache,
-    )
-    native_only = {
-        key: value for key, value in status.items() if key != "max_context_window"
-    }
-    assert local_capabilities.qualified_capabilities(
-        "omlx", native_only, endpoint=ENDPOINT, cache_path=cache
-    ) == {"completion", "tools", "thinking"}
-
-    reverse_cache = tmp_path / "reverse.json"
-    local_capabilities.record_result(
-        "omlx",
-        native_only,
-        True,
-        ["completion", "tools", "thinking"],
-        endpoint=ENDPOINT,
-        cache_path=reverse_cache,
-    )
-    assert local_capabilities.qualified_capabilities(
-        "omlx", max_only, endpoint=ENDPOINT, cache_path=reverse_cache
-    ) == {"completion", "tools", "thinking"}
 
 
 def test_wrong_provider_model_or_fingerprint_is_ignored(tmp_path, status):
