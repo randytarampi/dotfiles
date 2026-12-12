@@ -87,6 +87,33 @@ def _warn_once(message):
         logger.warning(message)
 
 
+def speech_service_routes(models):
+    """Return discovered speech-service routes grouped by service capability.
+
+    STT/TTS models are services, not chat seats: ``resolve_roles_from_list``
+    excludes them from role categories. This helper keeps them visible in
+    deploy diagnostics without changing role resolution.
+    """
+    services = {"stt": [], "tts": []}
+    for model in models or []:
+        if not isinstance(model, dict):
+            continue
+        name = model.get("name")
+        if not name:
+            continue
+        route = f"{model.get('provider', 'ollama')}/{name}"
+        capabilities = set(model.get("capabilities") or [])
+        model_type = str(model.get("model_type") or "")
+        if "stt" in capabilities or model_type in {"audio_stt", "audio_sts"}:
+            services["stt"].append(route)
+        if "tts" in capabilities or model_type in {"audio_tts", "audio_sts"}:
+            services["tts"].append(route)
+    return {
+        capability: sorted(dict.fromkeys(routes))
+        for capability, routes in services.items()
+    }
+
+
 def extract_param_count(model_name: str) -> int:
     """Extract parameter count from model name for size-based classification.
 
@@ -360,6 +387,7 @@ def resolve_roles_from_list(
     profile=None,
     evidence_mode="off",
     category_observer=None,
+    classification_report=None,
 ) -> dict:
     """Classify local Ollama models into role categories and return {role: "ollama/model_name"}.
 
@@ -370,6 +398,8 @@ def resolve_roles_from_list(
         Models with unknown embedding_length are not filtered out.
       moe_codegen_reuse: when enabled, reuse a MoE code-gen model for lightweight
         and vision roles to minimize the number of loaded local models.
+      classification_report: optional dict populated in place with the
+        post-qualification candidate pools and discovered speech services.
     """
     classified = {
         "reasoning": [],
@@ -764,16 +794,23 @@ def resolve_roles_from_list(
     # Observer admission is independent of thinking and the primary seat.
     # Include strict reasoning VLMs, including observer-only candidates that
     # were withheld from reasoning because thinking could not be proven.
-    curated_visuals = [
-        model
-        for model in (
-            classified["code-gen"] + classified["reasoning"] + classified["vision"]
-        )
-        if model["strict_code_caps"]
-        and {"completion", "tools", "vision"}.issubset(
-            set(model.get("capabilities") or [])
-        )
-    ]
+    curated_visuals = []
+    seen_curated_visuals = set()
+    for model in (
+        classified["code-gen"] + classified["reasoning"] + classified["vision"]
+    ):
+        if not (
+            model["strict_code_caps"]
+            and {"completion", "tools", "vision"}.issubset(
+                set(model.get("capabilities") or [])
+            )
+        ):
+            continue
+        model_route = route(model)
+        if model_route in seen_curated_visuals:
+            continue
+        seen_curated_visuals.add(model_route)
+        curated_visuals.append(model)
     classified["code-gen"] = [
         model for model in classified["code-gen"] if codegen_capable(model)
     ]
@@ -1024,6 +1061,32 @@ def resolve_roles_from_list(
             resolved["lightweight"] = code_gen_model
             resolved["lightweight_2"] = resolved.get("code-gen_2", code_gen_model)
             reused_categories = ["lightweight"]
+            # The reused primary can now repeat a numbered lightweight seat.
+            # Fill those seats from unused lightweight-origin candidates first,
+            # so a distinct resident is not left idle while a seat duplicates.
+            reused_routes = [resolved["lightweight"]]
+            lightweight_candidates = [
+                route(model) for model in classified["lightweight"]
+            ]
+            for key in ("lightweight_2", "lightweight_3"):
+                preferred = resolved.get(key)
+                if preferred and preferred not in reused_routes:
+                    resolved[key] = preferred
+                    reused_routes.append(preferred)
+                    continue
+                replacement = next(
+                    (
+                        candidate
+                        for candidate in lightweight_candidates
+                        if candidate not in reused_routes
+                    ),
+                    None,
+                )
+                if replacement:
+                    resolved[key] = replacement
+                    reused_routes.append(replacement)
+                elif preferred:
+                    resolved[key] = preferred
             model_caps = code_gen_details.get("capabilities") or []
             if "vision" in model_caps:
                 resolved["vision"] = code_gen_model
@@ -1031,6 +1094,24 @@ def resolve_roles_from_list(
             logger.info(
                 f"MoE code-gen reuse: {code_gen_name} serving {', '.join(reused_categories)}"
             )
+
+    if classification_report is not None:
+        classification_report.update(
+            {
+                "candidate_pools": {
+                    name: [route(model) for model in classified.get(name, [])]
+                    for name in (
+                        "reasoning",
+                        "code-gen",
+                        "lightweight",
+                        "vision",
+                        "audio",
+                        "solo",
+                    )
+                },
+                "speech_services": speech_service_routes(models),
+            }
+        )
 
     return resolved
 

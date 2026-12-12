@@ -183,6 +183,111 @@ def test_secondary_seat_checks_other_categories_before_resident_reuse():
     assert resolved["lightweight_2"] == "ollama/mellum:6b"
 
 
+def test_moe_codegen_reuse_keeps_lightweight_seats_distinct():
+    models = [
+        {"name": "qwen3-coder:30b", "provider": "ollama", "param_count": 30},
+        {"name": "coder-b:7b", "provider": "ollama", "param_count": 7},
+        {"name": "phi:3b", "provider": "ollama", "param_count": 3},
+    ]
+    details = {
+        "qwen3-coder:30b": {
+            "param_count": 30,
+            "capabilities": ["completion", "thinking", "tools", "vision"],
+            "is_moe": True,
+        },
+        "coder-b:7b": {
+            "param_count": 7,
+            "capabilities": ["completion", "thinking", "tools"],
+            "is_moe": False,
+        },
+        "phi:3b": {
+            "param_count": 3,
+            "capabilities": ["completion", "tools"],
+            "is_moe": False,
+        },
+    }
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details[name],
+    ):
+        resolved = tier_resolve.resolve_roles_from_list(models, moe_codegen_reuse=True)
+
+    assert resolved["lightweight"] == "ollama/qwen3-coder:30b"
+    assert resolved["lightweight_2"] == "ollama/coder-b:7b"
+    assert resolved["lightweight_3"] == "ollama/phi:3b"
+    assert (
+        len(
+            {
+                resolved["lightweight"],
+                resolved["lightweight_2"],
+                resolved["lightweight_3"],
+            }
+        )
+        == 3
+    )
+
+
+def test_classification_report_exposes_candidate_pools_and_speech_services():
+    models = [
+        {
+            "name": "Qwen4-35B-A3B-oQ4e-mtp",
+            "provider": "omlx",
+            "model_type": "vlm",
+            "size_gb": 37.0,
+        },
+        {
+            "name": "Inkling-2-Mini-oQ4e-mtp",
+            "provider": "omlx",
+            "model_type": "vlm",
+            "size_gb": 18.0,
+        },
+        {
+            "name": "Qwen3-ASR-1.7B-8bit",
+            "provider": "omlx",
+            "model_type": "audio_stt",
+            "capabilities": ["stt"],
+            "size_gb": 2.6,
+        },
+        {
+            "name": "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
+            "provider": "omlx",
+            "model_type": "audio_tts",
+            "capabilities": ["tts"],
+            "size_gb": 2.5,
+        },
+    ]
+    details = {
+        "Qwen4-35B-A3B-oQ4e-mtp": {
+            "param_count": 35,
+            "capabilities": ["completion", "thinking", "tools", "vision"],
+            "is_moe": True,
+        },
+        "Inkling-2-Mini-oQ4e-mtp": {
+            "param_count": 26,
+            "capabilities": ["completion", "tools", "vision"],
+            "is_moe": True,
+        },
+    }
+    report = {}
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details.get(
+            name, {"capabilities": [], "param_count": None}
+        ),
+    ):
+        tier_resolve.resolve_roles_from_list(models, classification_report=report)
+
+    assert "omlx/Inkling-2-Mini-oQ4e-mtp" in report["candidate_pools"]["vision"]
+    for routes in report["candidate_pools"].values():
+        assert len(routes) == len(set(routes))
+    assert report["speech_services"] == {
+        "stt": ["omlx/Qwen3-ASR-1.7B-8bit"],
+        "tts": ["omlx/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit"],
+    }
+
+
 def test_loud_council_gamma_resolves_on_small_fleets():
     models = [{"name": "smol-coder:4b", "provider": "ollama", "param_count": 4}]
     details = {

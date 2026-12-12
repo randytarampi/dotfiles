@@ -971,6 +971,7 @@ def main():
             preset,
         )
         local_models = []
+    classification_report = {}
     category_models = (
         tier_registry.classify_models_for_preset(
             local_models,
@@ -978,6 +979,7 @@ def main():
             resolution_preset,
             args.min_reasoning_embedding,
             profile=tier_registry.get_profile_name(registry, preset),
+            classification_report=classification_report,
         )
         if local_models
         else {}
@@ -1045,6 +1047,12 @@ def main():
         logger.info("Using local fallback preset: %s", args.local_fallback_preset)
     if category_models:
         logger.info(f"Classified local models: {json.dumps(category_models, indent=2)}")
+    candidate_pools = classification_report.get("candidate_pools") or {}
+    if any(candidate_pools.values()):
+        logger.info(f"Local candidate pools: {json.dumps(candidate_pools, indent=2)}")
+    speech_services = classification_report.get("speech_services") or {}
+    if any(speech_services.values()):
+        logger.info(f"Local speech services: {json.dumps(speech_services, indent=2)}")
     if args.role_models:
         applied = {}
         skipped_scoped = []
