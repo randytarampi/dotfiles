@@ -121,6 +121,36 @@ def fingerprint(status, endpoint=None):
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+def fingerprint_candidates(status, endpoint=None):
+    """Return the fingerprints that describe one serving configuration.
+
+    oMLX reports ``max_context_window`` as the effective cap while a model is
+    loaded and as the native ``model_context_length`` when it is unloaded.
+    Tool and thinking capability do not depend on that cap, so an entry
+    recorded with either spelling (or without the field) is still an exact
+    match for the same model and serving configuration.
+    """
+    candidates = []
+    native = status.get("model_context_length") if isinstance(status, dict) else None
+    variants = [status]
+    if isinstance(status, dict):
+        if native is not None and status.get("max_context_window") != native:
+            variants.append({**status, "max_context_window": native})
+        if "max_context_window" in status:
+            variants.append(
+                {
+                    key: value
+                    for key, value in status.items()
+                    if key != "max_context_window"
+                }
+            )
+    for variant in variants:
+        candidate = fingerprint(variant, endpoint)
+        if candidate and candidate not in candidates:
+            candidates.append(candidate)
+    return candidates
+
+
 def entry_key(provider, model_id):
     return f"{provider}/{model_id}"
 
@@ -218,8 +248,8 @@ def qualified_capabilities(provider, status, endpoint=None, now=None, cache_path
     """Return cached capabilities for an exact, fresh, qualified model."""
     model_id = model_identity(status)
     origin = _endpoint(endpoint)
-    expected = fingerprint(status, origin)
-    if model_id is None or expected is None:
+    expected = fingerprint_candidates(status, origin)
+    if model_id is None or not expected:
         return set()
     entry = load_cache(cache_path)["models"].get(entry_key(provider, model_id))
     if not entry_is_fresh(entry, now=now):
@@ -230,7 +260,7 @@ def qualified_capabilities(provider, status, endpoint=None, now=None, cache_path
         return set()
     if entry.get("fingerprint_version") != FINGERPRINT_VERSION:
         return set()
-    if entry.get("fingerprint") != expected:
+    if entry.get("fingerprint") not in expected:
         return set()
     capabilities = entry.get("capabilities")
     if not isinstance(capabilities, list):
