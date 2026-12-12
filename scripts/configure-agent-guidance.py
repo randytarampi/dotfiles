@@ -96,9 +96,14 @@ def with_pi_guidance(guidance, pi_guidance):
 
 
 def pi_target_collision(pi_path):
-    """Return a shared destination that the Pi target aliases, if any."""
+    """Return a shared destination or inode alias for the Pi target, if any."""
     if not os.path.exists(pi_path):
         return None
+    try:
+        if os.stat(pi_path).st_nlink > 1:
+            return "multiply-linked inode"
+    except OSError:
+        pass
     candidates = [*AGENT_FILES, os.path.join(HOME, "AGENTS.md")]
     for other in candidates:
         if other == pi_path or not os.path.exists(other):

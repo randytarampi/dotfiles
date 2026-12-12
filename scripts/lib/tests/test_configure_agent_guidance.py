@@ -134,9 +134,13 @@ class PiGuidanceTests(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         pi_path = self.home / ".pi/agent/AGENTS.md"
-        self.assertIn("### Delegating from Pi", pi_path.read_text())
+        self.assertIn(
+            "Decide whether to delegate before you read any code.",
+            pi_path.read_text(),
+        )
         self.assertNotIn(
-            "### Delegating from Pi", (self.home / "AGENTS.md").read_text()
+            "Decide whether to delegate before you read any code.",
+            (self.home / "AGENTS.md").read_text(),
         )
         for relative in (
             ".claude/CLAUDE.md",
@@ -149,7 +153,8 @@ class PiGuidanceTests(unittest.TestCase):
             "Documents/Cline/Rules/AGENTS.md",
         ):
             self.assertNotIn(
-                "### Delegating from Pi", (self.home / relative).read_text()
+                "Decide whether to delegate before you read any code.",
+                (self.home / relative).read_text(),
             )
         before = {
             path: path.read_bytes()
@@ -178,6 +183,17 @@ class PiGuidanceTests(unittest.TestCase):
         self.assertEqual(opencode.read_text(), "# OpenCode manual content\n")
         self.assertTrue(pi_path.exists())
 
+    def test_multiply_linked_pi_target_is_refused(self):
+        manual = self.home / "manual-notes.md"
+        manual.write_text("# User-owned manual notes\n")
+        pi_path = self.home / ".pi/agent/AGENTS.md"
+        pi_path.parent.mkdir(parents=True)
+        os.link(manual, pi_path)
+        result = self.run_script("--force")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("aliases shared destination", result.stderr + result.stdout)
+        self.assertEqual(manual.read_text(), "# User-owned manual notes\n")
+
     def test_unmarked_pi_file_is_preserved_without_force(self):
         pi_path = self.home / ".pi/agent/AGENTS.md"
         pi_path.parent.mkdir(parents=True)
@@ -187,7 +203,7 @@ class PiGuidanceTests(unittest.TestCase):
         self.assertEqual(self.run_script("--force").returncode, 0)
         text = pi_path.read_text()
         self.assertTrue(text.startswith("# Manual Pi instructions\n"))
-        self.assertIn("### Delegating from Pi", text)
+        self.assertIn("Decide whether to delegate before you read any code.", text)
 
     def test_dry_run_writes_nothing(self):
         self.assertEqual(self.run_script("--dry-run").returncode, 0)
