@@ -97,6 +97,8 @@ def with_pi_guidance(guidance, pi_guidance):
 
 def pi_target_collision(pi_path):
     """Return a shared destination or inode alias for the Pi target, if any."""
+    if os.path.islink(pi_path):
+        return f"symlink target {os.path.realpath(pi_path)}"
     if not os.path.exists(pi_path):
         return None
     try:
@@ -379,7 +381,7 @@ def main():
     collision = pi_target_collision(PI_AGENT_FILE)
     if collision:
         logger.error(
-            "Refusing to write Pi-only guidance: %s aliases shared destination %s",
+            "Refusing to write Pi-only guidance: %s collides with %s",
             PI_AGENT_FILE,
             collision,
         )
