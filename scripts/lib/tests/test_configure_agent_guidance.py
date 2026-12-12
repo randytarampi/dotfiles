@@ -206,6 +206,15 @@ class PiGuidanceTests(unittest.TestCase):
         self.assertEqual(manual.read_text(), "# User-owned manual notes\n")
         self.assertTrue(pi_path.is_symlink())
 
+    def test_symlinked_pi_parent_is_refused(self):
+        manual = self.home / "manual-pi"
+        manual.mkdir()
+        (self.home / ".pi").symlink_to(manual)
+        result = self.run_script("--force")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("collides with", result.stderr + result.stdout)
+        self.assertFalse((manual / "agent").exists())
+
     def test_unmarked_pi_file_is_preserved_without_force(self):
         pi_path = self.home / ".pi/agent/AGENTS.md"
         pi_path.parent.mkdir(parents=True)
