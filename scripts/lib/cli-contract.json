@@ -971,8 +971,23 @@
       "positional_operand": null,
       "child_scripts": [
         "update-nvm-globals.py",
-        "sync-brewfiles.py"
+        "sync-brewfiles.py",
+        "update-opencode-marketplace.py"
       ]
+    },
+    {
+      "path": "scripts/update-opencode-marketplace.py",
+      "capabilities": [
+        "public",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run"
+      ],
+      "positional_operand": null,
+      "child_scripts": []
     },
     {
       "path": "scripts/update-plannotator.sh",
