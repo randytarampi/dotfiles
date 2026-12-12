@@ -248,6 +248,7 @@ def resolve_defs_list(templates_dir, template_list, tool_config, mode):
         if override.get("name_override"):
             tpl["name"] = override["name_override"]
         if override.get("extra_fields"):
+            tpl["extra_fields"] = dict(override["extra_fields"])
             for k, v in override["extra_fields"].items():
                 tpl[k] = v
 
@@ -275,6 +276,8 @@ def format_configs_to_str(fmt, defs):
                 entry["headers"] = _resolved_headers(d)
             if "enabled" in d:
                 entry["enabled"] = d["enabled"]
+            if d.get("extra_fields"):
+                entry.update(d["extra_fields"])
             result["mcpServers"][name] = entry
         return json.dumps(result, indent=4)
 
@@ -299,6 +302,8 @@ def format_configs_to_str(fmt, defs):
                 entry["headers"] = _resolved_headers(d)
             if "enabled" in d:
                 entry["enabled"] = d["enabled"]
+            if d.get("extra_fields"):
+                entry.update(d["extra_fields"])
             result["mcpServers"][name] = entry
         return json.dumps(result, indent=4)
 
