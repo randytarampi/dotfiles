@@ -51,6 +51,7 @@ from opencode_config import (  # noqa: E402 -- local import follows bootstrap.
     build_tier_args,
     get_preset_providers,
     get_slim_config_path,
+    normalize_marketplace_activation,
 )
 from env import load_env  # noqa: E402 -- local import follows bootstrap.
 from caddy_domains import load_domains  # noqa: E402 -- local import follows bootstrap.
@@ -1267,42 +1268,6 @@ def prepare_config_candidates(
 
 
 _EFFORT_ORDER = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
-
-_MARKETPLACE_ACTIVATION_KEYS = ("agents", "agents_add", "agents_remove")
-
-
-def normalize_marketplace_activation(slim_data):
-    """Keep marketplace activation canonical: package IDs carry no version.
-
-    OMO-Slim validates per-preset activation as `author/name`; a versioned
-    selector such as `author/name@1.0.0` fails the whole preset schema, which
-    disables the preset and every agent it defines. Installed versions remain
-    the marketplace store's business.
-    """
-    for preset_name, preset in (slim_data.get("presets") or {}).items():
-        if not isinstance(preset, dict):
-            continue
-        market = preset.get("marketplace")
-        if not isinstance(market, dict):
-            continue
-        for key in _MARKETPLACE_ACTIVATION_KEYS:
-            values = market.get(key)
-            if not isinstance(values, list):
-                continue
-            canonical = []
-            for value in values:
-                if not isinstance(value, str):
-                    canonical.append(value)
-                    continue
-                stripped = value.split("@", 1)[0]
-                if stripped != value:
-                    logger.warning(
-                        "Marketplace activation for preset %s dropped version from %s",
-                        preset_name,
-                        value,
-                    )
-                canonical.append(stripped)
-            market[key] = canonical
 
 
 def _declared_variant_ids(entry):

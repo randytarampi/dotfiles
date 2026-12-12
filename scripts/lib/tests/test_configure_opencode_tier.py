@@ -432,6 +432,63 @@ def test_inactive_local_presets_are_materialized_for_runtime_switch(tmp_path):
     )
 
 
+def test_marketplace_activation_survives_tier_switch_round_trip(tmp_path):
+    marketplace = {
+        "agents": ["alvin/debugger@1.0.0"],
+        "agents_add": ["alvin/fast-generic@1.0.0"],
+        "agents_remove": ["alvin/janitor@1.0.1"],
+    }
+    canonical_marketplace = {
+        "agents": ["alvin/debugger"],
+        "agents_add": ["alvin/fast-generic"],
+        "agents_remove": ["alvin/janitor"],
+    }
+    config = {
+        "preset": "pro",
+        "providers": {},
+        "presets": {
+            "pro": {
+                "orchestrator": {"model": "ollama-cloud/cloud-model"},
+                "marketplace": marketplace,
+            },
+            "local": {
+                "orchestrator": {"model": "_local:code-gen"},
+                "marketplace": marketplace,
+            },
+        },
+        "_tiers": {
+            "pro": {"profile": {"name": "balanced"}},
+            "local": {"profile": {"name": "balanced"}},
+        },
+    }
+    target_dir = tmp_path / "target"
+    target_dir.mkdir()
+    target = target_dir / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(config), encoding="utf-8")
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(target_dir)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(
+            configure_tier,
+            "list_local_ollama_models",
+            return_value=["code-model"],
+        ),
+        patch.object(
+            configure_tier.tier_registry,
+            "classify_models_for_preset",
+            return_value={"code-gen": "ollama/code-model"},
+        ),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        for tier in ("local", "pro", "local"):
+            configure_tier.orchestrate_tier_switch(tier, False, [])
+            written = json.loads(target.read_text(encoding="utf-8"))
+            assert written["presets"]["pro"]["marketplace"] == canonical_marketplace
+            assert written["presets"]["local"]["marketplace"] == canonical_marketplace
+
+
 def test_paired_writer_defers_litellm_gate_to_parent(tmp_path, monkeypatch):
     config = {
         "preset": "pro",
