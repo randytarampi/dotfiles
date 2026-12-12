@@ -1880,5 +1880,22 @@ def test_gateway_default_without_resolved_match_falls_back_to_first_regular():
     )
 
 
+def test_pi_main_persists_adapter_opt_out_and_package_filters(tmp_path, monkeypatch):
+    monkeypatch.setenv("DOTFILES_RUN_CONTEXT_MODE_SETUP", "1")
+    out = _run_pi_main(tmp_path, {"data": []}, monkeypatch, canary=False)
+    settings = json.loads((out / "settings.json").read_text(encoding="utf-8"))
+    assert "-builtin:mcp" in settings["extensions"]
+    context_mode = next(
+        entry
+        for entry in settings["packages"]
+        if isinstance(entry, dict) and entry.get("source") == "npm:context-mode"
+    )
+    assert context_mode["skills"] == [
+        "-pi/skills/ctx-doctor",
+        "-pi/skills/ctx-stats",
+        "-pi/skills/ctx-upgrade",
+    ]
+
+
 if __name__ == "__main__":
     unittest.main()
