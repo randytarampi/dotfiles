@@ -481,6 +481,20 @@ def test_unsupported_toml_merge_layout_refuses_without_writing(tmp_path, origina
     assert path.stat().st_mtime_ns == before.st_mtime_ns
 
 
+def test_pi_json_formatter_keeps_extra_fields():
+    module = load_script()
+    defs = [
+        {
+            "name": "github",
+            "type": "url",
+            "url": "https://example.test/mcp",
+            "extra_fields": {"directTools": "search"},
+        }
+    ]
+    rendered = json.loads(module.format_configs_to_str("json-mcpServers", defs))
+    assert rendered["mcpServers"]["github"]["directTools"] == "search"
+
+
 @pytest.mark.parametrize(
     "fmt,namespace",
     [
