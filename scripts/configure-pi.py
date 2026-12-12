@@ -640,12 +640,16 @@ def _ensure_packages(packages, dry_run=False, mode="global"):
             continue
         if name.startswith("npm:"):
             name = name[4:]
+        if name.endswith(" (filtered)"):
+            name = name[: -len(" (filtered)")]
         installed.add(name)
 
     to_install = [
-        pkg
+        source
         for pkg in packages
-        if pkg not in _BUILTIN_PACKAGES and pkg.removeprefix("npm:") not in installed
+        if (source := pkg.get("source") if isinstance(pkg, dict) else pkg)
+        and source not in _BUILTIN_PACKAGES
+        and source.removeprefix("npm:") not in installed
     ]
     if not to_install:
         logger.info("All %d packages already installed", len(packages))
@@ -1372,14 +1376,28 @@ def main():
             "npm:@juicesharp/rpiv-voice",
             "npm:@juicesharp/rpiv-i18n",
             # Context Mode is a native Pi extension, not a second MCP server.
+            # Its package ships ctx-* skills that duplicate the copies its
+            # installer writes to ~/.agents/skills, so exclude the package
+            # copies and keep the user-level ones.
             *(
-                ["npm:context-mode"]
+                [
+                    {
+                        "source": "npm:context-mode",
+                        "skills": [
+                            "-pi/skills/ctx-doctor",
+                            "-pi/skills/ctx-stats",
+                            "-pi/skills/ctx-upgrade",
+                        ],
+                    }
+                ]
                 if os.environ.get("DOTFILES_RUN_CONTEXT_MODE_SETUP", "0") == "1"
                 else []
             ),
         ],
         "skills": ["~/.pi/agent/skills", ".pi/skills"],
-        "extensions": [".pi/extensions"],
+        # pi-mcp-adapter owns /mcp; its opt-out of the built-in MCP extension
+        # must survive every settings regeneration.
+        "extensions": [".pi/extensions", "-builtin:mcp"],
         "subagents": {"defaultModel": default, "agentOverrides": {}},
     }
     # Pin each built-in's model via agentOverrides. The built-ins have no
