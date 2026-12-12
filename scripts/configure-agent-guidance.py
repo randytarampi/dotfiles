@@ -21,7 +21,6 @@ require --force to append (avoids clobbering user content).
 
 import argparse
 import os
-import re
 import sys
 
 SELF = os.path.realpath(__file__)
@@ -95,10 +94,24 @@ def with_pi_guidance(guidance, pi_guidance):
     return f"{guidance[:end_idx].rstrip()}\n\n{pi_guidance}\n{guidance[end_idx:]}"
 
 
+def _symlinked_ancestor(path):
+    """Return the first symlinked directory between HOME and path, if any."""
+    current = os.path.dirname(os.path.abspath(path))
+    home = os.path.abspath(HOME)
+    while current and current != home and current != os.path.dirname(current):
+        if os.path.islink(current):
+            return current
+        current = os.path.dirname(current)
+    return None
+
+
 def pi_target_collision(pi_path):
     """Return a shared destination or inode alias for the Pi target, if any."""
     if os.path.islink(pi_path):
         return f"symlink target {os.path.realpath(pi_path)}"
+    ancestor = _symlinked_ancestor(pi_path)
+    if ancestor:
+        return f"symlinked parent {ancestor}"
     if not os.path.exists(pi_path):
         return None
     try:
