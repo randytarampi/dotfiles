@@ -179,7 +179,7 @@ class PiGuidanceTests(unittest.TestCase):
         os.link(opencode, pi_path)
         result = self.run_script()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("aliases shared destination", result.stderr + result.stdout)
+        self.assertIn("collides with", result.stderr + result.stdout)
         self.assertEqual(opencode.read_text(), "# OpenCode manual content\n")
         self.assertTrue(pi_path.exists())
 
@@ -191,8 +191,20 @@ class PiGuidanceTests(unittest.TestCase):
         os.link(manual, pi_path)
         result = self.run_script("--force")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("aliases shared destination", result.stderr + result.stdout)
+        self.assertIn("collides with", result.stderr + result.stdout)
         self.assertEqual(manual.read_text(), "# User-owned manual notes\n")
+
+    def test_symlinked_pi_target_is_refused(self):
+        manual = self.home / "manual-notes.md"
+        manual.write_text("# User-owned manual notes\n")
+        pi_path = self.home / ".pi/agent/AGENTS.md"
+        pi_path.parent.mkdir(parents=True)
+        os.symlink(manual, pi_path)
+        result = self.run_script("--force")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("collides with", result.stderr + result.stdout)
+        self.assertEqual(manual.read_text(), "# User-owned manual notes\n")
+        self.assertTrue(pi_path.is_symlink())
 
     def test_unmarked_pi_file_is_preserved_without_force(self):
         pi_path = self.home / ".pi/agent/AGENTS.md"
