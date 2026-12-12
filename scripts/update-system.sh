@@ -249,6 +249,7 @@ if [[ "${DOTFILES_RUN_OPENCODE_TOOLS_SETUP:-0}" == "1" ]]; then
     else
       ran_lanes+=("opencode")
       ran_lanes+=("opencode plugins")
+      run_update "opencode marketplace" python3 "$SCRIPT_DIR/update-opencode-marketplace.py"
     fi
   fi
 else

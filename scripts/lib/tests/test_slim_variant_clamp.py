@@ -1,4 +1,5 @@
 import importlib.util
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -77,14 +78,18 @@ def test_marketplace_packages_are_not_provider_references(tmp_path):
 
 
 def test_marketplace_activation_in_source_every_preset_only():
-    import json
-
     source = json.loads(
         (ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text()
     )
     # Activation must be canonical `author/name`: OMO-Slim rejects a versioned
     # selector and then invalidates the whole preset it belongs to.
-    expected = ["alvin/debugger", "alvin/documenter", "alvin/validator"]
+    expected = [
+        "alvin/debugger",
+        "alvin/documenter",
+        "alvin/validator",
+        "alvin/fast-generic",
+        "alvin/janitor",
+    ]
     assert source["presets"]
     assert all(
         preset["marketplace"]["agents"] == expected
@@ -142,6 +147,36 @@ def test_marketplace_reconcile_uses_bunx_without_cached_cli(tmp_path, monkeypatc
     configure.reconcile_marketplace([], runner=runner)
     configure.reconcile_marketplace(["alvin/new@1.0.0"], runner=runner)
     assert calls[0][:2] == ["bunx", "oh-my-opencode-slim@latest"]
+
+
+def test_marketplace_reconcile_installs_bare_activation(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(configure.Path, "home", lambda: tmp_path)
+    calls = []
+
+    def runner(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=0, stdout="[]", stderr="")
+
+    configure.reconcile_marketplace(["alvin/janitor"], runner=runner)
+    assert calls[1][-4:] == ["install", "alvin/janitor", "--host-flavor", "v2"]
+
+
+def test_marketplace_roster_covers_every_managed_activation():
+    source = json.loads(
+        (ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text()
+    )
+    roster = json.loads(
+        (ROOT / "configs/opencode/marketplace-packages.json").read_text()
+    )
+    activated = {
+        package
+        for preset in source["presets"].values()
+        for package in preset["marketplace"]["agents"]
+    }
+    assert activated == set(roster["packages"])
+    assert not any("@" in package for package in activated)
 
 
 def test_versioned_marketplace_activation_is_normalized(caplog):

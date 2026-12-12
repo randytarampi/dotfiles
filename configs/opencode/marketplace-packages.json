@@ -1,0 +1,9 @@
+{
+  "packages": [
+    "alvin/debugger",
+    "alvin/documenter",
+    "alvin/fast-generic",
+    "alvin/validator",
+    "alvin/janitor"
+  ]
+}

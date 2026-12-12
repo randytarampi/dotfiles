@@ -12,6 +12,7 @@ source "${LIB_DIR}/tier_args.sh"
 
 # Script hash triggers (re-run when opencode config or tiers change):
 # configs/opencode/oh-my-opencode-slim.json: {{ include "configs/opencode/oh-my-opencode-slim.json" | sha256sum }}
+# configs/opencode/marketplace-packages.json: {{ include "configs/opencode/marketplace-packages.json" | sha256sum }}
 # configs/opencode/openai-models.json: {{ include "configs/opencode/openai-models.json" | sha256sum }}
 # configs/opencode/ollama-cloud-models.json: {{ include "configs/opencode/ollama-cloud-models.json" | sha256sum }}
 # configs/opencode/anthropic-models.json: {{ include "configs/opencode/anthropic-models.json" | sha256sum }}

@@ -70,7 +70,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -142,7 +144,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -213,7 +217,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -284,7 +290,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -356,7 +364,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -428,7 +438,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -500,7 +512,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -572,7 +586,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -644,7 +660,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -716,7 +734,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -771,7 +791,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -824,7 +846,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -884,7 +908,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -917,7 +943,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -950,7 +978,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -1010,7 +1040,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     },
@@ -1082,7 +1114,9 @@
         "agents": [
           "alvin/debugger",
           "alvin/documenter",
-          "alvin/validator"
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
         ]
       }
     }
