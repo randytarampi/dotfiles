@@ -179,6 +179,32 @@ def test_user_selected_protocol_still_rejects_transport_upgrade():
         ensure_basic_memory_ownership(previous, generated, "mcpServers")
 
 
+def test_nested_user_offline_preference_rejects_transport_upgrade():
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    env = dict(canonical["env"])
+    env["UV_OFFLINE"] = "0"
+    previous = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": env,
+            }
+        }
+    }
+    generated = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": canonical["env"],
+            }
+        }
+    }
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
 def test_wildcard_tool_filter_is_equivalent_to_no_filter():
     canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     record = {

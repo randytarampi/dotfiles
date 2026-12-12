@@ -61,6 +61,16 @@ def _comparison_shape(entry, *, copilot_wildcard_tools=False):
     }
 
 
+def _transport_value(entry, key):
+    if key in entry:
+        return entry[key]
+    for env_key in ("env", "environment"):
+        env = entry.get(env_key)
+        if isinstance(env, dict) and key in env:
+            return env[key]
+    return None
+
+
 def _managed_transport_upgrade(previous, generated, *, copilot_wildcard_tools=False):
     """Allow the managed Basic Memory transport defaults to migrate.
 
@@ -77,8 +87,8 @@ def _managed_transport_upgrade(previous, generated, *, copilot_wildcard_tools=Fa
         return False
     if generated_protocol not in (None, previous_protocol):
         return False
-    previous_offline = previous.get("UV_OFFLINE")
-    generated_offline = generated.get("UV_OFFLINE")
+    previous_offline = _transport_value(previous, "UV_OFFLINE")
+    generated_offline = _transport_value(generated, "UV_OFFLINE")
     if previous_offline not in (None, "1"):
         return False
     if generated_offline not in (None, previous_offline, "1"):
