@@ -328,15 +328,24 @@
           "template": "basic-memory"
         },
         {
-          "template": "context7"
+          "template": "context7",
+          "extra_fields": {
+            "directTools": "search"
+          }
         },
         {
           "template": "github",
-          "name_override": "github"
+          "name_override": "github",
+          "extra_fields": {
+            "directTools": "search"
+          }
         },
         {
           "template": "sentry",
-          "name_override": "Sentry"
+          "name_override": "Sentry",
+          "extra_fields": {
+            "directTools": "search"
+          }
         },
         {
           "template": "codegraph"

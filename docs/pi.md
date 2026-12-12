@@ -38,6 +38,21 @@ Packages include `pi-web-access`, `pi-subagents`, `@plannotator/pi-extension`, a
 
 The repo-local `dotfiles-verify` skill uses valid folded YAML frontmatter and keeps its description below Pi's 1,024-character limit. `iamhumans` is sourced from `hoainho/iamhumans` in `configs/skills/skills.core.json`, so its skill file is external and is not edited here. Plannotator skills are likewise external (or preinstalled), and the canvas skill is outside this repository; those descriptions are therefore limitations rather than repo changes.
 
+`npm:context-mode` ships duplicate `ctx-doctor`, `ctx-stats`, and `ctx-upgrade` skills under its package directory, while context-mode's installer already provides copies in `~/.agents/skills`. `configure-pi.py` therefore emits the `npm:context-mode` package entry with `skills: ["-pi/skills/ctx-doctor", "-pi/skills/ctx-stats", "-pi/skills/ctx-upgrade"]`, so Pi loads the user copies and skips the package duplicates. A top-level `skills` exclusion cannot do this: package resource filters are resolved relative to the package root.
+
+### MCP exposure and the built-in extension
+
+`pi-mcp-adapter` owns `/mcp`, so `configure-pi.py` emits `-builtin:mcp` alongside `.pi/extensions`; without that marker Pi skips the built-in MCP extension and warns on every start. The adapter's own once-per-version opt-out lives in `mcp-onboarding.json`, so dropping the marker during settings regeneration makes the warning permanent.
+
+Pi's adapter file (`~/.pi/agent/mcp-adapter.json`) is generated from `configs/mcp/global-mcps.json` and preserves existing per-server settings on merge. GitHub, Sentry, and Context7 use `directTools: "search"`; basic-memory and codegraph stay direct. The source config carries those choices as `extra_fields` on the Pi entries so a fresh host generates the same exposure. Direct tools are re-sent on every request (~150–300 tokens each), and the 124–130-tool configuration observed on 11–12 December preceded the worst local-model loops.
+
+### Qwen4 tool calling
+
+`mlx-community/Qwen4-35B-A3B-oQ4e-mtp` ships no `chat_template.jinja` and no `chat_template` key; its tokenizer and chat rendering are Python (`encoding_qwen4.py`, `tokenization_qwen4.py`) and require Trust Remote Code. With `trust_remote_code: true`, the encoder accepts `tools` and emits structured `<tool_call>` output, verified against the live oMLX route on 12 December (single calls, multi-round loops, and 1/5/120 synthetic tools, including 20 KB tool results). Without the custom encoder the model sees a flat transcript and reproduces tool calls and results as `Tool:` prose instead of calling tools. Keep Trust Remote Code enabled for this model.
+
+The 8 December session `01a254b1` shows the failure mode: 44 real tool calls over 22 minutes, then a `length` stop at 32,768 tokens after the prompt grew to ~64k tokens and a large tool result was ingested, with the output continuing the tool result as text. Fresh sessions on 9–11 December failed earlier while the `incoai` DFlash2 drafter was configured; the `exalandru/Qwen4-35B-A3B-Dflash2-MLX-4bit` drafter is stable in the 12 December retests. Treat `Tool:` echoes and 32,768-token `length` loops as model/serving degeneration, not a Pi crash; Pi writes `crashes.json` for uncaught exceptions and terminal loss.
+
+
 ### Package decisions
 
 **VibeGuard retirement (19 November 2026):** The managed `npm:@xzzpig/pi-vibeguard` package and its generated config are no longer provisioned. Removing a package from generated `settings.json` is not the same as uninstalling an existing Pi package; do not assume it has unloaded on a previously provisioned host. The owner-host cleanup used `pi remove npm:@xzzpig/pi-vibeguard`. On other hosts, first inspect `pi list`, back up user-owned Pi settings, remove that exact package only when it is present and explicitly approved, then restart Pi and confirm tool interaction. Do not delete an unrecognized user-authored `vibeguard.config.json` automatically. This retirement also removes automatic request-time redaction; keep secrets out of transcripts and tools, and do not treat configuration generation alone as a no-egress test.

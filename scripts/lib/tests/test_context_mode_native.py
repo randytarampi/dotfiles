@@ -182,7 +182,9 @@ def test_fleet_setup_does_not_duplicate_mcp_or_pi_plugin():
     registry = (ROOT / "configs/mcp/global-mcps.json").read_text()
     assert '"context-mode"' not in registry
     pi = (ROOT / "scripts/configure-pi.py").read_text()
-    assert '["npm:context-mode"]' in pi
+    assert '"source": "npm:context-mode"' in pi
+    for skill in ("ctx-doctor", "ctx-stats", "ctx-upgrade"):
+        assert f'"-pi/skills/{skill}"' in pi
 
 
 def test_help_is_side_effect_free(capsys):
