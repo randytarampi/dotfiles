@@ -10,6 +10,7 @@ import json
 import os
 import re
 from local_engines import LOCAL_ENGINES
+import logger
 
 # Recognized provider prefixes that map to opencode.json provider blocks.
 # `ollama-cloud` is matched before `ollama` to avoid mis-parsing "ollama-cloud/...".
@@ -36,6 +37,42 @@ _PROVIDER_MODEL_RE = re.compile(
 # Path to the project configs directory (relative to this lib module)
 _PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 _CONFIGS_OPENDCODE_DIR = os.path.join(_PROJECT_ROOT, "configs", "opencode")
+
+_MARKETPLACE_ACTIVATION_KEYS = ("agents", "agents_add", "agents_remove")
+
+
+def normalize_marketplace_activation(slim_data):
+    """Keep marketplace activation canonical: package IDs carry no version.
+
+    OMO-Slim validates per-preset activation as `author/name`; a versioned
+    selector such as `author/name@1.0.0` fails the whole preset schema, which
+    disables the preset and every agent it defines. Installed versions remain
+    the marketplace store's business.
+    """
+    for preset_name, preset in (slim_data.get("presets") or {}).items():
+        if not isinstance(preset, dict):
+            continue
+        market = preset.get("marketplace")
+        if not isinstance(market, dict):
+            continue
+        for key in _MARKETPLACE_ACTIVATION_KEYS:
+            values = market.get(key)
+            if not isinstance(values, list):
+                continue
+            canonical = []
+            for value in values:
+                if not isinstance(value, str):
+                    canonical.append(value)
+                    continue
+                stripped = value.split("@", 1)[0]
+                if stripped != value:
+                    logger.warning(
+                        "Marketplace activation for preset %s dropped version from %s",
+                        preset_name,
+                        value,
+                    )
+                canonical.append(stripped)
+            market[key] = canonical
 
 
 def get_configs_dir() -> str:

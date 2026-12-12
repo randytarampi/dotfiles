@@ -23,6 +23,7 @@ from env import load_env  # noqa: E402 -- local import follows bootstrap.
 import logger  # noqa: E402 -- local imports follow the scripts/lib sys.path bootstrap.
 from opencode_config import (  # noqa: E402 -- local import follows bootstrap.
     get_available_tiers,
+    normalize_marketplace_activation,
 )
 from local_engines import (  # noqa: E402 -- local import follows bootstrap.
     engine_gate_active,
@@ -552,7 +553,6 @@ def orchestrate_tier_switch(
     source_presets_data = registry.get("presets", {})
     if tier in source_presets_data:
         source_preset = json.loads(json.dumps(source_presets_data[tier]))
-        source_preset.pop("marketplace", None)
         for role, model in resolved_role_models.items():
             if role in source_preset and isinstance(source_preset[role], dict):
                 if model is None:
@@ -613,7 +613,6 @@ def orchestrate_tier_switch(
                 tier_registry.filter_role_overrides(role_models, preset_name),
             )
             preset_source = json.loads(json.dumps(source_presets_data[preset_name]))
-            preset_source.pop("marketplace", None)
             for role, model in preset_role_models.items():
                 if role in preset_source and isinstance(preset_source[role], dict):
                     if model is None:
@@ -749,6 +748,8 @@ def orchestrate_tier_switch(
                 raise RuntimeError(
                     f"Failed to apply LiteLLM mapping to standalone tier output: {exc}"
                 ) from exc
+
+    normalize_marketplace_activation(target_config)
 
     try:
         if dry_run:
