@@ -16,7 +16,11 @@ def _only_managed_keys(entry, allowed):
 
 
 def _policy_is_default(entry):
-    return entry.get("disabled") is not True and entry.get("enabled") is not False
+    if "disabled" in entry and entry["disabled"] is not False:
+        return False
+    if "enabled" in entry and entry["enabled"] is not True:
+        return False
+    return True
 
 
 def _idea_entry(entry):
