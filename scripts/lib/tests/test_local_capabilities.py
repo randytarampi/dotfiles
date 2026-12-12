@@ -55,6 +55,34 @@ def test_record_and_read_exact_qualified_capabilities(tmp_path, status):
     ) == {"completion", "tools", "thinking"}
 
 
+def test_effective_context_cap_does_not_invalidate_capabilities(tmp_path, status):
+    cache = tmp_path / "capabilities.json"
+    local_capabilities.record_result(
+        "omlx",
+        status,
+        True,
+        ["completion", "tools", "thinking"],
+        endpoint=ENDPOINT,
+        cache_path=cache,
+    )
+    unloaded = dict(status, max_context_window=1010000)
+    assert local_capabilities.qualified_capabilities(
+        "omlx", unloaded, endpoint=ENDPOINT, cache_path=cache
+    ) == {"completion", "tools", "thinking"}
+    without_cap = {
+        key: value for key, value in status.items() if key != "max_context_window"
+    }
+    assert local_capabilities.qualified_capabilities(
+        "omlx", without_cap, endpoint=ENDPOINT, cache_path=cache
+    ) == {"completion", "tools", "thinking"}
+    changed_native = dict(
+        status, model_context_length=524288, max_context_window=524288
+    )
+    assert not local_capabilities.qualified_capabilities(
+        "omlx", changed_native, endpoint=ENDPOINT, cache_path=cache
+    )
+
+
 def test_wrong_provider_model_or_fingerprint_is_ignored(tmp_path, status):
     cache = tmp_path / "capabilities.json"
     local_capabilities.record_result(
