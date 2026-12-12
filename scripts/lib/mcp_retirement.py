@@ -40,7 +40,7 @@ def _xcode_entry(entry):
     command = entry.get("command")
     args = entry.get("args") or []
     if isinstance(command, list):
-        return tuple(command) == XCODE_COMMAND
+        return tuple(command) == XCODE_COMMAND and not args
     return command == XCODE_COMMAND[0] and list(args) == [XCODE_COMMAND[1]]
 
 
