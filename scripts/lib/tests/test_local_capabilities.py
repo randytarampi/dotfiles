@@ -83,6 +83,27 @@ def test_effective_context_cap_does_not_invalidate_capabilities(tmp_path, status
     )
 
 
+def test_missing_context_field_transitions_match(tmp_path, status):
+    cache = tmp_path / "capabilities.json"
+    max_only = {
+        key: value for key, value in status.items() if key != "model_context_length"
+    }
+    local_capabilities.record_result(
+        "omlx",
+        max_only,
+        True,
+        ["completion", "tools", "thinking"],
+        endpoint=ENDPOINT,
+        cache_path=cache,
+    )
+    native_only = {
+        key: value for key, value in status.items() if key != "max_context_window"
+    }
+    assert local_capabilities.qualified_capabilities(
+        "omlx", native_only, endpoint=ENDPOINT, cache_path=cache
+    ) == {"completion", "tools", "thinking"}
+
+
 def test_wrong_provider_model_or_fingerprint_is_ignored(tmp_path, status):
     cache = tmp_path / "capabilities.json"
     local_capabilities.record_result(

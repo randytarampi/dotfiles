@@ -132,10 +132,21 @@ def fingerprint_candidates(status, endpoint=None):
     """
     candidates = []
     native = status.get("model_context_length") if isinstance(status, dict) else None
+    max_window = status.get("max_context_window") if isinstance(status, dict) else None
     variants = [status]
     if isinstance(status, dict):
-        if native is not None and status.get("max_context_window") != native:
-            variants.append({**status, "max_context_window": native})
+        if native is not None:
+            with_native_cap = {**status, "max_context_window": native}
+            variants.append(with_native_cap)
+            variants.append(
+                {
+                    key: value
+                    for key, value in with_native_cap.items()
+                    if key != "model_context_length"
+                }
+            )
+        elif max_window is not None:
+            variants.append({**status, "model_context_length": max_window})
         if "max_context_window" in status:
             variants.append(
                 {
