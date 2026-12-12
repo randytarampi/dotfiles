@@ -256,6 +256,12 @@ def test_classification_report_exposes_candidate_pools_and_speech_services():
             "capabilities": ["tts"],
             "size_gb": 2.5,
         },
+        {
+            "name": "LFM-STS-1.6B-8bit",
+            "provider": "omlx",
+            "model_type": "audio_sts",
+            "size_gb": 1.6,
+        },
     ]
     details = {
         "Qwen4-35B-A3B-oQ4e-mtp": {
@@ -285,7 +291,10 @@ def test_classification_report_exposes_candidate_pools_and_speech_services():
     assert report["speech_services"] == {
         "stt": ["omlx/Qwen3-ASR-1.7B-8bit"],
         "tts": ["omlx/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit"],
+        "sts": ["omlx/LFM-STS-1.6B-8bit"],
     }
+    assert "omlx/LFM-STS-1.6B-8bit" not in report["speech_services"]["stt"]
+    assert "omlx/LFM-STS-1.6B-8bit" not in report["speech_services"]["tts"]
 
 
 def test_loud_council_gamma_resolves_on_small_fleets():
