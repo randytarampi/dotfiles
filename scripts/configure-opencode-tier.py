@@ -274,6 +274,7 @@ def orchestrate_tier_switch(
     min_reasoning_embedding: int = 0,
     dry_run: bool = False,
     evidence_mode: str = "off",
+    paired_writer: bool = False,
 ):
     """Materialize a tier with model overrides, local fallbacks and proxy routing.
 
@@ -673,7 +674,11 @@ def orchestrate_tier_switch(
             "No local Ollama models found — _local: placeholders will not be resolved"
         )
 
-    if use_litellm_proxy:
+    if use_litellm_proxy and paired_writer:
+        logger.info(
+            "Paired writer: deferring LiteLLM admission and validation to configure-opencode.py"
+        )
+    elif use_litellm_proxy:
         if dry_run:
             logger.info("Would apply LiteLLM transport mapping to materialized tier")
         else:
@@ -794,6 +799,11 @@ def main():
         help="Offline benchmark research mode (off or non-mutating shadow). "
         "No evidence-based apply path is shipped.",
     )
+    parser.add_argument(
+        "--paired-writer",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
     args = parser.parse_args()
     load_env()
     evidence_mode = args.model_evidence or "off"
@@ -843,6 +853,7 @@ def main():
         min_reasoning_embedding=args.min_reasoning_embedding,
         dry_run=args.dry_run,
         evidence_mode=evidence_mode,
+        paired_writer=args.paired_writer,
     )
 
 

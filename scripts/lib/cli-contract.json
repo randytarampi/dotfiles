@@ -692,7 +692,8 @@
         "--category-model",
         "--local-fallback-placeholder",
         "--min-reasoning-embedding",
-        "--model-evidence"
+        "--model-evidence",
+        "--paired-writer"
       ],
       "positional_operand": null,
       "child_scripts": []
