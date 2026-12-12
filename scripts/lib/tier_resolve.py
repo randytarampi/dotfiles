@@ -26,6 +26,7 @@ from local_engines import (
     SPEECH_MODEL_TYPES,
     local_endpoint_for,
     resolve_engine,
+    speech_capabilities_for_model_type,
 )
 
 _WARNED_MESSAGES = set()
@@ -94,7 +95,7 @@ def speech_service_routes(models):
     excludes them from role categories. This helper keeps them visible in
     deploy diagnostics without changing role resolution.
     """
-    services = {"stt": [], "tts": []}
+    services = {"stt": [], "tts": [], "sts": []}
     for model in models or []:
         if not isinstance(model, dict):
             continue
@@ -102,12 +103,18 @@ def speech_service_routes(models):
         if not name:
             continue
         route = f"{model.get('provider', 'ollama')}/{name}"
-        capabilities = set(model.get("capabilities") or [])
         model_type = str(model.get("model_type") or "")
-        if "stt" in capabilities or model_type in {"audio_stt", "audio_sts"}:
-            services["stt"].append(route)
-        if "tts" in capabilities or model_type in {"audio_tts", "audio_sts"}:
-            services["tts"].append(route)
+        service_capabilities = set(speech_capabilities_for_model_type(model_type))
+        service_capabilities |= set(model.get("capabilities") or []) & {
+            "stt",
+            "tts",
+            "sts",
+        }
+        if model_type == "audio_sts":
+            service_capabilities.add("sts")
+        for capability in services:
+            if capability in service_capabilities:
+                services[capability].append(route)
     return {
         capability: sorted(dict.fromkeys(routes))
         for capability, routes in services.items()
