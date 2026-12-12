@@ -674,7 +674,7 @@ def orchestrate_tier_switch(
             "No local Ollama models found — _local: placeholders will not be resolved"
         )
 
-    if use_litellm_proxy and paired_writer:
+    if use_litellm_proxy and paired_writer and not dynamic_free:
         logger.info(
             "Paired writer: deferring LiteLLM admission and validation to configure-opencode.py"
         )

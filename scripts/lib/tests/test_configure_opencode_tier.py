@@ -162,7 +162,10 @@ def test_dynamic_tier_uses_runtime_and_preserves_installed_custom_state(
     )
 
 
-def test_real_dynamic_tier_child_routes_validated_gateway_alias(tmp_path, monkeypatch):
+@pytest.mark.parametrize("paired_writer", [False, True])
+def test_real_dynamic_tier_child_routes_validated_gateway_alias(
+    tmp_path, monkeypatch, paired_writer
+):
     from free_route_manifest import build_manifest
 
     alias = "zen"
@@ -285,7 +288,11 @@ def test_real_dynamic_tier_child_routes_validated_gateway_alias(tmp_path, monkey
     helper_spec.loader.exec_module(helper)
     monkeypatch.setattr(helper, "apply_litellm_slim_gate", lambda slim, *_: slim)
     configure_tier.orchestrate_tier_switch(
-        "omo-slim-opencode-zen-free", True, [], dry_run=False
+        "omo-slim-opencode-zen-free",
+        True,
+        [],
+        dry_run=False,
+        paired_writer=paired_writer,
     )
     output = json.loads(target_file.read_text())
     assert (
