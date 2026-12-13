@@ -144,7 +144,7 @@ def _paseo_route_env(monkeypatch, tmp_path, *, gate):
         lambda *_: ["Qwen4-35B-A3B-oQ4e-mtp", "chat"],
     )
     monkeypatch.setattr(
-        voice.speech_routes, "read_ledger_audio_aliases", lambda _ids: ()
+        voice.speech_routes, "read_ledger_audio_aliases", lambda _ids, **_kwargs: ()
     )
     monkeypatch.setattr(
         voice,

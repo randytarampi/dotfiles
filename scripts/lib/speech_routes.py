@@ -76,8 +76,35 @@ def served_audio_aliases(served, local_ids, providers=()):
     )
 
 
-def ledger_audio_aliases(entries, local_ids):
-    """Filter a schema-valid generated-config ledger to speech aliases."""
+def _alias_is_local(alias, local_ids, providers):
+    if not isinstance(alias, str):
+        return False
+    if alias in local_ids:
+        return True
+    if "/" not in alias:
+        return False
+    prefix, name = alias.split("/", 1)
+    return name in local_ids and (not providers or prefix in providers)
+
+
+def _local_transport(entry, local_ids, local_api_bases):
+    params = entry.get("litellm_params")
+    if not isinstance(params, dict):
+        return None
+    binding = params.get("model")
+    if not isinstance(binding, str) or "/" not in binding:
+        return None
+    transport, bound_id = binding.split("/", 1)
+    if transport != "openai" or bound_id not in local_ids:
+        return None
+    api_base = params.get("api_base")
+    if local_api_bases and api_base not in local_api_bases:
+        return None
+    return bound_id
+
+
+def ledger_audio_aliases(entries, local_ids, providers=(), local_api_bases=()):
+    """Filter a generated-config ledger to aliases bound to a local transport."""
     if entries is None:
         return None
     aliases = []
@@ -85,20 +112,23 @@ def ledger_audio_aliases(entries, local_ids):
         if not isinstance(entry, dict):
             continue
         name = entry.get("model_name")
-        params = entry.get("litellm_params")
-        if not isinstance(name, str) or not isinstance(params, dict):
+        if not isinstance(name, str):
             continue
-        binding = params.get("model")
-        if isinstance(binding, str):
-            binding = binding.split("/", 1)[-1]
-        if _matches(name, local_ids) or (
-            isinstance(binding, str) and binding in local_ids
-        ):
+        bound_id = _local_transport(entry, local_ids, local_api_bases)
+        if bound_id is None:
+            continue
+        if "/" in name:
+            prefix, alias_id = name.split("/", 1)
+            if alias_id == bound_id and providers and prefix in providers:
+                aliases.append(name)
+        elif name == bound_id:
             aliases.append(name)
     return tuple(sorted(set(aliases)))
 
 
-def read_ledger_audio_aliases(local_ids, config_path=None):
+def read_ledger_audio_aliases(
+    local_ids, config_path=None, providers=(), local_api_bases=()
+):
     """Read the generated-config ledger; None when it is missing or unreadable.
 
     The lenient previous-entries reader returns an empty list for a missing or
@@ -112,6 +142,8 @@ def read_ledger_audio_aliases(local_ids, config_path=None):
     path = Path(config_path or DEFAULT_CONFIG).expanduser()
     try:
         ledger = previous_entries_ledger_path(path)
+        if path.is_symlink() or ledger.is_symlink():
+            return None
         if not ledger.is_file():
             return None
         if path.is_file() and path.stat().st_mtime > ledger.stat().st_mtime:
@@ -131,7 +163,7 @@ def read_ledger_audio_aliases(local_ids, config_path=None):
         for entry in entries
     ):
         return None
-    return ledger_audio_aliases(entries, local_ids)
+    return ledger_audio_aliases(entries, local_ids, providers, local_api_bases)
 
 
 def choose_route(

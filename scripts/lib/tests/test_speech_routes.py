@@ -189,7 +189,7 @@ def test_alias_filters_match_bare_and_qualified_names_only():
         {"model_name": "asr-turbo", "litellm_params": {"model": "openai/asr-turbo"}},
         {"model_name": "chat", "litellm_params": {"model": "openai/chat"}},
     ]
-    assert ledger_audio_aliases(entries, ("asr",)) == ("asr", "omlx/asr")
+    assert ledger_audio_aliases(entries, ("asr",)) == ("asr",)
     assert ledger_audio_aliases(None, ("asr",)) is None
 
 
@@ -213,16 +213,42 @@ def test_malformed_or_missing_ledger_is_unknown_not_empty(tmp_path):
         '[{"model_name": "omlx/asr", "litellm_params": {"model": "openai/asr"}}, '
         '{"model_name": "chat", "litellm_params": {"model": "openai/chat"}}]'
     )
-    assert read_ledger_audio_aliases(("asr",), config) == ("omlx/asr",)
+    assert read_ledger_audio_aliases(("asr",), config, providers=("omlx",)) == (
+        "omlx/asr",
+    )
 
 
-def test_ledger_aliases_follow_the_model_binding_too():
+def test_ledger_aliases_require_alias_and_local_transport_proof():
+    local_base = "http://127.0.0.1:11427/v1"
     entries = [
-        {"model_name": "custom", "litellm_params": {"model": "openai/asr"}},
-        {"model_name": "other", "litellm_params": {"model": "openai/chat"}},
-        {"model_name": "chat"},
+        {
+            "model_name": "omlx/asr",
+            "litellm_params": {"model": "openai/asr", "api_base": local_base},
+        },
+        {
+            "model_name": "asr",
+            "litellm_params": {"model": "openai/asr", "api_base": local_base},
+        },
+        {
+            "model_name": "custom",
+            "litellm_params": {"model": "openai/asr", "api_base": local_base},
+        },
+        {
+            "model_name": "openai/asr",
+            "litellm_params": {
+                "model": "openai/asr",
+                "api_base": "https://api.openai.com/v1",
+            },
+        },
+        {"model_name": "chat", "litellm_params": {"model": "openai/chat"}},
     ]
-    assert ledger_audio_aliases(entries, ("asr",)) == ("custom",)
+    assert ledger_audio_aliases(
+        entries,
+        ("asr",),
+        providers=("omlx",),
+        local_api_bases=(local_base,),
+    ) == ("asr", "omlx/asr")
+    assert ledger_audio_aliases(entries, ("asr",)) == ("asr",)
 
 
 def test_stale_ledger_evidence_is_unknown(tmp_path):
@@ -240,7 +266,9 @@ def test_stale_ledger_evidence_is_unknown(tmp_path):
     assert read_ledger_audio_aliases(("asr",), config) is None
 
     os.utime(ledger, (2_000_000_200, 2_000_000_200))
-    assert read_ledger_audio_aliases(("asr",), config) == ("omlx/asr",)
+    assert read_ledger_audio_aliases(("asr",), config, providers=("omlx",)) == (
+        "omlx/asr",
+    )
 
 
 def test_served_speech_wins_even_when_the_ledger_is_unknown():
@@ -317,5 +345,17 @@ def test_aliases_must_stay_in_a_local_provider_namespace():
     assert served_audio_aliases(served, ("asr",), providers=("omlx", "ollama")) == (
         "asr",
         "ollama/asr",
+        "omlx/asr",
+    )
+
+
+def test_ledger_aliases_require_a_local_provider_namespace():
+    entries = [
+        {"model_name": "omlx/asr", "litellm_params": {"model": "openai/asr"}},
+        {"model_name": "openai/asr", "litellm_params": {"model": "openai/asr"}},
+        {"model_name": "asr", "litellm_params": {"model": "openai/asr"}},
+    ]
+    assert ledger_audio_aliases(entries, ("asr",), providers=("omlx",)) == (
+        "asr",
         "omlx/asr",
     )

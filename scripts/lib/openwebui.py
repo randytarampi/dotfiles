@@ -837,12 +837,26 @@ def _desired_audio_settings(
     gateway_key = _litellm_key_value() if gateway and not read_only else None
     key_reference = LITELLM_OPENWEBUI_KEY_PATH if gateway else endpoint[1]
     inventory = None
+    proven = None
+    alias_inventory = None
     if gateway and gateway_key:
         from route_probes import fetch_gateway_models
 
         # One fetch per render; an empty or failed inventory stays UNKNOWN and
         # never authorises a fallback or a retry after the error.
         inventory = fetch_gateway_models(gateway_endpoint, gateway_key) or None
+        local_ids = _speech_routes.local_audio_ids(models)
+        proven = _speech_routes.read_ledger_audio_aliases(
+            local_ids,
+            providers=("omlx",),
+            local_api_bases=(endpoint[0],),
+        )
+        if inventory is not None:
+            alias_inventory = (
+                inventory
+                if proven is None
+                else [alias for alias in inventory if alias in set(proven)]
+            )
     if gateway and gateway_key:
         # P1.1 canonical-alias resolution: cross-engine id collisions leave
         # ONLY namespaced aliases served, and probing/rendering an unserved
@@ -860,7 +874,7 @@ def _desired_audio_settings(
                         candidate[1],
                         gateway_endpoint,
                         gateway_key,
-                        inventory,
+                        alias_inventory,
                     ),
                     candidate[2],
                 )
@@ -869,15 +883,18 @@ def _desired_audio_settings(
             if resolved is not None
         ]
     if gateway and gateway_key and inventory is not None:
-        local_ids = _speech_routes.local_audio_ids(models)
+        if proven is not None:
+            gateway_speech = tuple(sorted(a for a in proven if a in inventory))
+        else:
+            gateway_speech = _speech_routes.served_audio_aliases(
+                inventory, local_ids, providers=("omlx",)
+            )
         decision = _speech_routes.choose_route(
             "stt",
             proxy_mode=True,
             gate_on=_speech_routes.gate_enabled(),
-            gateway_speech=_speech_routes.served_audio_aliases(
-                inventory, local_ids, providers=("omlx",)
-            ),
-            gateway_config_audio=_speech_routes.read_ledger_audio_aliases(local_ids),
+            gateway_speech=gateway_speech,
+            gateway_config_audio=proven,
             local_ids=local_ids,
             direct_endpoint=endpoint[0],
             direct_key_reference=endpoint[1],
@@ -969,7 +986,7 @@ def _desired_audio_settings(
                         candidate[1],
                         gateway_endpoint,
                         gateway_key,
-                        inventory,
+                        alias_inventory,
                     ),
                     candidate[2],
                 )

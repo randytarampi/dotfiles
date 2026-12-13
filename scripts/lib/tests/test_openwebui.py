@@ -6565,6 +6565,11 @@ def test_gateway_audio_collision_renders_served_namespaced_alias(monkeypatch, tm
         "fetch_gateway_models",
         lambda endpoint, key_value=None: ["ollama/asr", "omlx/asr"],
     )
+    monkeypatch.setattr(
+        openwebui._speech_routes,
+        "read_ledger_audio_aliases",
+        lambda *a, **k: ("omlx/asr",),
+    )
     observed = []
 
     def success(endpoint, model, key_reference, key_value=None, **_kwargs):
@@ -6918,7 +6923,7 @@ def _audio_route_stubs(monkeypatch, *, gate, models, inventory):
     monkeypatch.setattr(
         openwebui._speech_routes,
         "read_ledger_audio_aliases",
-        lambda _ids: (),
+        lambda _ids, **_kwargs: (),
     )
     monkeypatch.setattr(
         "route_probes.fetch_gateway_models",
@@ -6937,7 +6942,7 @@ def test_gateway_audio_unknown_inventory_never_falls_back(monkeypatch, caplog):
     monkeypatch.setattr(
         openwebui._speech_routes,
         "read_ledger_audio_aliases",
-        lambda _ids: None,
+        lambda _ids, **_kwargs: None,
     )
 
     with caplog.at_level("WARNING"):
@@ -7045,7 +7050,7 @@ def test_gateway_served_speech_qualifies_when_ledger_is_unknown(monkeypatch):
     monkeypatch.setattr(
         openwebui._speech_routes,
         "read_ledger_audio_aliases",
-        lambda _ids: None,
+        lambda _ids, **_kwargs: None,
     )
 
     bundle = openwebui._desired_audio_settings(read_only=False)

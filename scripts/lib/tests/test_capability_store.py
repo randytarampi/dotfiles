@@ -201,3 +201,17 @@ def test_private_parent_refuses_a_symlinked_ancestor(tmp_path):
         capability_store.private_parent(link / "nested" / "cache.json")
 
     assert not (real / "nested").exists()
+
+
+def test_read_trust_refuses_a_symlinked_ancestor(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    cache = real / "cache.json"
+    cache.write_text("{}")
+    cache.chmod(0o600)
+    link = tmp_path / "link"
+    link.symlink_to(real)
+
+    assert capability_store.path_is_trusted(link / "cache.json", strict=False) is False
+    with pytest.raises(ValueError):
+        capability_store.path_is_trusted(link / "cache.json", strict=True)

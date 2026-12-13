@@ -227,12 +227,15 @@ def main(argv=None):
                 gateway_speech=speech_routes.served_audio_aliases(
                     served, local_ids, providers=("omlx",)
                 ),
-                gateway_config_audio=speech_routes.read_ledger_audio_aliases(local_ids),
+                gateway_config_audio=speech_routes.read_ledger_audio_aliases(
+                    local_ids, providers=("omlx",)
+                ),
                 local_ids=local_ids,
                 direct_endpoint=engine[0],
                 direct_key_reference=engine[1],
             )
             if decision.stage == "gateway":
+                served = [alias for alias in served if alias in set(proven or ())]
                 endpoint = gateway_endpoint
                 key = gateway_key
                 key_reference = "LITELLM_PASEO_KEY"

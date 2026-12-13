@@ -90,7 +90,13 @@ def file_is_trusted(path):
 
 
 def path_is_trusted(path, strict):
-    """Validate a cache path and its parent; refuse or report unsafe state."""
+    """Validate a cache path, its parent and every ancestor; refuse or report."""
+    try:
+        _reject_symlink_ancestors(path.parent)
+    except ValueError:
+        if strict:
+            raise
+        return False
     if not file_is_trusted(path) or not parent_is_private(path.parent):
         if strict:
             raise ValueError(f"cache path is not owner-private: {path}")
