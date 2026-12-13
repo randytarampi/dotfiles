@@ -1,11 +1,9 @@
 """Hermetic tests for the shared capability cache storage primitives."""
 
 import json
-import os
 import stat
 import threading
 import types
-from pathlib import Path
 
 import pytest
 

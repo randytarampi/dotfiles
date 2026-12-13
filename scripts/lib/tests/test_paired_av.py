@@ -2,8 +2,6 @@
 
 import datetime
 import json
-import types
-from pathlib import Path
 
 import pytest
 
@@ -446,7 +444,6 @@ def test_paired_timeout_invalidates_an_otherwise_winning_clip():
 
     def fetch(url, body):
         content = body["messages"][0]["content"]
-        types_ = [item["type"] for item in content]
         image = next((item for item in content if item["type"] == "image_url"), None)
         audio = next((item for item in content if item["type"] == "input_audio"), None)
         colour = None
