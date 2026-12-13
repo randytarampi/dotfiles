@@ -484,3 +484,93 @@ def test_paired_timeout_invalidates_an_otherwise_winning_clip():
         paired_av.allowed({"qualification": _qualification(), "comparison": comparison})
         is False
     )
+
+
+def test_comparison_uses_the_production_separate_prompts():
+    bodies = []
+
+    def fetch(url, body):
+        bodies.append(body)
+        return _answer_for(body), None
+
+    paired_av.compare("omlx", "m", "http://127.0.0.1:11427/v1", fetch=fetch)
+    images = [
+        body["messages"][0]["content"][0]["text"]
+        for body in bodies
+        if [item["type"] for item in body["messages"][0]["content"]]
+        == ["text", "image_url"]
+    ]
+    audios = [
+        body["messages"][0]["content"][0]["text"]
+        for body in bodies
+        if [item["type"] for item in body["messages"][0]["content"]]
+        == ["text", "input_audio"]
+    ]
+    assert len(images) == len(audios) == 3
+    assert all(prompt == media_probe.SIGHT_PROMPT for prompt in images)
+    assert all(prompt == media_probe.HEARING_PROMPT for prompt in audios)
+
+
+def test_backup_refuses_a_symlinked_cache(tmp_path):
+    referent = tmp_path / "real.json"
+    referent.write_text('{"models": {}}')
+    referent.chmod(0o600)
+    link = tmp_path / "media.json"
+    link.symlink_to(referent)
+    with pytest.raises(ValueError):
+        paired_av.backup(link)
+    assert link.is_symlink()
+    assert referent.read_text() == '{"models": {}}'
+
+
+def test_forged_qualification_controls_and_failures_are_refused():
+    qualification = _qualification()
+    comparison = {
+        "revision": paired_av.PROBE_REVISION,
+        "clips": [
+            {
+                "colour": "blue",
+                "tone": True,
+                "at": 0.6,
+                "valid": True,
+                "paired": 2,
+                "separate": 1,
+            },
+            {
+                "colour": "red",
+                "tone": False,
+                "at": 0.4,
+                "valid": True,
+                "paired": 2,
+                "separate": 2,
+            },
+            {
+                "colour": "blue",
+                "tone": False,
+                "at": 0.8,
+                "valid": True,
+                "paired": 2,
+                "separate": 1,
+            },
+        ],
+        "paired_score": 6,
+        "separate_score": 4,
+        "no_clip_worse": True,
+        "expires_at": "2999-01-01T00:00:00+00:00",
+    }
+    assert paired_av.allowed({"qualification": qualification, "comparison": comparison})
+    for broken in (
+        dict(qualification, failures=["red/tone: wrong"]),
+        dict(
+            qualification,
+            controls={"image_omitted": 1, "audio_omitted": 0, "both_omitted": 0},
+        ),
+        dict(
+            qualification,
+            reversed_order={"runs": 1, "errors": 0, "audio_dropped": 0},
+        ),
+    ):
+        assert (
+            paired_av.allowed({"qualification": broken, "comparison": comparison})
+            is False
+        )

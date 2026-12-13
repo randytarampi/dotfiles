@@ -1224,3 +1224,9 @@ def test_no_such_model_wording_is_restored():
         None,
         "model not found",
     )
+
+
+def test_incidental_words_inside_model_ids_do_not_defeat_missing_model():
+    assert mp._answer(
+        400, b'{"error":"Model unsupported-audio-profile not found"}'
+    ) == (None, "model not found")

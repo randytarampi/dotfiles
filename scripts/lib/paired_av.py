@@ -289,8 +289,8 @@ def compare(
     for colour, tone, at in HELD_OUT:
         separate = 0
         invalid = False
-        url, body = _control_body(endpoint, model, image=colour)
-        text, error = fetch(url, body)
+        _, body = media_probe.build_image_request(endpoint, model, image_bytes(colour))
+        text, error = fetch(endpoint.rstrip("/") + "/chat/completions", body)
         if error:
             invalid = True
         elif _colour_ok(text or "", colour):
@@ -458,9 +458,12 @@ def unary_ready(cache_path, provider, model, endpoint, *, now=None):
 def backup(cache_path):
     """Make a private copy of the media cache before the first live paired write."""
     path = Path(cache_path) if cache_path else media_probe.DEFAULT_CACHE
+    if path.is_symlink():
+        raise ValueError(f"refusing a symlinked media cache: {path}")
     if not path.is_file():
         return None
     target = path.with_name(path.name + ".pre-paired")
+    capability_store.validate_write_target(target)
     capability_store.atomic_write(
         target, path.read_text(encoding="utf-8"), prefix=".media-backup-"
     )
@@ -527,10 +530,20 @@ def allowed(record, *, now=None):
     qualification = record.get("qualification")
     if not isinstance(qualification, dict):
         return False
+    controls = qualification.get("controls")
+    reversed_order = qualification.get("reversed_order")
     if (
         qualification.get("revision") != PROBE_REVISION
         or qualification.get("order") != "image_audio"
         or qualification.get("passed") is not True
+        or qualification.get("failures") != []
+        or not isinstance(controls, dict)
+        or any(
+            controls.get(name) != 0
+            for name in ("image_omitted", "audio_omitted", "both_omitted")
+        )
+        or not isinstance(reversed_order, dict)
+        or reversed_order.get("runs") != 3
         or not isinstance(qualification.get("requests"), int)
         or isinstance(qualification.get("requests"), bool)
         or qualification.get("requests") != EXPECTED_REQUESTS

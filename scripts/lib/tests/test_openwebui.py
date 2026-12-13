@@ -7052,3 +7052,36 @@ def test_gateway_served_speech_qualifies_when_ledger_is_unknown(monkeypatch):
 
     assert bundle["settings"]["stt"]["OPENAI_API_BASE_URL"] == "http://proxy/v1"
     assert bundle["settings"]["stt"]["MODEL"] == "omlx/asr"
+
+
+def test_direct_tts_qualification_is_strict_and_preserves_evidence(monkeypatch):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=True,
+        models=[
+            {"name": "asr", "model_type": "audio_stt"},
+            {"name": "voice", "model_type": "audio_tts"},
+        ],
+        inventory=["chat"],
+    )
+    monkeypatch.setenv("OMLX_API_KEY", "direct-secret")
+    strict = []
+    selections = {}
+
+    def qualify(candidates, operation, endpoint, key_reference, probe, **kwargs):
+        if operation == openwebui.Operation.TTS:
+            strict.append(kwargs.get("strict_voice"))
+        return [
+            (provider, model, openwebui.Qualification.PROTOCOL_PROBED)
+            for provider, model, _ in candidates
+        ], {}
+
+    monkeypatch.setattr(openwebui, "_qualify_candidates", qualify)
+
+    bundle = openwebui._desired_audio_settings(
+        read_only=False, selection_records=selections
+    )
+
+    assert strict and all(value is True for value in strict)
+    assert {"stt", "tts"} <= set(selections)
+    assert bundle["settings"]["stt"]["OPENAI_API_KEY"] == "direct-secret"

@@ -46,14 +46,20 @@ def main(argv=None):
             )
             return 0
         endpoint = args.endpoint
+        key_env = None
         if not endpoint:
             route = local_endpoint_for(args.provider, "openai")
-            endpoint = route[0] if route else None
+            if route:
+                endpoint, key_env = route
+        else:
+            key_env = {"omlx": "OMLX_API_KEY", "ollama": None}.get(args.provider)
         if not endpoint or not media_probe.is_loopback(endpoint):
             raise ValueError(
                 "paired qualification requires a loopback OpenAI-compatible endpoint"
             )
-        identity = media_probe.engine_identity(args.provider, endpoint, args.model)
+        identity = media_probe.engine_identity(
+            args.provider, endpoint, args.model, api_key_env=key_env
+        )
         if identity.get("identity_complete") is not True:
             raise ValueError(
                 "engine identity is incomplete; refusing paired qualification evidence"
@@ -70,7 +76,9 @@ def main(argv=None):
                 f"unary evidence identity changed; {UNARY_HINT} to refresh it"
             )
         if args.step == "qualification":
-            qualification = paired_av.qualify(args.provider, args.model, endpoint)
+            qualification = paired_av.qualify(
+                args.provider, args.model, endpoint, api_key_env=key_env
+            )
             logger.info(
                 "Paired qualification: passed=%s requests=%d failures=%d controls=%s",
                 qualification["passed"],
@@ -101,7 +109,9 @@ def main(argv=None):
             raise ValueError(
                 f"no current paired qualification to compare; {UNARY_HINT}"
             )
-        comparison = paired_av.compare(args.provider, args.model, endpoint)
+        comparison = paired_av.compare(
+            args.provider, args.model, endpoint, api_key_env=key_env
+        )
         logger.info(
             "Comparison: paired=%d separate=%d no_clip_worse=%s requests=9",
             comparison["paired_score"],

@@ -54,19 +54,24 @@ def local_audio_ids(models, operation=None):
     )
 
 
-def _matches(alias, local_ids):
-    return alias in local_ids or any(alias.endswith("/" + name) for name in local_ids)
+def _matches(alias, local_ids, providers=()):
+    if alias in local_ids:
+        return True
+    if "/" not in alias:
+        return False
+    prefix, name = alias.split("/", 1)
+    return name in local_ids and (not providers or prefix in providers)
 
 
-def served_audio_aliases(served, local_ids):
-    """Filter a served inventory to the aliases that name a local audio model."""
+def served_audio_aliases(served, local_ids, providers=()):
+    """Filter a served inventory to aliases in a local engine namespace."""
     if served is None:
         return None
     return tuple(
         sorted(
             alias
             for alias in served
-            if isinstance(alias, str) and _matches(alias, local_ids)
+            if isinstance(alias, str) and _matches(alias, local_ids, providers)
         )
     )
 

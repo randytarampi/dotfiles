@@ -20,7 +20,7 @@ Most tools are controlled via environment variables loaded from `~/.env` at shel
 | agy (Antigravity) | — | — | no local opt-out (Google account policy) |
 | junie | — | — | IDE setting (not env-manageable) |
 | cortex | — | — | no local opt-out (Snowflake account governance) |
-| open-webui | — | — | no telemetry collected by default (upstream `ENABLE_OTEL`, `ENABLE_OTEL_TRACES`, `ENABLE_OTEL_METRICS`, `ENABLE_OTEL_LOGS` all default to `False`; verified historically in the 0.11.4 source; the host runs the pinned 0.14.0 with those defaults unchanged) |
+| open-webui | — | — | no telemetry collected by default (upstream `ENABLE_OTEL`, `ENABLE_OTEL_TRACES`, `ENABLE_OTEL_METRICS`, `ENABLE_OTEL_LOGS` all default to `False`; historically checked in 0.11.4 and the installed 0.14.0 was verified on the owner host on 2026-12-13) |
 | open-terminal | — | — | no telemetry observed in installed 0.14.0 source |
 | cptr | — | — | no telemetry observed in installed 0.9.21 source |
 | litellm | — | `~/.local/share/litellm/config.yaml` | config opt-out: generated `litellm_settings.telemetry: false` (installed default is enabled) |

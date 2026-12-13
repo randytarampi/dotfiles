@@ -88,7 +88,7 @@ uname) printf '%s\\n' "$TEST_PLATFORM";;
 sleep) :;;
 pkill) record pkill;;
 curl) [[ "${FAILURE:-}" != readiness ]] || exit 22; record ready;;
-systemctl) [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start; [[ "$*" != *FragmentPath* ]] || printf '%s\n' "$HOME/.config/systemd/user/litellm.service";;
+systemctl) if [[ "$*" == *FragmentPath* ]]; then [[ "${FAILURE:-}" != unitpath ]] || exit 1; printf '%s\n' "$HOME/.config/systemd/user/litellm.service"; fi; [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start;;
 python3.11)
   mkdir -p "$3/bin"
   printf '#!/bin/bash\\nexit 0\\n' > "$3/bin/python"; chmod +x "$3/bin/python";;
@@ -496,3 +496,18 @@ def test_explicitly_skipped_producer_is_not_torn_down(tmp_path):
     events = _events(trace)
     assert "preflight" in events
     assert not set(events) & {"stop", "pkill", "generate", "restart"}
+
+
+def test_wrapper_refuses_an_unverifiable_unit_path(tmp_path):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Linux")
+    env["FAILURE"] = "unitpath"
+    result = subprocess.run(
+        ["/bin/bash", str(wrapper), "--skip", SKIPS],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode != 0
+    assert "could not report the LiteLLM unit path" in result.stderr
+    assert "restart" not in _events(trace)

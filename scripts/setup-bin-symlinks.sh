@@ -2,8 +2,16 @@
 set -euo pipefail
 
 # Compatibility entrypoint for callers that still invoke the historical path.
-# Resolve the real script location so a symlinked invocation still finds the
-# Python implementation next to this file.
-_SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
-SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
+# Resolve the real script location without relying on GNU `readlink -f`, which
+# the BSD readlink shipped with macOS does not provide.
+_SELF="${BASH_SOURCE[0]}"
+while [ -L "$_SELF" ]; do
+  _DIR="$(cd -P "$(dirname "$_SELF")" && pwd)"
+  _SELF="$(readlink "$_SELF")"
+  case "$_SELF" in
+  /*) ;;
+  *) _SELF="$_DIR/$_SELF" ;;
+  esac
+done
+SCRIPT_DIR="$(cd -P "$(dirname "$_SELF")" && pwd)"
 exec python3 "$SCRIPT_DIR/setup-bin-symlinks.py" "$@"

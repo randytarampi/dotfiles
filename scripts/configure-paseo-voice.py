@@ -224,7 +224,9 @@ def main(argv=None):
                 "stt",
                 proxy_mode=True,
                 gate_on=speech_routes.gate_enabled(),
-                gateway_speech=speech_routes.served_audio_aliases(served, local_ids),
+                gateway_speech=speech_routes.served_audio_aliases(
+                    served, local_ids, providers=("omlx",)
+                ),
                 gateway_config_audio=speech_routes.read_ledger_audio_aliases(local_ids),
                 local_ids=local_ids,
                 direct_endpoint=engine[0],

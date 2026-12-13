@@ -409,7 +409,17 @@ def _acoustic_offsets(window, count):
     return offsets
 
 
-def _plan(path, kind, window, routes, *, intent, vision_frames, acoustic_samples):
+def _plan(
+    path,
+    kind,
+    window,
+    routes,
+    *,
+    intent,
+    vision_frames,
+    acoustic_samples,
+    paired=False,
+):
     vision = _best_route(routes.vision)
     acoustic = _best_route(routes.acoustic)
     stt = getattr(routes, "stt", None)
@@ -428,12 +438,19 @@ def _plan(path, kind, window, routes, *, intent, vision_frames, acoustic_samples
         "limitations": [],
     }
     if window is not None:
+        offsets = _acoustic_offsets(window, acoustic_samples)
         if intent in ("vision", "av"):
-            plan["planned"]["vision_timestamps"] = _vision_timestamps(
-                window, vision_frames
-            )
+            if paired:
+                plan["planned"]["paired_av"] = True
+                plan["planned"]["vision_timestamps"] = [
+                    round(window.start + offset + length / 2, 3)
+                    for offset, length in offsets
+                ]
+            else:
+                plan["planned"]["vision_timestamps"] = _vision_timestamps(
+                    window, vision_frames
+                )
         if intent in ("acoustics", "av"):
-            offsets = _acoustic_offsets(window, acoustic_samples)
             plan["planned"]["acoustic_samples"] = [
                 [
                     round(window.start + offset, 3),
@@ -473,14 +490,29 @@ def plan_inspection(
     window = None
     if kind != "image":
         window = plan_window(probe_duration(path), start=start, duration_s=duration_s)
+    routes = media_routes.resolve_media_routes(now=now, cache_path=cache_path)
+    paired = False
+    if intent == "av":
+        vision = _best_route(routes.vision)
+        acoustic = _best_route(routes.acoustic)
+        if (
+            vision is not None
+            and acoustic is not None
+            and (vision.provider, vision.model) == (acoustic.provider, acoustic.model)
+        ):
+            record = paired_av.load(
+                cache_path, vision.provider, vision.model, vision.endpoint
+            )
+            paired = paired_av.allowed(record)
     return _plan(
         path,
         kind,
         window,
-        media_routes.resolve_media_routes(now=now, cache_path=cache_path),
+        routes,
         intent=intent,
         vision_frames=vision_frames,
         acoustic_samples=acoustic_samples,
+        paired=paired,
     )
 
 
@@ -546,6 +578,7 @@ def inspect_media(
         intent=intent,
         vision_frames=vision_frames,
         acoustic_samples=acoustic_samples,
+        paired=paired_route is not None,
     )
     if dry_run:
         return plan
@@ -709,6 +742,20 @@ def inspect_media(
             for index, (offset, length) in enumerate(acoustic_offsets):
                 sample = slice_wav(wav_bytes, offset, length)
                 actual_length = _wav_seconds(sample) if len(sample) > 44 else 0
+                if actual_length <= 0:
+                    result["acoustics"].append(
+                        {
+                            "start": round(window.start + offset, 3),
+                            "end": round(window.start + offset, 3),
+                            "provider": paired_route.provider,
+                            "model": paired_route.model,
+                            "state": "uncovered",
+                            "description": None,
+                            "error": "no audio available in this window",
+                        }
+                    )
+                    result["ok"] = False
+                    continue
                 midpoint = (
                     window.start
                     + offset

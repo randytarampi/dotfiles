@@ -306,3 +306,16 @@ def test_malformed_params_do_not_crash_or_match():
         {"model_name": "chat", "litellm_params": "nope"},
     ]
     assert ledger_audio_aliases(entries, ("asr",)) == ()
+
+
+def test_aliases_must_stay_in_a_local_provider_namespace():
+    served = ("asr", "omlx/asr", "ollama/asr", "openai/asr", "cloud/asr")
+    assert served_audio_aliases(served, ("asr",), providers=("omlx",)) == (
+        "asr",
+        "omlx/asr",
+    )
+    assert served_audio_aliases(served, ("asr",), providers=("omlx", "ollama")) == (
+        "asr",
+        "ollama/asr",
+        "omlx/asr",
+    )

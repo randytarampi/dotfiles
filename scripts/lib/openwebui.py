@@ -869,7 +869,9 @@ def _desired_audio_settings(
             "stt",
             proxy_mode=True,
             gate_on=_speech_routes.gate_enabled(),
-            gateway_speech=_speech_routes.served_audio_aliases(inventory, local_ids),
+            gateway_speech=_speech_routes.served_audio_aliases(
+                inventory, local_ids, providers=("omlx",)
+            ),
             gateway_config_audio=_speech_routes.read_ledger_audio_aliases(local_ids),
             local_ids=local_ids,
             direct_endpoint=endpoint[0],
@@ -981,6 +983,7 @@ def _desired_audio_settings(
         full_probe=qualify_tts or probe_routes,
         key_value=gateway_key if gateway else None,
         voice=os.environ.get("DOTFILES_VOICE_TTS_VOICE", "serena"),
+        strict_voice=True,
     )
     audio_probe_reasons.update(tts_reasons)
     tts = _audio_locator(
@@ -1098,6 +1101,7 @@ def _direct_audio_settings(
         full_probe=qualify_tts or probe_routes,
         key_value=key_value,
         voice=voice,
+        strict_voice=True,
     )
     tts = _audio_locator(
         Operation.TTS,
@@ -1130,6 +1134,8 @@ def _direct_audio_settings(
         )
         if tts_evidence:
             selections["tts"].update(tts_evidence)
+    if selection_records is not None:
+        selection_records.update(selections)
     return {"settings": settings, "selection": selections}
 
 

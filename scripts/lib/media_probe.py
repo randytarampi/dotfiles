@@ -331,14 +331,14 @@ _MISSING_PHRASES = (
 )
 # A model id may itself contain words such as "unsupported" or "audio"; the
 # incidental-word filter must not read token contents as modality evidence.
-_INCIDENTAL_WORDS = ("url", "file", "input")
+_INCIDENTAL_PATTERN = re.compile(r"\b(?:url|file|input)\b")
 
 
 def _message_names_missing_model(message):
     return (
         any(marker in message for marker in ("model", "alias", "deployment"))
         and any(phrase in message for phrase in _MISSING_PHRASES)
-        and not any(word in message for word in _INCIDENTAL_WORDS)
+        and not _INCIDENTAL_PATTERN.search(message)
     )
 
 

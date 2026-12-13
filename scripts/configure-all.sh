@@ -406,9 +406,8 @@ if ! step_skipped litellm; then
       systemctl --user daemon-reload || die "systemd user daemon-reload failed"
       litellm_service_require_definition
       unit_path="$HOME/.config/systemd/user/litellm.service"
-      effective_unit=""
       if ! effective_unit="$(systemctl --user show litellm.service -p FragmentPath --value 2>/dev/null)"; then
-        effective_unit=""
+        die "systemctl could not report the LiteLLM unit path; refusing restart"
       fi
       if [[ -n "$effective_unit" && "$effective_unit" != "$unit_path" ]]; then
         die "systemd resolves LiteLLM to $effective_unit, not $unit_path; remove or relocate $effective_unit and run make deploy"

@@ -18,6 +18,9 @@ SPEC.loader.exec_module(CONFIGURE)
 @pytest.fixture(autouse=True)
 def isolate_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(
+        CONFIGURE, "GENERATION_NOTES_PATH", tmp_path / "generation-notes.json"
+    )
     monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
     monkeypatch.setenv("LITELLM_DATABASE_URL", "postgresql://example/db")
     for name in (
