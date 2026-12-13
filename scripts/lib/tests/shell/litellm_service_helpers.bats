@@ -185,3 +185,37 @@ now_ms() { python3 -c 'import time; print(int(time.monotonic() * 1000))'; }
     "$ROOT/.chezmoiscripts/run_onchange_15-litellm.sh.tmpl"
   grep -q 'litellm_service_require_definition' "$ROOT/scripts/configure-all.sh"
 }
+
+@test "symlinked Darwin definition is refused before parsing" {
+  stub_uname Darwin
+  mkdir -p "$HOME/Library/LaunchAgents"
+  target="$BATS_TEST_TMPDIR/external.plist"
+  printf '%s
+' '<string>exec launch "/x/litellm" 4000</string>' >"$target"
+  ln -s "$target" "$HOME/Library/LaunchAgents/com.litellm.proxy.plist"
+
+  run litellm_service_require_definition
+  [ "$status" -ne 0 ]
+  [[ "$output" == *symlink* ]]
+}
+
+@test "symlinked Linux unit is refused before parsing" {
+  stub_uname Linux
+  mkdir -p "$HOME/.config/systemd/user"
+  target="$BATS_TEST_TMPDIR/external.service"
+  printf '%s
+' 'ExecStart=launch "/x/litellm" 4000' >"$target"
+  ln -s "$target" "$HOME/.config/systemd/user/litellm.service"
+
+  run litellm_service_require_definition
+  [ "$status" -ne 0 ]
+  [[ "$output" == *symlink* ]]
+}
+
+@test "deploy writers refuse symlinked definitions before writing" {
+  root="$(cd "$BATS_TEST_DIRNAME/../../../.." && pwd)"
+  run grep -q 'unit path contains a symlink' "$root/.chezmoiscripts/run_onchange_15-litellm.sh.tmpl"
+  [ "$status" -eq 0 ]
+  run grep -q 'LaunchAgent path contains a symlink' "$root/.chezmoiscripts/run_onchange_15-litellm.sh.tmpl"
+  [ "$status" -eq 0 ]
+}

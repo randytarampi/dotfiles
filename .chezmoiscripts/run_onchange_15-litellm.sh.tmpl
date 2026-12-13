@@ -143,6 +143,9 @@ if [[ "{{ .chezmoi.os }}" == "linux" ]]; then
   # in the unit; the wrapper sources the mode-600 service env inside a
   # scrubbed non-login shell).
   SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
+  if [[ -L "$HOME/.config" || -L "$SYSTEMD_USER_DIR" || -L "$SYSTEMD_USER_DIR/litellm.service" ]]; then
+    die "LiteLLM unit path contains a symlink; remove it and run make deploy"
+  fi
   mkdir -p "$SYSTEMD_USER_DIR"
   cat >"$SYSTEMD_USER_DIR/litellm.service" <<EOF
 [Unit]
@@ -183,6 +186,9 @@ EOF
     info "systemd user session unavailable; wrote litellm.service for later activation"
   fi
 else
+  if [[ -L "$HOME/Library" || -L "$HOME/Library/LaunchAgents" || -L "$PLIST" ]]; then
+    die "LiteLLM LaunchAgent path contains a symlink; remove it and run make deploy"
+  fi
   cat >"$PLIST" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

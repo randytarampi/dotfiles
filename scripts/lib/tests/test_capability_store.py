@@ -189,3 +189,15 @@ def test_failed_write_leaves_original_byte_identical(tmp_path, monkeypatch):
     assert target.read_bytes() == original.encode()
     leftovers = [path.name for path in target.parent.iterdir() if path != target]
     assert leftovers == []
+
+
+def test_private_parent_refuses_a_symlinked_ancestor(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    link = tmp_path / "link"
+    link.symlink_to(real)
+
+    with pytest.raises(ValueError):
+        capability_store.private_parent(link / "nested" / "cache.json")
+
+    assert not (real / "nested").exists()

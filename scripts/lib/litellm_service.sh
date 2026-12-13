@@ -347,12 +347,21 @@ litellm_service_definition_port() {
     # Match the writer in run_onchange_15: it always writes under $HOME/.config.
     definition="$HOME/.config/systemd/user/litellm.service"
   fi
+  [[ -L "$definition" ]] && return 0
   [[ -f "$definition" ]] || return 0
   sed -n 's/.*launch "[^"]*" \([0-9][0-9]*\).*/\1/p' "$definition" | head -1
 }
 
 litellm_service_require_definition() {
-  local configured="${LITELLM_PORT:-4000}" defined
+  local configured="${LITELLM_PORT:-4000}" defined definition
+  if [[ "$(uname)" == "Darwin" ]]; then
+    definition="$(litellm_service_plist)"
+  else
+    definition="$HOME/.config/systemd/user/litellm.service"
+  fi
+  if [[ -L "$definition" ]]; then
+    die "LiteLLM service definition is a symlink; remove it and run make deploy"
+  fi
   defined="$(litellm_service_definition_port)"
   if [[ -z "$defined" ]]; then
     die "LiteLLM service definition is missing or has no managed port; reinstall it with 'chezmoi state delete-bucket --bucket=scriptState && make deploy' (this re-runs the chezmoi scripts)"

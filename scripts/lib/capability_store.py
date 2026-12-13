@@ -37,9 +37,22 @@ def parent_is_private(parent):
     return True
 
 
+def _reject_symlink_ancestors(parent):
+    for ancestor in reversed(parent.parents):
+        try:
+            info = ancestor.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"cache path ancestor is a symlink: {ancestor}")
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"cache path ancestor is not a directory: {ancestor}")
+
+
 def private_parent(path):
     """Create or validate the owner-private parent directory of a cache file."""
     parent = path.parent
+    _reject_symlink_ancestors(parent)
     if parent.is_symlink():
         raise ValueError(f"cache parent is a symlink: {parent}")
     if not parent.exists():
