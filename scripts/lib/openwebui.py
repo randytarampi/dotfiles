@@ -851,12 +851,10 @@ def _desired_audio_settings(
             providers=("omlx",),
             local_api_bases=(endpoint[0],),
         )
-        if inventory is not None:
-            alias_inventory = (
-                inventory
-                if proven is None
-                else [alias for alias in inventory if alias in set(proven)]
-            )
+        if proven is not None and inventory is not None:
+            alias_inventory = [alias for alias in inventory if alias in set(proven)]
+        else:
+            alias_inventory = []
     if gateway and gateway_key:
         # P1.1 canonical-alias resolution: cross-engine id collisions leave
         # ONLY namespaced aliases served, and probing/rendering an unserved
@@ -883,12 +881,12 @@ def _desired_audio_settings(
             if resolved is not None
         ]
     if gateway and gateway_key and inventory is not None:
-        if proven is not None:
-            gateway_speech = tuple(sorted(a for a in proven if a in inventory))
-        else:
-            gateway_speech = _speech_routes.served_audio_aliases(
-                inventory, local_ids, providers=("omlx",)
-            )
+        if proven is None:
+            import logger
+
+            logger.warning("Speech route evidence unavailable; omitting audio settings")
+            return None
+        gateway_speech = tuple(sorted(a for a in proven if a in inventory))
         decision = _speech_routes.choose_route(
             "stt",
             proxy_mode=True,

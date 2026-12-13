@@ -209,6 +209,7 @@ def test_malformed_or_missing_ledger_is_unknown_not_empty(tmp_path):
     ledger.write_text('["not-an-entry"]')
     assert read_ledger_audio_aliases(("asr",), config) is None
 
+    config.write_text("model_list: []\n")
     ledger.write_text(
         '[{"model_name": "omlx/asr", "litellm_params": {"model": "openai/asr"}}, '
         '{"model_name": "chat", "litellm_params": {"model": "openai/chat"}}]'

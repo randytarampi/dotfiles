@@ -141,12 +141,12 @@ def read_ledger_audio_aliases(
 
     path = Path(config_path or DEFAULT_CONFIG).expanduser()
     try:
+        if path.is_symlink() or not path.is_file():
+            return None
         ledger = previous_entries_ledger_path(path)
-        if path.is_symlink() or ledger.is_symlink():
+        if ledger.is_symlink() or not ledger.is_file():
             return None
-        if not ledger.is_file():
-            return None
-        if path.is_file() and path.stat().st_mtime > ledger.stat().st_mtime:
+        if path.stat().st_mtime > ledger.stat().st_mtime:
             return None
         entries = json.loads(ledger.read_text(encoding="utf-8"))
     except (OSError, TypeError, ValueError):

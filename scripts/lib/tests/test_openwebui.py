@@ -904,6 +904,16 @@ def test_gateway_audio_auto_probe_resolves_scoped_key_and_renders_proxy(
     monkeypatch.setattr(openwebui, "_route_engine_build", lambda *_: "test-build")
     monkeypatch.setattr(openwebui, "_read_audio_selection", lambda: None)
     monkeypatch.setattr(openwebui, "_read_audio_projection", lambda: {})
+    monkeypatch.setattr(
+        route_probes,
+        "fetch_gateway_models",
+        lambda endpoint, key_value=None: ["asr"],
+    )
+    monkeypatch.setattr(
+        openwebui._speech_routes,
+        "read_ledger_audio_aliases",
+        lambda *a, **k: ("asr",),
+    )
     observed = []
 
     def success(endpoint, model, key_reference, key_value=None, **_kwargs):
@@ -1148,6 +1158,16 @@ def test_gateway_audio_probe_uses_discovered_alias(monkeypatch, tmp_path):
     monkeypatch.setattr(openwebui, "LITELLM_OPENWEBUI_KEY_PATH", str(key_file))
     monkeypatch.setattr(
         openwebui, "_litellm_endpoint", lambda: "http://proxy.test:4567/v1"
+    )
+    monkeypatch.setattr(
+        route_probes,
+        "fetch_gateway_models",
+        lambda endpoint, key_value=None: ["exact-asr-id"],
+    )
+    monkeypatch.setattr(
+        openwebui._speech_routes,
+        "read_ledger_audio_aliases",
+        lambda *a, **k: ("exact-asr-id",),
     )
     observed = []
 
@@ -6619,6 +6639,11 @@ def test_gateway_audio_alias_resolution_degrades_bare_on_unknown_inventory(
     monkeypatch.setattr(
         route_probes, "fetch_gateway_models", lambda endpoint, key_value=None: None
     )
+    monkeypatch.setattr(
+        openwebui._speech_routes,
+        "read_ledger_audio_aliases",
+        lambda *a, **k: None,
+    )
     observed = []
 
     def success(endpoint, model, key_reference, key_value=None, **_kwargs):
@@ -6626,8 +6651,8 @@ def test_gateway_audio_alias_resolution_degrades_bare_on_unknown_inventory(
         return type("Result", (), {"status": "ok", "notes": ("HTTP 200",)})()
 
     monkeypatch.setattr(route_probes, "probe_stt", success)
-    openwebui._desired_audio_settings(probe_routes=True)
-    assert observed == [("http://127.0.0.1:4000/v1", "asr")]
+    assert openwebui._desired_audio_settings(probe_routes=True) is None
+    assert observed == []
 
 
 def test_readonly_compute_gateway_renders_unresolved_without_raise(
@@ -7053,10 +7078,7 @@ def test_gateway_served_speech_qualifies_when_ledger_is_unknown(monkeypatch):
         lambda _ids, **_kwargs: None,
     )
 
-    bundle = openwebui._desired_audio_settings(read_only=False)
-
-    assert bundle["settings"]["stt"]["OPENAI_API_BASE_URL"] == "http://proxy/v1"
-    assert bundle["settings"]["stt"]["MODEL"] == "omlx/asr"
+    assert openwebui._desired_audio_settings(read_only=False) is None
 
 
 def test_direct_tts_qualification_is_strict_and_preserves_evidence(monkeypatch):

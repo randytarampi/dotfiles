@@ -219,3 +219,41 @@ def test_empty_gateway_inventory_refuses_paseo_route(monkeypatch, tmp_path, caps
 
     assert voice.main(["--probe-routes"]) == 1
     assert "unavailable or empty" in capsys.readouterr().err
+
+
+def test_gateway_with_ledger_proof_uses_the_gateway_route(monkeypatch, tmp_path):
+    _paseo_route_env(monkeypatch, tmp_path, gate=True)
+    alias = "omlx/Qwen3-ASR-1.7B-8bit"
+    monkeypatch.setattr(voice, "fetch_gateway_models", lambda *_: [alias, "chat"])
+    monkeypatch.setattr(
+        voice.speech_routes,
+        "read_ledger_audio_aliases",
+        lambda *a, **k: (alias,),
+    )
+    calls = []
+
+    def choose(
+        operation,
+        models,
+        endpoint,
+        key,
+        served,
+        preferred,
+        previous,
+        *,
+        key_reference=None,
+        voice="serena",
+    ):
+        calls.append((operation, endpoint, key, served, key_reference))
+        return {"name": "chosen", "wire_model": "chosen", "endpoint": endpoint}
+
+    monkeypatch.setattr(voice, "choose", choose)
+
+    assert voice.main(["--probe-routes"]) == 0
+    assert calls[0] == (
+        "stt",
+        "http://127.0.0.1:4000/v1",
+        "scoped-gateway-key",
+        [alias],
+        "LITELLM_PASEO_KEY",
+    )

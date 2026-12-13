@@ -220,22 +220,28 @@ def main(argv=None):
             served = fetch_gateway_models(gateway_endpoint, gateway_key)
             if not served:
                 raise ValueError("LiteLLM served model inventory unavailable or empty")
+            proven = speech_routes.read_ledger_audio_aliases(
+                local_ids,
+                providers=("omlx",),
+                local_api_bases=(engine[0],),
+            )
+            gateway_speech = (
+                tuple(alias for alias in proven if alias in served)
+                if proven is not None
+                else None
+            )
             decision = speech_routes.choose_route(
                 "stt",
                 proxy_mode=True,
                 gate_on=speech_routes.gate_enabled(),
-                gateway_speech=speech_routes.served_audio_aliases(
-                    served, local_ids, providers=("omlx",)
-                ),
-                gateway_config_audio=speech_routes.read_ledger_audio_aliases(
-                    local_ids, providers=("omlx",)
-                ),
+                gateway_speech=gateway_speech,
+                gateway_config_audio=proven,
                 local_ids=local_ids,
                 direct_endpoint=engine[0],
                 direct_key_reference=engine[1],
             )
             if decision.stage == "gateway":
-                served = [alias for alias in served if alias in set(proven or ())]
+                served = list(gateway_speech or ())
                 endpoint = gateway_endpoint
                 key = gateway_key
                 key_reference = "LITELLM_PASEO_KEY"
