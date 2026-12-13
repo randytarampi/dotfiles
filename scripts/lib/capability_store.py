@@ -49,10 +49,23 @@ def _reject_symlink_ancestors(parent):
             raise ValueError(f"cache path ancestor is not a directory: {ancestor}")
 
 
+def validate_symlink_ancestors(path):
+    """Reject a symlinked path or any existing symlinked ancestor."""
+    for candidate in (path, *path.parents):
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            raise ValueError(f"path is a symlink: {candidate}")
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError(f"path is not a directory: {candidate}")
+
+
 def private_parent(path):
     """Create or validate the owner-private parent directory of a cache file."""
     parent = path.parent
-    _reject_symlink_ancestors(parent)
+    validate_symlink_ancestors(parent)
     if parent.is_symlink():
         raise ValueError(f"cache parent is a symlink: {parent}")
     if not parent.exists():

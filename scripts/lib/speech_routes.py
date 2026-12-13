@@ -137,13 +137,16 @@ def read_ledger_audio_aliases(
     """
     import json
 
+    import capability_store
     from litellm_config import previous_entries_ledger_path
 
     path = Path(config_path or DEFAULT_CONFIG).expanduser()
     try:
+        capability_store.validate_symlink_ancestors(path.parent)
         if path.is_symlink() or not path.is_file():
             return None
         ledger = previous_entries_ledger_path(path)
+        capability_store.validate_symlink_ancestors(ledger.parent)
         if ledger.is_symlink() or not ledger.is_file():
             return None
         if path.stat().st_mtime > ledger.stat().st_mtime:

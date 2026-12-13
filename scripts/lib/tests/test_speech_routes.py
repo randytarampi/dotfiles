@@ -360,3 +360,23 @@ def test_ledger_aliases_require_a_local_provider_namespace():
         "asr",
         "omlx/asr",
     )
+
+
+def test_ledger_behind_a_symlinked_parent_is_unknown(tmp_path):
+    from speech_routes import read_ledger_audio_aliases
+
+    real = tmp_path / "real"
+    real.mkdir()
+    config = real / "config.yaml"
+    config.write_text("model_list: []\n")
+    ledger = real / "config.models.json"
+    ledger.write_text(
+        '[{"model_name": "omlx/asr", "litellm_params": {"model": "openai/asr"}}]'
+    )
+    link = tmp_path / "link"
+    link.symlink_to(real)
+
+    assert (
+        read_ledger_audio_aliases(("asr",), link / "config.yaml", providers=("omlx",))
+        is None
+    )
