@@ -88,7 +88,7 @@ uname) printf '%s\\n' "$TEST_PLATFORM";;
 sleep) :;;
 pkill) record pkill;;
 curl) [[ "${FAILURE:-}" != readiness ]] || exit 22; record ready;;
-systemctl) if [[ "$*" == *FragmentPath* ]]; then [[ "${FAILURE:-}" != unitpath ]] || exit 1; printf '%s\n' "$HOME/.config/systemd/user/litellm.service"; fi; [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start;;
+systemctl) if [[ "$*" == *FragmentPath* ]]; then [[ "${FAILURE:-}" != unitpath ]] || exit 1; [[ "${FAILURE:-}" != unitnotfound ]] || { printf '%s\n' ""; exit 0; }; printf '%s\n' "$HOME/.config/systemd/user/litellm.service"; fi; if [[ "$*" == *LoadState* ]]; then [[ "${FAILURE:-}" != unitnotfound ]] || { printf '%s\n' "not-found"; exit 0; }; printf '%s\n' "loaded"; fi; [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start;;
 python3.11)
   mkdir -p "$3/bin"
   printf '#!/bin/bash\\nexit 0\\n' > "$3/bin/python"; chmod +x "$3/bin/python";;
@@ -510,4 +510,19 @@ def test_wrapper_refuses_an_unverifiable_unit_path(tmp_path):
     )
     assert result.returncode != 0
     assert "could not report the LiteLLM unit path" in result.stderr
+    assert "restart" not in _events(trace)
+
+
+def test_wrapper_refuses_an_unknown_unit_state(tmp_path):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Linux")
+    env["FAILURE"] = "unitnotfound"
+    result = subprocess.run(
+        ["/bin/bash", str(wrapper), "--skip", SKIPS],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode != 0
+    assert "does not know" in result.stderr
     assert "restart" not in _events(trace)

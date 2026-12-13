@@ -412,6 +412,14 @@ if ! step_skipped litellm; then
       if [[ -n "$effective_unit" && "$effective_unit" != "$unit_path" ]]; then
         die "systemd resolves LiteLLM to $effective_unit, not $unit_path; remove or relocate $effective_unit and run make deploy"
       fi
+      if [[ -z "$effective_unit" ]]; then
+        if ! load_state="$(systemctl --user show litellm.service -p LoadState --value 2>/dev/null)"; then
+          die "systemctl could not report the LiteLLM load state; refusing restart"
+        fi
+        if [[ "$load_state" == "not-found" ]]; then
+          die "systemd does not know $unit_path; run make deploy to install the managed unit"
+        fi
+      fi
       systemctl --user restart litellm.service || die "LiteLLM service restart failed"
       if ! litellm_wait_ready "${LITELLM_PORT:-4000}" 60; then
         if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM readiness failed; refusing gateway-only client configuration"; fi
