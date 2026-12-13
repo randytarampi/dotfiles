@@ -7,6 +7,7 @@ set -euo pipefail
 #
 # Script hash triggers (re-run when any script changes):
 # scripts/configure-secrets.py: {{ include "scripts/configure-secrets.py" | sha256sum }}
+# scripts/qualify-paired-av.py: {{ include "scripts/qualify-paired-av.py" | sha256sum }}
 # scripts/configure-aws.py: {{ include "scripts/configure-aws.py" | sha256sum }}
 # scripts/configure-docker.py: {{ include "scripts/configure-docker.py" | sha256sum }}
 # scripts/configure-jetbrains-ai.py: {{ include "scripts/configure-jetbrains-ai.py" | sha256sum }}

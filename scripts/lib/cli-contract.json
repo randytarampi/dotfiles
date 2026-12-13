@@ -1811,6 +1811,27 @@
       ],
       "positional_operand": "media_file",
       "child_scripts": []
+    },
+    {
+      "path": "scripts/qualify-paired-av.py",
+      "capabilities": [
+        "public",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--provider",
+        "--model",
+        "--endpoint",
+        "--cache",
+        "--apply",
+        "--step"
+      ],
+      "positional_operand": null,
+      "child_scripts": [],
+      "notes": "Owner-run paired image+audio qualification; one live step per invocation (qualification or comparison), each within 30 requests; --apply backs up the cache and records m12 evidence."
     }
   ]
 }
