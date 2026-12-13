@@ -524,7 +524,11 @@ PAIRED_MISSING_VISUAL = (
     "no image",
     "image is missing",
     "image unavailable",
-    "no visual",
+    "no visual input",
+    "visual input is missing",
+    "no image provided",
+    "image is not provided",
+    "cannot access the image",
 )
 PAIRED_MISSING_AUDIO = (
     "cannot hear",

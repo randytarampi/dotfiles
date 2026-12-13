@@ -866,3 +866,12 @@ def test_paired_answer_missing_a_visual_arm_is_failed(monkeypatch, tmp_path):
         entry["state"] == "failed" for entry in result["vision"]
     )
     assert result["ok"] is False
+
+
+def test_paired_answer_with_stillness_still_passes():
+    assert media_intents._paired_answer_ok(
+        "A red square fills the frame; no visual movement occurs, and a steady hum is audible."
+    )
+    assert not media_intents._paired_answer_ok(
+        "I cannot see the image, but I hear a tone."
+    )
