@@ -1230,3 +1230,10 @@ def test_incidental_words_inside_model_ids_do_not_defeat_missing_model():
     assert mp._answer(
         400, b'{"error":"Model unsupported-audio-profile not found"}'
     ) == (None, "model not found")
+
+
+def test_incidental_input_inside_a_model_id_is_not_incidental():
+    assert mp._answer(400, b'{"error":"Model unsupported-audio-input not found"}') == (
+        None,
+        "model not found",
+    )

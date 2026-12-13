@@ -574,8 +574,9 @@ def _route_binding(
     key_reference,
     engine_build,
     credential_digest=None,
+    voice=None,
 ):
-    return {
+    binding = {
         "provider": provider,
         "model": model,
         "operation": operation.value,
@@ -584,6 +585,9 @@ def _route_binding(
         "credential_digest": credential_digest,
         "engine_build": engine_build,
     }
+    if voice is not None:
+        binding["voice"] = voice
+    return binding
 
 
 # Persisted route evidence older than this is stale: reuse never authorizes a
@@ -704,6 +708,7 @@ def _qualify_candidates(
                 if should_probe or reuse_candidate
                 else None
             ),
+            voice=(probe_options.get("voice") if operation == Operation.TTS else None),
         )
         if (
             not full_probe

@@ -7074,7 +7074,16 @@ def test_direct_tts_qualification_is_strict_and_preserves_evidence(monkeypatch):
         return [
             (provider, model, openwebui.Qualification.PROTOCOL_PROBED)
             for provider, model, _ in candidates
-        ], {}
+        ], {
+            (provider, model): {
+                "route_evidence": {
+                    "operation": operation.value,
+                    "voice": kwargs.get("voice"),
+                },
+                "recorded_at": "2026-12-13T00:00:00+00:00",
+            }
+            for provider, model, _ in candidates
+        }
 
     monkeypatch.setattr(openwebui, "_qualify_candidates", qualify)
 
@@ -7084,4 +7093,6 @@ def test_direct_tts_qualification_is_strict_and_preserves_evidence(monkeypatch):
 
     assert strict and all(value is True for value in strict)
     assert {"stt", "tts"} <= set(selections)
+    assert selections["tts"]["route_evidence"]["voice"] == "serena"
+    assert selections["tts"]["recorded_at"] == "2026-12-13T00:00:00+00:00"
     assert bundle["settings"]["stt"]["OPENAI_API_KEY"] == "direct-secret"

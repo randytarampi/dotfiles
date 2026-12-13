@@ -807,16 +807,17 @@ def test_paired_empty_audio_is_recorded_uncovered(monkeypatch, tmp_path):
         return destination
 
     monkeypatch.setattr(media_intents, "extract_audio", extract_audio)
-    monkeypatch.setattr(
-        media_intents,
-        "extract_frame",
-        lambda *a, **k: pytest.fail("empty audio must not extract a paired frame"),
-    )
+
+    def extract_frame(path, timestamp, destination, **kwargs):
+        destination.write_bytes(paired_av.image_bytes("red"))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_frame", extract_frame)
     calls = []
     monkeypatch.setattr(
         media_intents.media_probe,
         "chat_text",
-        lambda *a, **k: calls.append(1) or ("red, tone", None),
+        lambda *a, **k: calls.append(1) or ("a red square", None),
     )
     cache = tmp_path / "media.json"
     _seed_paired_cache(cache)
@@ -824,11 +825,14 @@ def test_paired_empty_audio_is_recorded_uncovered(monkeypatch, tmp_path):
     result = media_intents.inspect_media(media, intent="av", cache_path=cache)
 
     assert result["paired_av"]["model"] == "paired"
+    assert result["vision"] and all(
+        entry["state"] == "served" for entry in result["vision"]
+    )
     assert result["acoustics"] and all(
         entry["state"] == "uncovered" for entry in result["acoustics"]
     )
     assert result["ok"] is False
-    assert calls == []
+    assert calls
 
 
 def test_paired_answer_missing_a_visual_arm_is_failed(monkeypatch, tmp_path):

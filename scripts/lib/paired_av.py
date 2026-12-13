@@ -463,15 +463,16 @@ def backup(cache_path):
     if not path.is_file():
         return None
     target = path.with_name(path.name + ".pre-paired")
-    if target.exists() or target.is_symlink():
-        # Preserve the first pre-paired snapshot: a later qualification or
-        # comparison step must not overwrite the original cache.
+    with capability_store.cache_lock(path):
+        if target.exists() or target.is_symlink():
+            # Preserve the first pre-paired snapshot: a later qualification or
+            # comparison step must not overwrite the original cache.
+            capability_store.validate_write_target(target)
+            return target
         capability_store.validate_write_target(target)
-        return target
-    capability_store.validate_write_target(target)
-    capability_store.atomic_write(
-        target, path.read_text(encoding="utf-8"), prefix=".media-backup-"
-    )
+        capability_store.atomic_write(
+            target, path.read_text(encoding="utf-8"), prefix=".media-backup-"
+        )
     return target
 
 

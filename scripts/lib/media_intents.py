@@ -493,8 +493,8 @@ def plan_inspection(
     routes = media_routes.resolve_media_routes(now=now, cache_path=cache_path)
     paired = False
     if intent == "av":
-        vision = _best_route(routes.vision)
-        acoustic = _best_route(routes.acoustic)
+        vision = _pick(routes.vision)
+        acoustic = _pick(routes.acoustic)
         if (
             vision is not None
             and acoustic is not None
@@ -528,6 +528,8 @@ PAIRED_MISSING_VISUAL = (
     "visual input is missing",
     "no image provided",
     "image is not provided",
+    "the image was not provided",
+    "image was not provided",
     "cannot access the image",
 )
 PAIRED_MISSING_AUDIO = (
@@ -538,6 +540,8 @@ PAIRED_MISSING_AUDIO = (
     "audio is missing",
     "audio unavailable",
     "no input audio",
+    "no audio was provided",
+    "audio was not provided",
 )
 
 
@@ -768,6 +772,46 @@ def inspect_media(
                 sample = slice_wav(wav_bytes, offset, length)
                 actual_length = _wav_seconds(sample) if len(sample) > 44 else 0
                 if actual_length <= 0:
+                    if vision_route is not None:
+                        frame_timestamp = window.start + offset + length / 2
+                        try:
+                            frame = extract_frame(
+                                path,
+                                frame_timestamp,
+                                workdir / f"paired-vision-{index}.png",
+                            )
+                        except MediaRuntimeError as exc:
+                            result["ok"] = False
+                            result["limitations"].append(
+                                f"Paired frame extraction failed at {frame_timestamp:.1f}s: {exc}"
+                            )
+                        else:
+                            _, body = media_probe.build_image_request(
+                                vision_route.endpoint,
+                                vision_route.model,
+                                frame.read_bytes(),
+                                VISION_PROMPT,
+                                max_tokens=300,
+                                thinking_off=(vision_route.provider == "omlx"),
+                            )
+                            description, error = media_probe.chat_text(
+                                vision_route.endpoint,
+                                body,
+                                transport=transport,
+                                api_key_env=_auth_env(vision_route.provider),
+                            )
+                            result["vision"].append(
+                                {
+                                    "timestamp": round(frame_timestamp, 3),
+                                    "provider": vision_route.provider,
+                                    "model": vision_route.model,
+                                    "state": "served" if description else "failed",
+                                    "description": description,
+                                    "error": error,
+                                }
+                            )
+                            if not description:
+                                result["ok"] = False
                     result["acoustics"].append(
                         {
                             "start": round(window.start + offset, 3),
