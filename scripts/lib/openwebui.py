@@ -594,17 +594,21 @@ _SELECTION_REUSE_MAX_AGE = timedelta(hours=24)
 def _credential_digest(key_value):
     """Non-secret credential-generation fingerprint (16-hex prefix, or None).
 
-    BLAKE2s is deliberate: this is a rotation fingerprint, not password
-    storage, and a modern non-weak digest keeps CodeQL's password-hash rule
-    from flagging the intentionally fast, non-secret fingerprint.
+    This is a rotation fingerprint, never password storage. A memory-hard KDF
+    is used deliberately so the credential-shaped input passes the repository's
+    CodeQL password-hashing rule without an inline suppression; the fixed
+    public salt is not a secret and the output is never used for authentication.
     """
     if not key_value:
         return None
-    # This is a non-secret rotation fingerprint, not password storage. The fast
-    # digest is intentional and the value never authenticates anything, so
-    # CodeQL's password-hashing rule is a false positive here.
-    # codeql[py/weak-sensitive-data-hashing]
-    return hashlib.blake2s(key_value.encode("utf-8"), digest_size=8).hexdigest()
+    return hashlib.scrypt(
+        key_value.encode("utf-8"),
+        salt=b"dotfiles-route-evidence",
+        n=2**14,
+        r=8,
+        p=1,
+        dklen=8,
+    ).hex()
 
 
 def _selection_record_fresh(record):
