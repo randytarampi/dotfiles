@@ -339,15 +339,32 @@ litellm_service_start() {
 
 litellm_service_restart() { litellm_service_start; }
 
+litellm_service_definition_symlinked() {
+  local definition ancestors=()
+  if [[ "$(uname)" == "Darwin" ]]; then
+    definition="$(litellm_service_plist)"
+    ancestors=("$HOME/Library" "$HOME/Library/LaunchAgents")
+  else
+    # Match the writer in run_onchange_15: it always writes under $HOME/.config.
+    definition="$HOME/.config/systemd/user/litellm.service"
+    ancestors=("$HOME/.config" "$HOME/.config/systemd" "$HOME/.config/systemd/user")
+  fi
+  [[ -L "$definition" ]] && return 0
+  local ancestor
+  for ancestor in "${ancestors[@]}"; do
+    [[ -L "$ancestor" ]] && return 0
+  done
+  return 1
+}
+
 litellm_service_definition_port() {
   local definition
   if [[ "$(uname)" == "Darwin" ]]; then
     definition="$(litellm_service_plist)"
   else
-    # Match the writer in run_onchange_15: it always writes under $HOME/.config.
     definition="$HOME/.config/systemd/user/litellm.service"
   fi
-  [[ -L "$definition" ]] && return 0
+  litellm_service_definition_symlinked && return 0
   [[ -f "$definition" ]] || return 0
   sed -n 's/.*launch "[^"]*" \([0-9][0-9]*\).*/\1/p' "$definition" | head -1
 }
@@ -359,8 +376,8 @@ litellm_service_require_definition() {
   else
     definition="$HOME/.config/systemd/user/litellm.service"
   fi
-  if [[ -L "$definition" ]]; then
-    die "LiteLLM service definition is a symlink; remove it and run make deploy"
+  if litellm_service_definition_symlinked; then
+    die "LiteLLM service definition path contains a symlink; remove it and run make deploy"
   fi
   defined="$(litellm_service_definition_port)"
   if [[ -z "$defined" ]]; then

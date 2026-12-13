@@ -219,3 +219,23 @@ now_ms() { python3 -c 'import time; print(int(time.monotonic() * 1000))'; }
   run grep -q 'LaunchAgent path contains a symlink' "$root/.chezmoiscripts/run_onchange_15-litellm.sh.tmpl"
   [ "$status" -eq 0 ]
 }
+
+@test "symlinked Darwin service parent is refused" {
+  stub_uname Darwin
+  mkdir -p "$BATS_TEST_TMPDIR/real"
+  ln -s "$BATS_TEST_TMPDIR/real" "$HOME/Library"
+
+  run litellm_service_require_definition
+  [ "$status" -ne 0 ]
+  [[ "$output" == *symlink* ]]
+}
+
+@test "symlinked Linux service parent is refused" {
+  stub_uname Linux
+  mkdir -p "$BATS_TEST_TMPDIR/real"
+  ln -s "$BATS_TEST_TMPDIR/real" "$HOME/.config"
+
+  run litellm_service_require_definition
+  [ "$status" -ne 0 ]
+  [[ "$output" == *symlink* ]]
+}

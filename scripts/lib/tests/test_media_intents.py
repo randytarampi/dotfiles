@@ -513,7 +513,7 @@ def test_qualified_paired_route_sends_one_combined_request(monkeypatch, tmp_path
 
     def chat_text(endpoint, body, **kwargs):
         bodies.append(body)
-        return "red, tone", None
+        return "Visual: a red square.\nAudio: a steady hum.", None
 
     monkeypatch.setattr(media_intents.media_probe, "chat_text", chat_text)
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -592,6 +592,8 @@ def test_qualified_paired_route_sends_one_combined_request(monkeypatch, tmp_path
     result = media_intents.inspect_media(media, intent="av", cache_path=cache)
 
     assert result["paired_av"]["model"] == "paired"
+    assert result["vision"][0]["description"] == "a red square."
+    assert result["acoustics"][0]["description"] == "a steady hum."
     assert len(bodies) == len(result["acoustics"]) > 0
     assert len(result["vision"]) == len(result["acoustics"])
     for body in bodies:
@@ -870,7 +872,10 @@ def test_paired_answer_missing_a_visual_arm_is_failed(monkeypatch, tmp_path):
     monkeypatch.setattr(
         media_intents.media_probe,
         "chat_text",
-        lambda *a, **k: ("I cannot see the image, but I hear a tone.", None),
+        lambda *a, **k: (
+            "Visual: I cannot see the image.\nAudio: a steady tone.",
+            None,
+        ),
     )
     cache = tmp_path / "media.json"
     _seed_paired_cache(cache)
@@ -883,10 +888,19 @@ def test_paired_answer_missing_a_visual_arm_is_failed(monkeypatch, tmp_path):
     assert result["ok"] is False
 
 
-def test_paired_answer_with_stillness_still_passes():
+def test_paired_answer_requires_both_labelled_arms():
     assert media_intents._paired_answer_ok(
+        "Visual: A red square; no visual movement.\nAudio: A steady hum."
+    )
+    assert not media_intents._paired_answer_ok(
         "A red square fills the frame; no visual movement occurs, and a steady hum is audible."
     )
     assert not media_intents._paired_answer_ok(
-        "I cannot see the image, but I hear a tone."
+        "Visual: a red square.\nAudio: no audio was provided."
+    )
+    assert not media_intents._paired_answer_ok(
+        "Visual: no visual input.\nAudio: a steady hum."
+    )
+    assert not media_intents._paired_answer_ok(
+        "Visual: I cannot see the image.\nAudio: a tone."
     )

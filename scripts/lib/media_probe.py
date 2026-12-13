@@ -923,7 +923,6 @@ def record_media_results(
     timestamp = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(
         datetime.timezone.utc
     )
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _store.private_parent(path)
     key = f"{provider}/{model}"
     with _store.cache_lock(path):

@@ -8,6 +8,7 @@ endpoint, and only dispatches vision/acoustic models that passed qualification.
 import dataclasses
 import io
 import math
+import re
 import os
 import shutil
 import subprocess  # nosec B404 - fixed argv lists, no shell
@@ -545,15 +546,33 @@ PAIRED_MISSING_AUDIO = (
 )
 
 
-def _paired_answer_ok(text):
+def _paired_observations(text):
+    """Return (visual, audio) only when both labelled arms are present."""
     if not isinstance(text, str) or not text.strip():
-        return False
-    lowered = text.lower()
-    if any(marker in lowered for marker in PAIRED_REFUSALS):
-        return False
-    if any(marker in lowered for marker in PAIRED_MISSING_VISUAL):
-        return False
-    return not any(marker in lowered for marker in PAIRED_MISSING_AUDIO)
+        return None
+    visual = re.search(r"(?is)\bvisual\s*:\s*(.+?)(?=\n\s*(?:audio|sound)\s*:|$)", text)
+    audio = re.search(r"(?is)\b(?:audio|sound)\s*:\s*(.+)$", text)
+    if not visual or not audio:
+        return None
+    visual_text = visual.group(1).strip()
+    audio_text = audio.group(1).strip()
+    if not visual_text or not audio_text:
+        return None
+    visual_lower = visual_text.lower()
+    audio_lower = audio_text.lower()
+    if any(marker in visual_lower for marker in PAIRED_REFUSALS):
+        return None
+    if any(marker in visual_lower for marker in PAIRED_MISSING_VISUAL):
+        return None
+    if any(marker in audio_lower for marker in PAIRED_REFUSALS):
+        return None
+    if any(marker in audio_lower for marker in PAIRED_MISSING_AUDIO):
+        return None
+    return visual_text, audio_text
+
+
+def _paired_answer_ok(text):
+    return _paired_observations(text) is not None
 
 
 def inspect_media(
@@ -853,14 +872,16 @@ def inspect_media(
                     transport=transport,
                     api_key_env=_auth_env(paired_route.provider),
                 )
-                state = "served" if _paired_answer_ok(text) else "failed"
+                observations = _paired_observations(text)
+                state = "served" if observations else "failed"
+                visual_text, audio_text = observations or (text, text)
                 result["vision"].append(
                     {
                         "timestamp": round(midpoint, 3),
                         "provider": paired_route.provider,
                         "model": paired_route.model,
                         "state": state,
-                        "description": text,
+                        "description": visual_text,
                         "error": error,
                     }
                 )
@@ -871,7 +892,7 @@ def inspect_media(
                         "provider": paired_route.provider,
                         "model": paired_route.model,
                         "state": state,
-                        "description": text,
+                        "description": audio_text,
                         "error": error,
                     }
                 )

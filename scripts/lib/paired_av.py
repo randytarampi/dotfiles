@@ -25,8 +25,10 @@ EXPECTED_CLIPS = 3
 EXPIRY_DAYS = 7
 RUNS = 3
 AV_PROMPT = (
-    "Describe the visible action and any sounds in chronological order, "
-    "literal and bounded; do not guess beyond the frame and audio."
+    "Answer in exactly two labelled lines. Visual: describe the visible action, "
+    "or say 'no visual input' if the image is missing. Audio: describe any sound, "
+    "including silence, or say 'no audio provided' if audio is missing. Do not "
+    "omit either line and do not guess beyond what you observe."
 )
 PAIRED_PROMPT = (
     "State the dominant colour (red or blue) and whether you hear a constant "
@@ -362,7 +364,6 @@ def record(
     timestamp = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(
         datetime.timezone.utc
     )
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     capability_store.private_parent(path)
     key = f"{provider}/{model}"
     with capability_store.cache_lock(path):
