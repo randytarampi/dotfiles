@@ -1818,7 +1818,8 @@
       "path": "scripts/qualify-paired-av.py",
       "capabilities": [
         "public",
-        "mutates"
+        "mutates",
+        "backups"
       ],
       "enforcement": "strict",
       "accepted_flags": [
@@ -1829,7 +1830,8 @@
         "--endpoint",
         "--cache",
         "--apply",
-        "--step"
+        "--step",
+        "--no-backup"
       ],
       "positional_operand": null,
       "child_scripts": [],

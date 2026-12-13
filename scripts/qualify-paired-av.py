@@ -19,7 +19,7 @@ UNARY_HINT = "run scripts/detect-media.py qualify for this route first"
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    cli_helpers.add_common_args(parser)
+    cli_helpers.add_common_args(parser, no_backup=True)
     parser.add_argument("--provider", default="omlx")
     parser.add_argument("--model", required=True, help="Inference-visible model id")
     parser.add_argument("--endpoint", help="Loopback OpenAI-compatible endpoint")
@@ -89,9 +89,12 @@ def main(argv=None):
             if not args.apply:
                 logger.info("Evidence not written; re-run with --apply to record it")
                 return 0
-            backup = paired_av.backup(args.cache)
-            if backup is not None:
-                logger.info("Media cache backed up to %s", backup)
+            if args.no_backup:
+                logger.info("Media cache backup skipped (--no-backup)")
+            else:
+                backup = paired_av.backup(args.cache)
+                if backup is not None:
+                    logger.info("Media cache backed up to %s", backup)
             if not paired_av.record(
                 args.provider,
                 args.model,
@@ -121,9 +124,12 @@ def main(argv=None):
         if not args.apply:
             logger.info("Evidence not written; re-run with --apply to record it")
             return 0
-        backup = paired_av.backup(args.cache)
-        if backup is not None:
-            logger.info("Media cache backed up to %s", backup)
+        if args.no_backup:
+            logger.info("Media cache backup skipped (--no-backup)")
+        else:
+            backup = paired_av.backup(args.cache)
+            if backup is not None:
+                logger.info("Media cache backed up to %s", backup)
         if not paired_av.record(
             args.provider,
             args.model,

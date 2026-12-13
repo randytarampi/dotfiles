@@ -574,3 +574,20 @@ def test_forged_qualification_controls_and_failures_are_refused():
             paired_av.allowed({"qualification": broken, "comparison": comparison})
             is False
         )
+
+
+def test_the_first_pre_paired_backup_is_preserved(tmp_path):
+    cache = tmp_path / "media.json"
+    cache.write_text('{"models": {"a": 1}}')
+    cache.chmod(0o600)
+    target = paired_av.backup(cache)
+    assert target.read_text() == '{"models": {"a": 1}}'
+
+    cache.write_text('{"models": {"a": 1}, "paired": {"b": 2}}')
+    assert paired_av.backup(cache) == target
+    assert target.read_text() == '{"models": {"a": 1}}'
+
+
+def test_paired_prompt_does_not_name_a_frequency():
+    assert "880" not in paired_av.PAIRED_PROMPT
+    assert "660" not in paired_av.PAIRED_PROMPT

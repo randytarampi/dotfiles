@@ -517,14 +517,35 @@ def plan_inspection(
 
 
 PAIRED_REFUSALS = ("cannot determine", "can't determine", "unable to determine")
+PAIRED_MISSING_VISUAL = (
+    "cannot see",
+    "can't see",
+    "unable to see",
+    "no image",
+    "image is missing",
+    "image unavailable",
+    "no visual",
+)
+PAIRED_MISSING_AUDIO = (
+    "cannot hear",
+    "can't hear",
+    "unable to hear",
+    "no audio provided",
+    "audio is missing",
+    "audio unavailable",
+    "no input audio",
+)
 
 
 def _paired_answer_ok(text):
-    return (
-        isinstance(text, str)
-        and bool(text.strip())
-        and not any(marker in text.lower() for marker in PAIRED_REFUSALS)
-    )
+    if not isinstance(text, str) or not text.strip():
+        return False
+    lowered = text.lower()
+    if any(marker in lowered for marker in PAIRED_REFUSALS):
+        return False
+    if any(marker in lowered for marker in PAIRED_MISSING_VISUAL):
+        return False
+    return not any(marker in lowered for marker in PAIRED_MISSING_AUDIO)
 
 
 def inspect_media(

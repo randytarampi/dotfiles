@@ -829,3 +829,40 @@ def test_paired_empty_audio_is_recorded_uncovered(monkeypatch, tmp_path):
     )
     assert result["ok"] is False
     assert calls == []
+
+
+def test_paired_answer_missing_a_visual_arm_is_failed(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"")
+    monkeypatch.setattr(media_intents, "probe_duration", lambda *a, **k: 5.0)
+    monkeypatch.setattr(
+        media_intents.media_routes,
+        "resolve_media_routes",
+        lambda **k: paired_routes(),
+    )
+
+    def extract_audio(path, window, destination, **kwargs):
+        destination.write_bytes(wav_bytes(2.0))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_audio", extract_audio)
+
+    def extract_frame(path, timestamp, destination, **kwargs):
+        destination.write_bytes(paired_av.image_bytes("red"))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_frame", extract_frame)
+    monkeypatch.setattr(
+        media_intents.media_probe,
+        "chat_text",
+        lambda *a, **k: ("I cannot see the image, but I hear a tone.", None),
+    )
+    cache = tmp_path / "media.json"
+    _seed_paired_cache(cache)
+
+    result = media_intents.inspect_media(media, intent="av", cache_path=cache)
+
+    assert result["vision"] and all(
+        entry["state"] == "failed" for entry in result["vision"]
+    )
+    assert result["ok"] is False

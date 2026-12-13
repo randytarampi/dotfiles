@@ -92,3 +92,33 @@ def test_cli_passes_the_engine_key_reference(monkeypatch):
 
     assert COMMAND.main(["--model", "m"]) == 0
     assert calls and all(item.get("api_key_env") == "OMLX_API_KEY" for item in calls)
+
+
+def test_no_backup_flag_skips_the_snapshot(monkeypatch):
+    monkeypatch.setattr(
+        COMMAND,
+        "local_endpoint_for",
+        lambda *a: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
+    )
+    monkeypatch.setattr(COMMAND.media_probe, "is_loopback", lambda _url: True)
+    identity = {"identity_complete": True}
+    monkeypatch.setattr(
+        COMMAND.media_probe, "engine_identity", lambda *a, **k: identity
+    )
+    monkeypatch.setattr(COMMAND.paired_av, "unary_ready", lambda *a, **k: identity)
+    monkeypatch.setattr(
+        COMMAND.paired_av,
+        "qualify",
+        lambda *a, **k: {
+            "passed": True,
+            "requests": 24,
+            "failures": [],
+            "controls": {},
+        },
+    )
+    calls = []
+    monkeypatch.setattr(COMMAND.paired_av, "backup", lambda *a: calls.append(1))
+    monkeypatch.setattr(COMMAND.paired_av, "record", lambda *a, **k: True)
+
+    assert COMMAND.main(["--model", "m", "--apply", "--no-backup"]) == 0
+    assert calls == []
