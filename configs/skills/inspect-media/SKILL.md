@@ -1,6 +1,6 @@
 ---
 name: inspect-media
-description: "Inspect a local audio, image or video file with qualified local routes; use when asked to transcribe, describe, hear, or extract dialogue, visual or acoustic evidence from media."
+description: "Inspect a local audio, image or video file with qualified local routes; use when asked to transcribe audio, describe a screenshot or image, inspect a screen recording or mp4, hear, or extract dialogue, visual or acoustic evidence from media."
 ---
 
 # Local media inspection

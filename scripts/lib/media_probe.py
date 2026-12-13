@@ -323,11 +323,61 @@ def _request(url, body, timeout, transport, api_key_env=None):
     )
 
 
+_MISSING_PHRASES = (
+    "not found",
+    "does not exist",
+    "doesn't exist",
+    "not exist",
+    "no such model",
+)
+# A model id may itself contain words such as "unsupported" or "audio"; the
+# incidental-word filter must not read token contents as modality evidence.
+_INCIDENTAL_WORDS = ("url", "file", "input")
+
+
+def _message_names_missing_model(message):
+    return (
+        any(marker in message for marker in ("model", "alias", "deployment"))
+        and any(phrase in message for phrase in _MISSING_PHRASES)
+        and not any(word in message for word in _INCIDENTAL_WORDS)
+    )
+
+
+def _mentions_missing_model(raw):
+    try:
+        payload = json.loads(raw)
+    except (ValueError, TypeError):
+        payload = None
+    if payload is not None:
+        messages = []
+        codes = []
+        pending = [payload]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if isinstance(item, str):
+                        if str(key).lower() in ("code", "type"):
+                            codes.append(item.lower())
+                        messages.append(item.lower())
+                    else:
+                        pending.append(item)
+            elif isinstance(value, list):
+                pending.extend(value)
+        if any("model_not_found" in code for code in codes):
+            return True
+        return any(_message_names_missing_model(message) for message in messages)
+    text = raw.decode("utf-8", "replace").lower()
+    return "model_not_found" in text or _message_names_missing_model(text)
+
+
 def _answer(status, raw):
     if status < 200 or status >= 300:
         text = raw.decode("utf-8", "replace").lower()
-        if any(x in text for x in ("not found", "no such model", "model_not_found")):
+        if _mentions_missing_model(raw):
             return None, "model not found"
+        if status == 404:
+            return None, "endpoint not found"
         modality = any(x in text for x in ("audio", "image", "video", "modality"))
         rejection = any(
             x in text

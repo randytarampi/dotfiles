@@ -530,6 +530,64 @@ def test_model_not_found_is_unknown_not_a_modality_failure():
     )
 
 
+def test_plain_404_is_an_endpoint_failure_not_a_model_failure():
+    assert mp._answer(404, b'{"detail":"Not Found"}') == (
+        None,
+        "endpoint not found",
+    )
+
+
+def test_404_with_a_model_field_is_still_an_endpoint_failure():
+    assert mp._answer(404, b'{"detail":"Not Found","model":"asr"}') == (
+        None,
+        "endpoint not found",
+    )
+
+
+def test_404_with_a_model_field_and_url_detail_is_an_endpoint_failure():
+    assert mp._answer(
+        404, b'{"model":"asr","detail":"Requested URL was not found"}'
+    ) == (None, "endpoint not found")
+
+
+def test_404_model_field_classification_is_key_order_independent():
+    payloads = (
+        b'{"model":"asr","detail":"Not Found"}',
+        b'{"detail":"Not Found","model":"asr"}',
+    )
+    for payload in payloads:
+        assert mp._answer(404, payload) == (None, "endpoint not found")
+
+
+def test_400_model_field_with_file_detail_is_a_modality_rejection():
+    assert mp._answer(
+        400,
+        b'{"model":"asr","detail":"Input file not found","error":"audio is not supported"}',
+    ) == (None, "unsupported modality")
+
+
+def test_400_modality_classification_is_key_order_independent():
+    payloads = (
+        b'{"error":"audio is not supported","model":"asr","detail":"Resource not found"}',
+        b'{"detail":"Resource not found","model":"asr","error":"audio is not supported"}',
+    )
+    for payload in payloads:
+        assert mp._answer(400, payload) == (None, "unsupported modality")
+
+
+def test_400_mentioning_a_model_keeps_the_modality_classification():
+    assert mp._answer(400, b'{"error":"model audio-chat does not support audio"}') == (
+        None,
+        "unsupported modality",
+    )
+
+
+def test_400_modality_rejection_with_incidental_not_found_stays_modality():
+    assert mp._answer(
+        400, b"This model does not support audio (input file not found)"
+    ) == (None, "unsupported modality")
+
+
 def test_modality_rejection_during_a_speech_fixture_fails(monkeypatch):
     monkeypatch.setattr(
         mp,
@@ -1152,3 +1210,17 @@ def test_numeric_segments_value_is_malformed_not_a_traceback():
         "http://localhost/v1", "asr", b"x", transport=transport
     )
     assert text == "hi" and segments == [] and error is None
+
+
+def test_400_model_id_words_do_not_override_missing_model():
+    assert mp._answer(400, b'{"error":"Model unsupported-audio not found"}') == (
+        None,
+        "model not found",
+    )
+
+
+def test_no_such_model_wording_is_restored():
+    assert mp._answer(400, b'{"error":"No such model: unsupported-audio"}') == (
+        None,
+        "model not found",
+    )

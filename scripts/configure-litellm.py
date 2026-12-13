@@ -334,7 +334,7 @@ def _request_json(url, method, master_key, payload=None, timeout=30):
         return json.loads(response.read().decode("utf-8"))
 
 
-def _all_key_records(api_base, master_key, max_pages=50):
+def _all_key_records(api_base, master_key, max_pages=50, timeout=30):
     """Read the complete key inventory before deciding whether aliases exist.
 
     Older proxies omit pagination metadata; newer proxies declare total_pages.
@@ -350,6 +350,7 @@ def _all_key_records(api_base, master_key, max_pages=50):
             f"{api_base}/key/list?return_full_object=true&page={page}",
             "GET",
             master_key,
+            timeout=timeout,
         )
         if not isinstance(listing, dict) or not isinstance(listing.get("keys"), list):
             raise IncompleteKeyInventoryError(
@@ -984,10 +985,13 @@ def _provision_app_keys(
     if not master_key:
         logger.warning("LiteLLM master key unavailable; skipping app-key provisioning")
         return not strict
-    api_base = (
-        api_base or f"http://127.0.0.1:{os.environ.get('LITELLM_PORT', '4000')}"
-    ).rstrip("/")
+    if api_base is None:
+        api_base = (
+            f"http://127.0.0.1:{os.environ.get('LITELLM_PORT', '').strip() or '4000'}"
+        )
+    api_base = api_base.rstrip("/")
     service_env_path = Path(service_env_path or SERVICE_ENV_DEFAULT).expanduser()
+    request_timeout = 30 if strict else 5
     try:
         _request_json(
             (
@@ -997,12 +1001,13 @@ def _provision_app_keys(
             ),
             "GET",
             master_key,
+            timeout=request_timeout,
         )
         # Default /key/list responses carry opaque hash strings; only
         # return_full_object=true exposes key_alias for idempotency.
         # Page through the listing: single-page reads drop aliases beyond
         # the server's fixed page size.
-        records = _all_key_records(api_base, master_key)
+        records = _all_key_records(api_base, master_key, timeout=request_timeout)
         provisioning_rows, preflight = _provisioning_preflight(
             records, service_env_path, enforce_registry_gates, strict
         )
@@ -1048,7 +1053,20 @@ def main():
         action="store_true",
         help="Require enabled client keys to authenticate against the ready local gateway",
     )
+    parser.add_argument(
+        "--config-only",
+        action="store_true",
+        help="Write the config and rates snapshot without contacting the proxy",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Verified LiteLLM port for --require-ready (default: LITELLM_PORT or 4000)",
+    )
     args = parser.parse_args()
+    if args.config_only and args.require_ready:
+        parser.error("--config-only cannot be combined with --require-ready")
     if not load_env():
         logger.warning("~/.env not found")
     if os.environ.get(GATE_ENV, "0") != "1":
@@ -1064,7 +1082,25 @@ def main():
         master_key = os.environ.get("LITELLM_MASTER_KEY", "").strip()
         if not master_key:
             master_key = _service_env_value("LITELLM_MASTER_KEY", service_env_path)
-        return 0 if provision_app_keys(master_key, service_env_path, strict=True) else 1
+        try:
+            port = (
+                args.port
+                if args.port is not None
+                else int(os.environ.get("LITELLM_PORT", "").strip() or "4000")
+            )
+        except ValueError:
+            logger.error("LITELLM_PORT must be an integer")
+            return 1
+        return (
+            0
+            if provision_app_keys(
+                master_key,
+                service_env_path,
+                api_base=f"http://127.0.0.1:{port}",
+                strict=True,
+            )
+            else 1
+        )
     config_path = os.path.expanduser("~/.local/share/litellm/config.yaml")
     try:
         service_lane_runtime_valid = validate_service_lane_runtime()
@@ -1130,6 +1166,11 @@ def main():
         rates_state = _refresh_rates_snapshot(args.dry_run)
         if rates_state == "updated":
             logger.info("LiteLLM rates snapshot refreshed (models.dev)")
+        if args.config_only:
+            logger.info(
+                "LiteLLM config written; proxy provisioning skipped (--config-only)"
+            )
+            return 0
         service_env_path = Path(SERVICE_ENV_DEFAULT).expanduser()
         master_key = os.environ.get("LITELLM_MASTER_KEY", "").strip()
         if not master_key:
