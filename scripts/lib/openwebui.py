@@ -600,6 +600,10 @@ def _credential_digest(key_value):
     """
     if not key_value:
         return None
+    # This is a non-secret rotation fingerprint, not password storage. The fast
+    # digest is intentional and the value never authenticates anything, so
+    # CodeQL's password-hashing rule is a false positive here.
+    # codeql[py/weak-sensitive-data-hashing]
     return hashlib.blake2s(key_value.encode("utf-8"), digest_size=8).hexdigest()
 
 
