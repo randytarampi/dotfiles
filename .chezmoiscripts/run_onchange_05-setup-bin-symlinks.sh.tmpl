@@ -7,6 +7,7 @@ set -euo pipefail
 #
 # Script hash triggers (re-run when any script changes):
 # scripts/configure-secrets.py: {{ include "scripts/configure-secrets.py" | sha256sum }}
+# scripts/qualify-paired-av.py: {{ include "scripts/qualify-paired-av.py" | sha256sum }}
 # scripts/configure-aws.py: {{ include "scripts/configure-aws.py" | sha256sum }}
 # scripts/configure-docker.py: {{ include "scripts/configure-docker.py" | sha256sum }}
 # scripts/configure-jetbrains-ai.py: {{ include "scripts/configure-jetbrains-ai.py" | sha256sum }}
@@ -31,6 +32,7 @@ set -euo pipefail
 # scripts/configure-opencode-dcp.py: {{ include "scripts/configure-opencode-dcp.py" | sha256sum }}
 # scripts/configure-opencode.py: {{ include "scripts/configure-opencode.py" | sha256sum }}
 # scripts/lib/local_capabilities.py: {{ include "scripts/lib/local_capabilities.py" | sha256sum }}
+# scripts/lib/capability_store.py: {{ include "scripts/lib/capability_store.py" | sha256sum }}
 # scripts/lib/context_window.py: {{ include "scripts/lib/context_window.py" | sha256sum }}
 # scripts/litellm-diagnose.py: {{ include "scripts/litellm-diagnose.py" | sha256sum }}
 # scripts/lib/generation_lock.py: {{ include "scripts/lib/generation_lock.py" | sha256sum }}
@@ -54,6 +56,7 @@ set -euo pipefail
 # scripts/configure-paseo-acp.py: {{ include "scripts/configure-paseo-acp.py" | sha256sum }}
 # scripts/configure-paseo-mcp.py: {{ include "scripts/configure-paseo-mcp.py" | sha256sum }}
 # scripts/configure-paseo-voice.py: {{ include "scripts/configure-paseo-voice.py" | sha256sum }}
+# scripts/lib/speech_routes.py: {{ include "scripts/lib/speech_routes.py" | sha256sum }}
 # scripts/lib/paseo_audio.py: {{ include "scripts/lib/paseo_audio.py" | sha256sum }}
 # scripts/configure-paseo-metadata.py: {{ include "scripts/configure-paseo-metadata.py" | sha256sum }}
 # scripts/lib/paseo_metadata.py: {{ include "scripts/lib/paseo_metadata.py" | sha256sum }}

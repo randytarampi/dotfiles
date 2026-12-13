@@ -17,6 +17,7 @@ from pathlib import Path
 
 import media_probe
 import media_routes
+import paired_av
 from local_engines import local_endpoint_for
 
 DEFAULT_WINDOW_S = 30.0
@@ -483,6 +484,17 @@ def plan_inspection(
     )
 
 
+PAIRED_REFUSALS = ("cannot determine", "can't determine", "unable to determine")
+
+
+def _paired_answer_ok(text):
+    return (
+        isinstance(text, str)
+        and bool(text.strip())
+        and not any(marker in text.lower() for marker in PAIRED_REFUSALS)
+    )
+
+
 def inspect_media(
     path,
     *,
@@ -507,6 +519,25 @@ def inspect_media(
     if kind != "image":
         window = plan_window(probe_duration(path), start=start, duration_s=duration_s)
     routes = media_routes.resolve_media_routes(now=now, cache_path=cache_path)
+    paired_route = None
+    paired_record = None
+    if intent == "av":
+        vision_choice = _pick(routes.vision)
+        acoustic_choice = _pick(routes.acoustic)
+        if (
+            vision_choice is not None
+            and acoustic_choice is not None
+            and (vision_choice.provider, vision_choice.model)
+            == (acoustic_choice.provider, acoustic_choice.model)
+        ):
+            paired_record = paired_av.load(
+                cache_path,
+                vision_choice.provider,
+                vision_choice.model,
+                vision_choice.endpoint,
+            )
+            if paired_av.allowed(paired_record):
+                paired_route = vision_choice
     plan = _plan(
         path,
         kind,
@@ -576,6 +607,15 @@ def inspect_media(
                 audio_error = str(exc)
                 result["ok"] = False
                 result["limitations"].append(f"Audio extraction failed: {audio_error}")
+        serve_paired = bool(
+            paired_route is not None
+            and needs_vision
+            and needs_acoustics
+            and window is not None
+            and audio_error is None
+            and wav_bytes is not None
+            and bool(acoustic_offsets)
+        )
         if serve_dialogue and audio_error is None:
             try:
                 if stt_route.kind == "http":
@@ -609,7 +649,7 @@ def inspect_media(
                 "segments": [],
                 "error": audio_error,
             }
-        if needs_vision and vision_route is not None:
+        if not serve_paired and needs_vision and vision_route is not None:
             timestamps = (
                 [] if kind == "image" else _vision_timestamps(window, vision_frames)
             )
@@ -660,7 +700,77 @@ def inspect_media(
                 )
                 if not description:
                     result["ok"] = False
-        if serve_acoustics and audio_error is None and wav_bytes is not None:
+        if serve_paired:
+            result["paired_av"] = {
+                "provider": paired_route.provider,
+                "model": paired_route.model,
+                "revision": paired_av.PROBE_REVISION,
+            }
+            for index, (offset, length) in enumerate(acoustic_offsets):
+                sample = slice_wav(wav_bytes, offset, length)
+                actual_length = _wav_seconds(sample) if len(sample) > 44 else 0
+                midpoint = (
+                    window.start
+                    + offset
+                    + (actual_length / 2 if actual_length > 0 else length / 2)
+                )
+                try:
+                    frame = extract_frame(
+                        path, midpoint, workdir / f"paired-{index}.png"
+                    )
+                except MediaRuntimeError as exc:
+                    result["ok"] = False
+                    result["limitations"].append(
+                        f"Paired frame extraction failed at {midpoint:.1f}s: {exc}"
+                    )
+                    continue
+                url, body = paired_av.build_request(
+                    paired_route.endpoint,
+                    paired_route.model,
+                    frame.read_bytes(),
+                    sample,
+                    prompt=paired_av.AV_PROMPT,
+                )
+                text, error = media_probe.chat_text(
+                    paired_route.endpoint,
+                    body,
+                    transport=transport,
+                    api_key_env=_auth_env(paired_route.provider),
+                )
+                state = "served" if _paired_answer_ok(text) else "failed"
+                result["vision"].append(
+                    {
+                        "timestamp": round(midpoint, 3),
+                        "provider": paired_route.provider,
+                        "model": paired_route.model,
+                        "state": state,
+                        "description": text,
+                        "error": error,
+                    }
+                )
+                result["acoustics"].append(
+                    {
+                        "start": round(window.start + offset, 3),
+                        "end": round(window.start + offset + max(actual_length, 0), 3),
+                        "provider": paired_route.provider,
+                        "model": paired_route.model,
+                        "state": state,
+                        "description": text,
+                        "error": error,
+                    }
+                )
+                if state != "served":
+                    result["ok"] = False
+            result["limitations"].append(
+                "Paired AV observations come from one image+audio request per "
+                "acoustic sample; the image-before-audio order was qualified."
+            )
+        if (
+            not serve_paired
+            and serve_acoustics
+            and audio_error is None
+            and wav_bytes is not None
+        ):
             for offset, length in acoustic_offsets:
                 sample = slice_wav(wav_bytes, offset, length)
                 actual_length = _wav_seconds(sample) if len(sample) > 44 else 0
@@ -702,7 +812,7 @@ def inspect_media(
                 )
                 if not description:
                     result["ok"] = False
-    if intent == "av":
+    if intent == "av" and paired_route is None:
         result["limitations"].append(
             "Audio and visual observations come from separate samples of the same "
             "window; they are not frame-accurate alignment."

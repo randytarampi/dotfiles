@@ -3,8 +3,11 @@ import wave
 
 import pytest
 
+import datetime
+
 import media_intents
 import media_routes
+import paired_av
 
 
 def wav_bytes(seconds=2.0):
@@ -453,3 +456,228 @@ def test_zero_length_acoustic_sample_is_uncovered(monkeypatch, tmp_path):
     )
     assert result["ok"] is False
     assert result["acoustics"][0]["state"] == "uncovered"
+
+
+def paired_routes():
+    def route(operation):
+        return media_routes.MediaRoute(
+            operation=operation,
+            provider="omlx",
+            model="paired",
+            kind="http",
+            endpoint="http://127.0.0.1:11427/v1",
+            state="qualified",
+            reason="",
+            features={"image": None, "audio": None, "video": None},
+        )
+
+    return media_routes.MediaRoutes(
+        stt=media_routes.MediaRoute(
+            operation="stt",
+            provider="",
+            model="",
+            kind="",
+            endpoint="",
+            state="unsupported",
+            reason="",
+            features={},
+        ),
+        tts=(),
+        vision=(route("vision"),),
+        acoustic=(route("acoustic"),),
+    )
+
+
+def test_qualified_paired_route_sends_one_combined_request(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"")
+    monkeypatch.setattr(media_intents, "probe_duration", lambda *a, **k: 5.0)
+    monkeypatch.setattr(
+        media_intents.media_routes,
+        "resolve_media_routes",
+        lambda **k: paired_routes(),
+    )
+
+    def extract_audio(path, window, destination, **kwargs):
+        destination.write_bytes(wav_bytes(2.0))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_audio", extract_audio)
+
+    def extract_frame(path, timestamp, destination, **kwargs):
+        destination.write_bytes(paired_av.image_bytes("red"))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_frame", extract_frame)
+    bodies = []
+
+    def chat_text(endpoint, body, **kwargs):
+        bodies.append(body)
+        return "red, tone", None
+
+    monkeypatch.setattr(media_intents.media_probe, "chat_text", chat_text)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    expires = (now + datetime.timedelta(days=1)).isoformat()
+    cache = tmp_path / "media.json"
+    identity = {"identity_complete": True}
+    media_intents.media_probe.record_media_results(
+        "omlx",
+        "paired",
+        endpoint="http://127.0.0.1:11427/v1",
+        identity=identity,
+        vision=media_intents.media_probe.MediaProbeOutcome(True, "ok"),
+        audio=media_intents.media_probe.MediaProbeOutcome(True, "ok"),
+        cache_path=cache,
+    )
+    assert paired_av.record(
+        "omlx",
+        "paired",
+        "http://127.0.0.1:11427/v1",
+        identity,
+        {
+            "revision": paired_av.PROBE_REVISION,
+            "order": "image_audio",
+            "passed": True,
+            "requests": 24,
+            "expires_at": expires,
+        },
+        {
+            "revision": paired_av.PROBE_REVISION,
+            "clips": [
+                {
+                    "colour": "blue",
+                    "tone": True,
+                    "at": 0.6,
+                    "valid": True,
+                    "paired": 2,
+                    "separate": 1,
+                },
+                {
+                    "colour": "red",
+                    "tone": False,
+                    "at": 0.4,
+                    "valid": True,
+                    "paired": 2,
+                    "separate": 2,
+                },
+                {
+                    "colour": "blue",
+                    "tone": False,
+                    "at": 0.8,
+                    "valid": True,
+                    "paired": 2,
+                    "separate": 1,
+                },
+            ],
+            "paired_score": 6,
+            "separate_score": 4,
+            "no_clip_worse": True,
+            "expires_at": expires,
+        },
+        cache_path=cache,
+    )
+
+    result = media_intents.inspect_media(media, intent="av", cache_path=cache)
+
+    assert result["paired_av"]["model"] == "paired"
+    assert len(bodies) == len(result["acoustics"]) > 0
+    assert len(result["vision"]) == len(result["acoustics"])
+    for body in bodies:
+        types_ = [item["type"] for item in body["messages"][0]["content"]]
+        assert types_ == ["text", "image_url", "input_audio"]
+
+
+def test_paired_abstention_fails_the_public_result(monkeypatch, tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"")
+    monkeypatch.setattr(media_intents, "probe_duration", lambda *a, **k: 5.0)
+    monkeypatch.setattr(
+        media_intents.media_routes,
+        "resolve_media_routes",
+        lambda **k: paired_routes(),
+    )
+
+    def extract_audio(path, window, destination, **kwargs):
+        destination.write_bytes(wav_bytes(2.0))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_audio", extract_audio)
+
+    def extract_frame(path, timestamp, destination, **kwargs):
+        destination.write_bytes(paired_av.image_bytes("red"))
+        return destination
+
+    monkeypatch.setattr(media_intents, "extract_frame", extract_frame)
+    monkeypatch.setattr(
+        media_intents.media_probe,
+        "chat_text",
+        lambda *a, **k: ("I cannot determine that.", None),
+    )
+    now = datetime.datetime.now(datetime.timezone.utc)
+    expires = (now + datetime.timedelta(days=1)).isoformat()
+    cache = tmp_path / "media.json"
+    identity = {"identity_complete": True}
+    media_intents.media_probe.record_media_results(
+        "omlx",
+        "paired",
+        endpoint="http://127.0.0.1:11427/v1",
+        identity=identity,
+        vision=media_intents.media_probe.MediaProbeOutcome(True, "ok"),
+        audio=media_intents.media_probe.MediaProbeOutcome(True, "ok"),
+        cache_path=cache,
+    )
+    assert paired_av.record(
+        "omlx",
+        "paired",
+        "http://127.0.0.1:11427/v1",
+        identity,
+        {
+            "revision": paired_av.PROBE_REVISION,
+            "order": "image_audio",
+            "passed": True,
+            "requests": 24,
+            "expires_at": expires,
+        },
+        {
+            "revision": paired_av.PROBE_REVISION,
+            "clips": [
+                {
+                    "colour": "blue",
+                    "tone": True,
+                    "at": 0.6,
+                    "valid": True,
+                    "paired": 2,
+                    "separate": 1,
+                },
+                {
+                    "colour": "red",
+                    "tone": False,
+                    "at": 0.4,
+                    "valid": True,
+                    "paired": 2,
+                    "separate": 2,
+                },
+                {
+                    "colour": "blue",
+                    "tone": False,
+                    "at": 0.8,
+                    "valid": True,
+                    "paired": 2,
+                    "separate": 1,
+                },
+            ],
+            "paired_score": 6,
+            "separate_score": 4,
+            "no_clip_worse": True,
+            "expires_at": expires,
+        },
+        cache_path=cache,
+    )
+
+    result = media_intents.inspect_media(media, intent="av", cache_path=cache)
+
+    assert result["paired_av"]["model"] == "paired"
+    assert result["vision"] and all(
+        entry["state"] == "failed" for entry in result["vision"]
+    )
+    assert result["ok"] is False

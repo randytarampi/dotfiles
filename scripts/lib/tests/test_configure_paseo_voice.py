@@ -122,3 +122,100 @@ def test_local_vad_worker_can_reuse_explicit_private_paseo_models_dir(tmp_path):
     models = home / "models" / "local-speech"
     assert voice.validate_local_vad_models_dir(str(models)) == str(models)
     assert not models.exists()
+
+
+def _paseo_route_env(monkeypatch, tmp_path, *, gate):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv(voice.GATE, "1")
+    monkeypatch.setenv("OMLX_BASE_URL", "http://127.0.0.1:11427")
+    for name in ("OMLX_HOST", "OMLX_PORT", "OMLX_API_KEY", "PASEO_LOCAL_MODELS_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DOTFILES_USE_DIRECT_MEDIA_FALLBACK", "1" if gate else "0")
+    models = [
+        {"name": "Qwen3-ASR-1.7B-8bit", "model_type": "audio_stt"},
+        {"name": "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit", "model_type": "audio_tts"},
+    ]
+    monkeypatch.setattr(voice, "list_omlx_models", lambda **_: models)
+    monkeypatch.setattr(voice, "get_litellm_proxy_mode", lambda: True)
+    monkeypatch.setattr(voice, "read_key", lambda _path: "scoped-gateway-key")
+    monkeypatch.setattr(
+        voice,
+        "fetch_gateway_models",
+        lambda *_: ["Qwen4-35B-A3B-oQ4e-mtp", "chat"],
+    )
+    monkeypatch.setattr(
+        voice.speech_routes, "read_ledger_audio_aliases", lambda _ids: ()
+    )
+    monkeypatch.setattr(
+        voice,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
+    )
+    return models
+
+
+def test_gateway_without_speech_route_uses_gated_direct_paseo_route(
+    monkeypatch, tmp_path
+):
+    _paseo_route_env(monkeypatch, tmp_path, gate=True)
+    calls = []
+
+    def choose(
+        operation,
+        models,
+        endpoint,
+        key,
+        served,
+        preferred,
+        previous,
+        *,
+        key_reference=None,
+        voice="serena",
+    ):
+        calls.append((operation, endpoint, key, served, key_reference))
+        return {"name": "chosen", "wire_model": "chosen", "endpoint": endpoint}
+
+    monkeypatch.setattr(voice, "choose", choose)
+
+    assert voice.main(["--probe-routes"]) == 0
+    assert calls == [
+        (
+            "stt",
+            "http://127.0.0.1:11427/v1",
+            "omlx-local",
+            None,
+            "OMLX_API_KEY",
+        ),
+        (
+            "tts",
+            "http://127.0.0.1:11427/v1",
+            "omlx-local",
+            None,
+            "OMLX_API_KEY",
+        ),
+    ]
+
+
+def test_gate_off_refuses_direct_paseo_fallback_and_names_the_gate(
+    monkeypatch, tmp_path, capsys
+):
+    _paseo_route_env(monkeypatch, tmp_path, gate=False)
+    called = []
+    monkeypatch.setattr(
+        voice,
+        "choose",
+        lambda *args, **kwargs: called.append(1)
+        or {"name": "x", "wire_model": "x", "endpoint": "x"},
+    )
+
+    assert voice.main(["--probe-routes"]) == 1
+    assert called == []
+    assert "DOTFILES_USE_DIRECT_MEDIA_FALLBACK" in capsys.readouterr().err
+
+
+def test_empty_gateway_inventory_refuses_paseo_route(monkeypatch, tmp_path, capsys):
+    _paseo_route_env(monkeypatch, tmp_path, gate=True)
+    monkeypatch.setattr(voice, "fetch_gateway_models", lambda *_: [])
+
+    assert voice.main(["--probe-routes"]) == 1
+    assert "unavailable or empty" in capsys.readouterr().err

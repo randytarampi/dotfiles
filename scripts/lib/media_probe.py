@@ -1,7 +1,6 @@
 """Behavioural sanity probes for local vision and audio model routes."""
 
 import base64
-import contextlib
 import datetime
 import hashlib
 import io
@@ -11,7 +10,6 @@ import os
 import random
 import re
 import struct
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,6 +19,7 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
+import capability_store as _store
 import local_capabilities as _cap
 import paseo_http
 
@@ -890,7 +889,7 @@ def _cache_read(path):
     if not path.exists():
         return {"models": {}}
     try:
-        if not _cap._cache_path_is_trusted(path, strict=False):
+        if not _store.path_is_trusted(path, strict=False):
             return {"models": {}}
         payload = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -920,10 +919,11 @@ def record_media_results(
         datetime.timezone.utc
     )
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    _cap._private_parent(path)
+    _store.private_parent(path)
     key = f"{provider}/{model}"
-    with _cap._cache_lock(path):
+    with _store.cache_lock(path):
         data = _cache_read(path)
+        _store.validate_write_target(path)
         entries = data.setdefault("models", {})
         old = entries.get(key, {})
         if not isinstance(old, dict):
@@ -969,20 +969,7 @@ def record_media_results(
         # Reuse the capability cache's private-directory and lock contract, but
         # keep this media cache in its own file and namespace.
         payload = json.dumps(data, indent=2, sort_keys=True) + "\n"
-        descriptor, temporary = tempfile.mkstemp(
-            dir=path.parent, prefix=".media-", suffix=".json"
-        )
-        try:
-            os.fchmod(descriptor, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        except Exception:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary)
-            raise
+        _store.atomic_write(path, payload, prefix=".media-")
     return True
 
 

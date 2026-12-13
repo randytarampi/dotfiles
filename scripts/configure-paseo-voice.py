@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from cli_helpers import add_common_args  # noqa: E402
 from constants import get_litellm_proxy_mode, get_omlx_base_url  # noqa: E402
+import speech_routes  # noqa: E402
 from local_engines import local_endpoint_for  # noqa: E402
 from omlx import list_omlx_models  # noqa: E402
 from paseo_audio import MODEL_ID, choose, is_loopback_audio_endpoint  # noqa: E402
@@ -204,23 +205,46 @@ def main(argv=None):
         models = list_omlx_models(strict=True)
         if not models:
             raise ValueError("no inference-visible oMLX models")
+        engine = local_endpoint_for("omlx", "openai")
+        if not engine:
+            raise ValueError("oMLX route unavailable")
+        local_ids = speech_routes.local_audio_ids(models)
         gateway = get_litellm_proxy_mode()
         if gateway:
             key_path = Path.home() / ".local/share/litellm/clients/paseo.key"
-            key = read_key(key_path)
+            gateway_key = read_key(key_path)
             port = os.environ.get("LITELLM_PORT", "4000")
             if not port.isdecimal() or not 1 <= int(port) <= 65535:
                 raise ValueError("invalid LiteLLM port")
-            endpoint = "http://127.0.0.1:" + port + "/v1"
-            served = fetch_gateway_models(endpoint, key)
-            if served is None:
-                raise ValueError("LiteLLM served model inventory unavailable")
+            gateway_endpoint = "http://127.0.0.1:" + port + "/v1"
+            served = fetch_gateway_models(gateway_endpoint, gateway_key)
+            if not served:
+                raise ValueError("LiteLLM served model inventory unavailable or empty")
+            decision = speech_routes.choose_route(
+                "stt",
+                proxy_mode=True,
+                gate_on=speech_routes.gate_enabled(),
+                gateway_speech=speech_routes.served_audio_aliases(served, local_ids),
+                gateway_config_audio=speech_routes.read_ledger_audio_aliases(local_ids),
+                local_ids=local_ids,
+                direct_endpoint=engine[0],
+                direct_key_reference=engine[1],
+            )
+            if decision.stage == "gateway":
+                endpoint = gateway_endpoint
+                key = gateway_key
+                key_reference = "LITELLM_PASEO_KEY"
+            elif decision.stage == "direct":
+                endpoint = engine[0]
+                key = os.environ.get("OMLX_API_KEY") or "omlx-local"
+                key_reference = engine[1]
+                served = None
+            else:
+                raise ValueError(decision.reason)
         else:
-            engine = local_endpoint_for("omlx", "openai")
-            if not engine:
-                raise ValueError("oMLX route unavailable")
             endpoint = engine[0]
             key = os.environ.get("OMLX_API_KEY") or "omlx-local"
+            key_reference = engine[1]
             served = None
         prior = previous_models(settings_path())
         selection = {
@@ -232,6 +256,7 @@ def main(argv=None):
                 served,
                 args.stt_model,
                 prior.get("STT_MODEL"),
+                key_reference=key_reference,
             ),
             "tts": choose(
                 "tts",
@@ -242,6 +267,7 @@ def main(argv=None):
                 args.tts_model,
                 prior.get("TTS_MODEL"),
                 voice=args.voice,
+                key_reference=key_reference,
             ),
         }
         print("Qualified STT: " + selection["stt"]["wire_model"])

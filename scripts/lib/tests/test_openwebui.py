@@ -302,7 +302,9 @@ def test_discovered_audio_catalogue_is_unavailable(monkeypatch):
     monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(
         openwebui,
@@ -322,7 +324,9 @@ def test_chatterbox_turbo_tts_is_eligible(monkeypatch):
     monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(
         openwebui,
@@ -352,7 +356,9 @@ def test_non_qwen_tts_does_not_receive_qwen_voice(monkeypatch):
     monkeypatch.setenv("DOTFILES_RUN_OMLX_SETUP", "1")
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(
         openwebui,
@@ -878,7 +884,9 @@ def test_gateway_audio_auto_probe_resolves_scoped_key_and_renders_proxy(
     monkeypatch.setattr(openwebui, "_disabled", lambda: set())
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(
         openwebui,
@@ -6259,7 +6267,9 @@ def test_compute_desired_audio_stable_when_discovery_is_reversed(monkeypatch, tm
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(openwebui, "_disabled", lambda: set())
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(openwebui, "_read_audio_projection", lambda: {})
     monkeypatch.setattr(openwebui, "_read_embedding_state", lambda: {})
@@ -6529,7 +6539,9 @@ def test_gateway_audio_collision_renders_served_namespaced_alias(monkeypatch, tm
     monkeypatch.setattr(openwebui, "_disabled", lambda: set())
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(
         openwebui,
@@ -6579,7 +6591,9 @@ def test_gateway_audio_alias_resolution_degrades_bare_on_unknown_inventory(
     monkeypatch.setattr(openwebui, "_disabled", lambda: set())
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(
         openwebui,
@@ -6684,7 +6698,9 @@ def test_gateway_audio_apply_without_probe_uses_gateway_route(monkeypatch):
     monkeypatch.setattr(openwebui, "_disabled", lambda: set())
     monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(
-        openwebui, "local_endpoint_for", lambda *_: ("http://omlx/v1", "OMLX_API_KEY")
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
     )
     monkeypatch.setattr(
         openwebui,
@@ -6697,7 +6713,7 @@ def test_gateway_audio_apply_without_probe_uses_gateway_route(monkeypatch):
     monkeypatch.setattr(
         openwebui,
         "_served_wire_alias",
-        lambda provider, model, endpoint, key: f"{provider}/{model}",
+        lambda provider, model, *_args, **_kwargs: f"{provider}/{model}",
     )
     monkeypatch.setattr(
         openwebui,
@@ -6871,3 +6887,168 @@ def test_terminal_config_update_falls_back_to_legacy_post(monkeypatch):
             {"TERMINAL_SERVER_CONNECTIONS": [{"id": "machine"}]},
         ),
     ]
+
+
+def _audio_route_stubs(monkeypatch, *, gate, models, inventory):
+    monkeypatch.setattr(openwebui, "_disabled", lambda: set())
+    monkeypatch.setattr(openwebui, "active_engines", lambda: ["omlx"])
+    monkeypatch.setattr(
+        openwebui,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
+    )
+    monkeypatch.setattr(openwebui, "audio_models", lambda *_: models)
+    monkeypatch.setattr(openwebui.constants, "get_litellm_proxy_mode", lambda: True)
+    monkeypatch.setattr(openwebui, "_litellm_endpoint", lambda: "http://proxy/v1")
+    monkeypatch.setattr(openwebui, "_litellm_key_value", lambda: "scoped-secret")
+    monkeypatch.setattr(openwebui, "_served_wire_alias", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        openwebui,
+        "_qualify_candidates",
+        lambda candidates, operation, endpoint, key_reference, probe, **kwargs: (
+            [
+                (provider, model, openwebui.Qualification.PROTOCOL_PROBED)
+                for provider, model, _ in candidates
+            ],
+            {},
+        ),
+    )
+    monkeypatch.setattr(openwebui, "_read_audio_selection", lambda: None)
+    monkeypatch.setattr(openwebui, "_read_audio_projection", lambda: {})
+    monkeypatch.setattr(
+        openwebui._speech_routes,
+        "read_ledger_audio_aliases",
+        lambda _ids: (),
+    )
+    monkeypatch.setattr(
+        "route_probes.fetch_gateway_models",
+        lambda *_a, **_k: inventory,
+    )
+    monkeypatch.setenv("DOTFILES_USE_DIRECT_MEDIA_FALLBACK", "1" if gate else "0")
+
+
+def test_gateway_audio_unknown_inventory_never_falls_back(monkeypatch, caplog):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=True,
+        models=[{"name": "asr", "model_type": "audio_stt"}],
+        inventory=None,
+    )
+    monkeypatch.setattr(
+        openwebui._speech_routes,
+        "read_ledger_audio_aliases",
+        lambda _ids: None,
+    )
+
+    with caplog.at_level("WARNING"):
+        assert openwebui._desired_audio_settings(read_only=False) is None
+
+    assert "inventory unavailable" in caplog.text
+
+
+def test_gateway_empty_inventory_never_falls_back(monkeypatch, caplog):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=True,
+        models=[{"name": "asr", "model_type": "audio_stt"}],
+        inventory=[],
+    )
+
+    with caplog.at_level("WARNING"):
+        assert openwebui._desired_audio_settings(read_only=False) is None
+
+    assert "inventory unavailable" in caplog.text
+
+
+def test_gateway_speech_present_never_uses_the_direct_fallback(monkeypatch):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=True,
+        models=[{"name": "asr", "model_type": "audio_stt"}],
+        inventory=["omlx/asr"],
+    )
+    monkeypatch.setattr(
+        openwebui,
+        "_served_wire_alias",
+        lambda provider, model, *_a, **_k: f"{provider}/{model}",
+    )
+
+    bundle = openwebui._desired_audio_settings(read_only=False)
+
+    assert bundle["settings"]["stt"]["OPENAI_API_BASE_URL"] == "http://proxy/v1"
+    assert bundle["settings"]["stt"]["OPENAI_API_KEY"] == "scoped-secret"
+
+
+def test_gateway_with_no_speech_route_uses_gated_direct_settings(monkeypatch):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=True,
+        models=[
+            {"name": "asr", "model_type": "audio_stt"},
+            {"name": "voice", "model_type": "audio_tts"},
+        ],
+        inventory=["chat"],
+    )
+    monkeypatch.setenv("OMLX_API_KEY", "direct-secret")
+
+    bundle = openwebui._desired_audio_settings(read_only=False)
+
+    for operation in ("stt", "tts"):
+        settings = bundle["settings"][operation]
+        assert settings["OPENAI_API_BASE_URL"] == "http://127.0.0.1:11427/v1"
+        assert settings["OPENAI_API_KEY"] == "direct-secret"
+    assert bundle["settings"]["stt"]["MODEL"] == "asr"
+    assert bundle["settings"]["tts"]["MODEL"] == "voice"
+
+
+def test_gateway_no_speech_route_without_engine_key_refuses(monkeypatch, caplog):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=True,
+        models=[{"name": "asr", "model_type": "audio_stt"}],
+        inventory=["chat"],
+    )
+    monkeypatch.delenv("OMLX_API_KEY", raising=False)
+
+    with caplog.at_level("WARNING"):
+        assert openwebui._desired_audio_settings(read_only=False) is None
+
+    assert "OMLX_API_KEY" in caplog.text
+
+
+def test_gate_off_refuses_direct_fallback_and_names_the_gate(monkeypatch, caplog):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=False,
+        models=[{"name": "asr", "model_type": "audio_stt"}],
+        inventory=["chat"],
+    )
+
+    with caplog.at_level("WARNING"):
+        assert openwebui._desired_audio_settings(read_only=False) is None
+
+    assert "DOTFILES_USE_DIRECT_MEDIA_FALLBACK" in caplog.text
+
+
+def test_gateway_served_speech_qualifies_when_ledger_is_unknown(monkeypatch):
+    _audio_route_stubs(
+        monkeypatch,
+        gate=True,
+        models=[{"name": "asr", "model_type": "audio_stt"}],
+        inventory=["omlx/asr"],
+    )
+    monkeypatch.setattr(
+        openwebui,
+        "_served_wire_alias",
+        lambda provider, model, *_args, **_kwargs: f"{provider}/{model}",
+    )
+    monkeypatch.setattr(
+        openwebui._speech_routes,
+        "read_ledger_audio_aliases",
+        lambda _ids: None,
+    )
+
+    bundle = openwebui._desired_audio_settings(read_only=False)
+
+    assert bundle["settings"]["stt"]["OPENAI_API_BASE_URL"] == "http://proxy/v1"
+    assert bundle["settings"]["stt"]["MODEL"] == "omlx/asr"
