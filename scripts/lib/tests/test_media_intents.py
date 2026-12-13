@@ -545,7 +545,12 @@ def test_qualified_paired_route_sends_one_combined_request(monkeypatch, tmp_path
                 "audio_omitted": 0,
                 "both_omitted": 0,
             },
-            "reversed_order": {"runs": 3, "errors": 0, "audio_dropped": 1},
+            "reversed_order": {
+                "runs": 3,
+                "order": "audio_image",
+                "errors": 0,
+                "audio_dropped": 1,
+            },
             "expires_at": expires,
         },
         {
@@ -649,7 +654,12 @@ def test_paired_abstention_fails_the_public_result(monkeypatch, tmp_path):
                 "audio_omitted": 0,
                 "both_omitted": 0,
             },
-            "reversed_order": {"runs": 3, "errors": 0, "audio_dropped": 1},
+            "reversed_order": {
+                "runs": 3,
+                "order": "audio_image",
+                "errors": 0,
+                "audio_dropped": 1,
+            },
             "expires_at": expires,
         },
         {
@@ -728,6 +738,7 @@ def _seed_paired_cache(cache):
             },
             "reversed_order": {
                 "runs": 3,
+                "order": "audio_image",
                 "errors": 0,
                 "audio_dropped": 1,
             },

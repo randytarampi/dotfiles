@@ -462,6 +462,9 @@ def backup(cache_path):
         raise ValueError(f"refusing a symlinked media cache: {path}")
     if not path.is_file():
         return None
+    # Validate the parent and source before opening the lock file: a refused
+    # backup must not create a lock in an external or symlinked directory.
+    capability_store.validate_write_target(path)
     target = path.with_name(path.name + ".pre-paired")
     with capability_store.cache_lock(path):
         if target.exists() or target.is_symlink():
@@ -549,7 +552,14 @@ def allowed(record, *, now=None):
             for name in ("image_omitted", "audio_omitted", "both_omitted")
         )
         or not isinstance(reversed_order, dict)
+        or reversed_order.get("order") != "audio_image"
         or reversed_order.get("runs") != 3
+        or not isinstance(reversed_order.get("errors"), int)
+        or isinstance(reversed_order.get("errors"), bool)
+        or reversed_order.get("errors", -1) < 0
+        or not isinstance(reversed_order.get("audio_dropped"), int)
+        or isinstance(reversed_order.get("audio_dropped"), bool)
+        or reversed_order.get("audio_dropped", -1) < 0
         or not isinstance(qualification.get("requests"), int)
         or isinstance(qualification.get("requests"), bool)
         or qualification.get("requests") != EXPECTED_REQUESTS

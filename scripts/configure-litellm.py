@@ -1043,7 +1043,7 @@ def _provision_app_keys(
         return not strict
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Configure the loopback LiteLLM gateway.", allow_abbrev=False
     )
@@ -1062,11 +1062,13 @@ def main():
         "--port",
         type=int,
         default=None,
-        help="Verified LiteLLM port for --require-ready (default: LITELLM_PORT or 4000)",
+        help="LiteLLM port for --require-ready (default: LITELLM_PORT or 4000)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.config_only and args.require_ready:
         parser.error("--config-only cannot be combined with --require-ready")
+    if args.port is not None and not args.require_ready:
+        parser.error("--port requires --require-ready")
     if not load_env():
         logger.warning("~/.env not found")
     if os.environ.get(GATE_ENV, "0") != "1":
@@ -1078,10 +1080,7 @@ def main():
     if args.require_ready and args.dry_run:
         parser.error("--require-ready cannot be combined with --dry-run")
     if args.require_ready:
-        service_env_path = Path(SERVICE_ENV_DEFAULT).expanduser()
-        master_key = os.environ.get("LITELLM_MASTER_KEY", "").strip()
-        if not master_key:
-            master_key = _service_env_value("LITELLM_MASTER_KEY", service_env_path)
+        source = "--port" if args.port is not None else "LITELLM_PORT"
         try:
             port = (
                 args.port
@@ -1089,8 +1088,19 @@ def main():
                 else int(os.environ.get("LITELLM_PORT", "").strip() or "4000")
             )
         except ValueError:
-            logger.error("LITELLM_PORT must be an integer")
+            logger.error("%s must be an integer", source)
             return 1
+        if not 1 <= port <= 65535:
+            logger.error(
+                "LiteLLM port from %s must be between 1 and 65535 (got %d)",
+                source,
+                port,
+            )
+            return 1
+        service_env_path = Path(SERVICE_ENV_DEFAULT).expanduser()
+        master_key = os.environ.get("LITELLM_MASTER_KEY", "").strip()
+        if not master_key:
+            master_key = _service_env_value("LITELLM_MASTER_KEY", service_env_path)
         return (
             0
             if provision_app_keys(

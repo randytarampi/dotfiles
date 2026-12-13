@@ -569,6 +569,24 @@ def test_forged_qualification_controls_and_failures_are_refused():
             qualification,
             reversed_order={"runs": 1, "errors": 0, "audio_dropped": 0},
         ),
+        dict(
+            qualification,
+            reversed_order={
+                "runs": 3,
+                "order": "image_audio",
+                "errors": 0,
+                "audio_dropped": 0,
+            },
+        ),
+        dict(
+            qualification,
+            reversed_order={
+                "runs": 3,
+                "order": "audio_image",
+                "errors": -1,
+                "audio_dropped": 0,
+            },
+        ),
     ):
         assert (
             paired_av.allowed({"qualification": broken, "comparison": comparison})
@@ -591,3 +609,16 @@ def test_the_first_pre_paired_backup_is_preserved(tmp_path):
 def test_paired_prompt_does_not_name_a_frequency():
     assert "880" not in paired_av.PAIRED_PROMPT
     assert "660" not in paired_av.PAIRED_PROMPT
+
+
+def test_backup_does_not_touch_a_symlinked_parent(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    cache = real / "media.json"
+    cache.write_text('{"models": {}}')
+    cache.chmod(0o600)
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    with pytest.raises(ValueError):
+        paired_av.backup(link / "media.json")
+    assert not (real / "media.json.lock").exists()

@@ -201,3 +201,16 @@ def test_require_ready_flag_overrides_the_environment(monkeypatch):
     )
 
     assert captured["api_base"] == "http://127.0.0.1:4999"
+
+
+def test_port_range_is_validated_before_provisioning(caplog):
+    with caplog.at_level("ERROR"):
+        assert CONFIGURE.main(["--require-ready", "--port", "0"]) == 1
+        assert CONFIGURE.main(["--require-ready", "--port", "70000"]) == 1
+    assert "between 1 and 65535" in caplog.text
+
+
+def test_port_requires_require_ready():
+    with pytest.raises(SystemExit) as excinfo:
+        CONFIGURE.main(["--port", "4000"])
+    assert excinfo.value.code == 2
