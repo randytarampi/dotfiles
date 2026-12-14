@@ -600,3 +600,129 @@ exit 99
     assert result.returncode == 0, result.stderr
     assert "would run" in result.stdout
     assert not marker.exists()
+
+
+def test_wrapper_fails_when_changed_files_producer_fails(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    head = "a" * 40
+    gh = bin_dir / "gh"
+    gh.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1 $2" == "repo view" ]]; then
+  echo "owner/repo"
+  exit 0
+fi
+if [[ "$*" == *"pulls/1/files"* ]]; then
+  echo "docs/a.md"
+  exit 7
+fi
+if [[ "$*" == *"pulls/1"*"head.sha"* ]]; then
+  echo "$HEAD_SHA"
+  exit 0
+fi
+echo "unexpected gh invocation: $*" >&2
+exit 1
+""",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    body = tmp_path / "body.md"
+    body.write_text(BODY, encoding="utf-8")
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["HEAD_SHA"] = head
+    result = subprocess.run(
+        [
+            "bash",
+            str(REPO_ROOT / "scripts" / "submit-app-review.sh"),
+            "--pr",
+            "1",
+            "--event",
+            "APPROVE",
+            "--reviewer-name",
+            "opencode",
+            "--reviewer-model",
+            "model",
+            "--head-sha",
+            head,
+            "--body-file",
+            str(body),
+            "--dry-run",
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "failed to fetch changed files" in result.stderr
+
+
+def test_wrapper_fails_when_diff_producer_fails(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    head = "a" * 40
+    gh = bin_dir / "gh"
+    gh.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1 $2" == "repo view" ]]; then
+  echo "owner/repo"
+  exit 0
+fi
+if [[ "$1 $2" == "pr diff" ]]; then
+  printf '%s' "$PR_DIFF"
+  exit 7
+fi
+if [[ "$*" == *"pulls/1"*"head.sha"* ]]; then
+  echo "$HEAD_SHA"
+  exit 0
+fi
+echo "unexpected gh invocation: $*" >&2
+exit 1
+""",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    body = tmp_path / "body.md"
+    comments = tmp_path / "comments.json"
+    body.write_text(BODY, encoding="utf-8")
+    comments.write_text(
+        json.dumps([{"path": "docs/a.md", "line": 2, "side": "RIGHT", "body": "x"}]),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["HEAD_SHA"] = head
+    env["PR_DIFF"] = DIFF
+    result = subprocess.run(
+        [
+            "bash",
+            str(REPO_ROOT / "scripts" / "submit-app-review.sh"),
+            "--pr",
+            "1",
+            "--event",
+            "COMMENT",
+            "--reviewer-name",
+            "opencode",
+            "--reviewer-model",
+            "model",
+            "--head-sha",
+            head,
+            "--body-file",
+            str(body),
+            "--comments-file",
+            str(comments),
+            "--dry-run",
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "failed to fetch PR diff" in result.stderr
