@@ -35,6 +35,7 @@ Do not include private transcripts, credentials or fabricated emails. -->
 ## Review disposition
 
 <!-- Blocking findings: fixed with evidence, declined by owner, deferred with follow-up, or still open. Note accepted complexity debt rather than widening the PR. -->
+<!-- Formal review: link the Woofbot review URL/ID and the reviewed head, or state why no formal review was submitted. The App approval is an owner-authority record, not independent verification. -->
 
 ## Risk and handoff
 

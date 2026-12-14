@@ -87,13 +87,24 @@ Set per repo (Settings → Secrets and variables → Actions):
 
 **Identity cutover:** New reviews use `<!-- agent-review:opencode:v2 publisher=opencode-randytarampi-ca head=<SHA> -->`, separate from historical Woofbot-authored `<!-- agent-review:opencode:v2 head=<SHA> -->` comments. Existing Woofbot comments retain their author and remain unchanged; a first dedicated-App review for an already-reviewed head creates one new comment, while subsequent same-head OpenCode requests update that new comment. The manual fix workflow is dotfiles-only and additionally requires Contents write. Configure the App in each downstream repository before promoting its dispatcher change.
 
-## Independent App review (woofbot)
+## Woofbot App review submissions
 
-`.github/workflows/app-review.yml` is a **dispatch-only** workflow that submits one review as the woofbot GitHub App, to qualify a genuinely independent reviewer identity (#267). It mints a short-lived installation token with `actions/create-github-app-token@v3` from Actions variable `WOOFBOT_GITHUB_APP_ID` (default `5638618`) and secret `WOOFBOT_GITHUB_APP_PRIVATE_KEY`, and grants only `pull-requests: write`.
+`.github/workflows/app-review.yml` is a **dispatch-only** workflow that submits one GitHub pull-request review as the Woofbot App. The App is the signing identity; the reviewer name and model are self-reported, and the authenticated dispatcher and run link are recorded separately. An App `APPROVE` is an owner-authority automation record, not proof of independence. The reviewer identity is not a substitute for a separate human reviewer when independence is required.
 
-Inputs are the pull request number, the review event (`COMMENT`, `REQUEST_CHANGES`, `APPROVE`) and the body. It refuses a non-numeric or non-open PR, and refuses to review a pull request authored by the reviewing App itself, so an approval can never be self-issued. It is not triggered by pull request content: a workflow that ran on untrusted PR code while able to mint a reviewer token would hand out that token to the PR.
+The repository ruleset requires **one** approval and dismisses stale reviews on push; the App approval satisfies that gate as the owner-authority record. `can_approve_pull_request_reviews` is disabled so the default `GITHUB_TOKEN` cannot approve. Other PR-write users or apps can still satisfy the ruleset's generic approval; the App is the normal automated approver, not a Woofbot-specific gate.
 
-This records an independent review; it does not gate merges. The repository ruleset currently requires **zero approvals**, so requiring an approval is a separate owner decision. Until that changes, an App approval is evidence, not a merge gate.
+Controls:
+
+- The workflow is enabled only when `WOOFBOT_REVIEW_ENABLED=true`; it requires `github.ref == refs/heads/main` and the original actor and rerun initiator to be `github.repository_owner`.
+- The App key is being moved to environment secrets on `woofbot` (review) and the publisher's existing `model-catalogue-publish` environment; both are restricted to the `main` deployment branch. Until the owner adds those environment secrets and removes the repository copy, `WOOFBOT_REVIEW_ENABLED` stays unset and the review workflow is skipped.
+- Key-bearing actions are SHA-pinned; the default `GITHUB_TOKEN` is read-only; the workflow never checks out or executes PR code.
+- `APPROVE` is refused when the PR changes the review gate's control plane (workflows, payload builder, template, skill, or an executed helper). `COMMENT` and `REQUEST_CHANGES` remain allowed; a human must approve control-plane changes.
+- Head pinning: the workflow checks the current head before and after building/posting, passes an explicit `commit_id`, and fails if the head changes. A push therefore invalidates an earlier approval.
+- Idempotency: the review body carries a marker keyed by PR, head, reviewer and event; a duplicate key is refused.
+
+Inputs: `pr_number`, `event`, `reviewer_name`, `reviewer_model`, `reviewer_model_source`, `head_sha`, `body`, `comments_json`, and optional `idempotency_key`. The body uses `configs/review/app-review-template.md`; changed-line comments are a JSON array in `comments_json`. File-level observations go in the body. File-level comments and thread replies are deferred until the GitHub API path is verified in a sandbox.
+
+The workflow submits one REST review with the body and changed-line comments and an explicit `commit_id`; it reads the submitted review back and verifies the state, commit and current head. Usage since 28 November: 36 PRs and 40 App reviews (37 `APPROVED`, 2 `DISMISSED`, 1 `COMMENTED`), all owner-dispatched. Copilot, Greptile and Qlty comment or run checks; CodeRabbit can request changes. Use GitHub's effective merge decision; the App never dismisses or resolves another reviewer's review or thread.
 
 ## MCP servers in CI
 
@@ -135,6 +146,8 @@ Copilot code review also reads repo instructions (`AGENTS.md`, `REVIEW.md`) nati
 `.github/skills/code-review/SKILL.md` is the committed review rubric (verify-first, blocking-vs-suggestion, evidence rules, conventions). The
   reusable workflow stages a fixed commit and copies the skill into `.opencode/skills/` at runtime (`.opencode/` is
 gitignored). Copilot reads equivalent guidance from repo instructions. Tweak the rubric to match what you care about as a reviewer — it is the single place reviewers get their rubric from.
+
+Submission mechanics are separate from the review method: `configs/skills/woofbot-review/SKILL.md` documents the Woofbot review contract, identity, template and dispatch inputs without changing this rubric.
 
 ## The `free` preset
 

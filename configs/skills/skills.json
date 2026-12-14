@@ -35,6 +35,10 @@
       {
         "name": "inspect-media",
         "source": "local"
+      },
+      {
+        "name": "woofbot-review",
+        "source": "local"
       }
     ]
   }
