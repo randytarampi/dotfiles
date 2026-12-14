@@ -2,7 +2,7 @@
 
 <!-- What changes, why, and which contracts/consumers are affected? Keep one reviewable outcome per PR. -->
 <!-- Issue and live-documentation disposition: state which linked issues reconcile or close on this PR's evidence, which active guides must change, and when. Do not copy the work queue into a roadmap. -->
-<!-- This is a merged-source record only: a green CI run or a COMMENTED review is not issue closure or operational acceptance without owner-host receipts. -->
+<!-- A merged source change, green CI or a COMMENTED review does not itself close an issue: closure requires evidence appropriate to the issue's finite contract or a documented owner-accepted unsupported/no-change outcome. Installed-client and operational acceptance additionally require owner-host receipts. -->
 
 ## Contributors and roles
 
