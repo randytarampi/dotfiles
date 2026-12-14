@@ -34,7 +34,7 @@ PR #480 introduced formal App-authored `COMMENT`, `REQUEST_CHANGES` and `APPROVE
 - `default_workflow_permissions` is `read`; `can_approve_pull_request_reviews` is false; the `woofbot` and `model-catalogue-publish` environments are restricted to `main`.
 - The repository-level `WOOFBOT_GITHUB_APP_PRIVATE_KEY` is retained by owner decision. The environments do not isolate a repository secret; environment-secret migration is deferred. `WOOFBOT_REVIEW_ENABLED` is unset, so the workflow remains disabled until an owner enables it.
 ## Open follow-ups
-### [#478](https://github.com/randytarampi/dotfiles/issues/478) — documentation link/anchor/retired-path guard
+### [#478](https://github.com/randytarampi/dotfiles/issues/478) — documentation link/anchor/retired-path guard (draft [#484](https://github.com/randytarampi/dotfiles/pull/484))
 The follow-up adds a test-level guard for all root and `docs/*.md` links and heading anchors, pins the eight retired consolidation paths to their successor sections, and permits historical references only as immutable `/blob/<40-hex>/...` links. It does not retire the roadmap or delivery ledger.
 ### [#479](https://github.com/randytarampi/dotfiles/issues/479) — tier-detector precedence fixtures (draft [#481](https://github.com/randytarampi/dotfiles/pull/481))
 The follow-up pins the nine documented precedence rows and the probe-versus-selection gates in `scripts/lib/tier_detect.sh` with hermetic stubs. It is a regression guard, not a detector or tier-policy change.
@@ -45,7 +45,7 @@ Draft [#482](https://github.com/randytarampi/dotfiles/pull/482) proposes retirin
 |---|---|
 | #471–#477 | Exact-head PR checks and merged-tree documentation drift/link checks; individual PR evidence remains authoritative. |
 | #480 | `make verify` exit 0; 59 focused tests; 29 current-head checks SUCCESS; Bash 3.2 compatibility covered. |
-| #478 / #479 | #479 draft [#481](https://github.com/randytarampi/dotfiles/pull/481); #478 is still being implemented. No claim is made here before their checks run. |
+| #478 / #479 | Drafts [#484](https://github.com/randytarampi/dotfiles/pull/484) and [#481](https://github.com/randytarampi/dotfiles/pull/481). No claim is made here before their checks run. |
 | Historical retirement | Draft [#482](https://github.com/randytarampi/dotfiles/pull/482) carries the crosswalk; the owner decision and #478 rebase are prerequisites. |
 No host, installed-client, credential, download or live-service acceptance is claimed by this handover.
 ## Review checklist for original implementers
