@@ -297,6 +297,43 @@ def test_classification_report_exposes_candidate_pools_and_speech_services():
     assert "omlx/LFM-STS-1.6B-8bit" not in report["speech_services"]["tts"]
 
 
+def test_solo_prefers_larger_moe_when_config_marks_both_moe():
+    models = [
+        {
+            "name": "Inkling-2-Mini-oQ4h-mtp",
+            "provider": "omlx",
+            "model_type": "vlm",
+            "size_gb": 18.0,
+        },
+        {
+            "name": "Qwen4-35B-A3B-oQ4h-mtp",
+            "provider": "omlx",
+            "model_type": "vlm",
+            "size_gb": 37.0,
+        },
+    ]
+    details = {
+        "Inkling-2-Mini-oQ4h-mtp": {
+            "param_count": 26,
+            "capabilities": ["completion", "thinking", "tools", "vision"],
+            "is_moe": True,
+        },
+        "Qwen4-35B-A3B-oQ4h-mtp": {
+            "param_count": 35,
+            "capabilities": ["completion", "thinking", "tools", "vision"],
+            "is_moe": True,
+        },
+    }
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="omlx": details[name],
+    ):
+        resolved = tier_resolve.resolve_roles_from_list(models)
+
+    assert resolved["solo"] == "omlx/Qwen4-35B-A3B-oQ4h-mtp"
+
+
 def test_loud_council_gamma_resolves_on_small_fleets():
     models = [{"name": "smol-coder:4b", "provider": "ollama", "param_count": 4}]
     details = {
