@@ -38,7 +38,6 @@ this file (or linked from one that is).
 - [ollama-service.md](ollama-service.md) — the Ollama daemon and its environment
 - [optional-inference.md](optional-inference.md) — optional local inference paths
 - [local-service-readiness.md](local-service-readiness.md) — anonymous loopback readiness audit
-- [local-speech-acceptance.md](local-speech-acceptance.md) — STT/TTS acceptance rows
 - [local-utility-models.md](local-utility-models.md) — bounded benchmark ledger for small local models
 
 ## Agents and clients
