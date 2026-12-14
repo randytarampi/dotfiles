@@ -338,3 +338,83 @@ litellm_service_start() {
 }
 
 litellm_service_restart() { litellm_service_start; }
+
+litellm_service_definition_symlinked() {
+  local definition ancestors=()
+  if [[ "$(uname)" == "Darwin" ]]; then
+    definition="$(litellm_service_plist)"
+    ancestors=("$HOME/Library" "$HOME/Library/LaunchAgents")
+  else
+    # Match the writer in run_onchange_15: it always writes under $HOME/.config.
+    definition="$HOME/.config/systemd/user/litellm.service"
+    ancestors=("$HOME/.config" "$HOME/.config/systemd" "$HOME/.config/systemd/user")
+  fi
+  [[ -L "$definition" ]] && return 0
+  local ancestor
+  for ancestor in "${ancestors[@]}"; do
+    [[ -L "$ancestor" ]] && return 0
+  done
+  return 1
+}
+
+litellm_service_definition_port() {
+  local definition
+  if [[ "$(uname)" == "Darwin" ]]; then
+    definition="$(litellm_service_plist)"
+  else
+    definition="$HOME/.config/systemd/user/litellm.service"
+  fi
+  litellm_service_definition_symlinked && return 0
+  [[ -f "$definition" ]] || return 0
+  sed -n 's/.*launch "[^"]*" \([0-9][0-9]*\).*/\1/p' "$definition" | head -1
+}
+
+litellm_service_require_definition() {
+  local configured="${LITELLM_PORT:-4000}" defined definition
+  if [[ "$(uname)" == "Darwin" ]]; then
+    definition="$(litellm_service_plist)"
+  else
+    definition="$HOME/.config/systemd/user/litellm.service"
+  fi
+  if litellm_service_definition_symlinked; then
+    die "LiteLLM service definition path contains a symlink; remove it and run make deploy"
+  fi
+  defined="$(litellm_service_definition_port)"
+  if [[ -z "$defined" ]]; then
+    die "LiteLLM service definition is missing or has no managed port; reinstall it with 'chezmoi state delete-bucket --bucket=scriptState && make deploy' (this re-runs the chezmoi scripts)"
+  fi
+  if [[ "$defined" != "$configured" ]]; then
+    die "LiteLLM service definition was generated for port $defined but LITELLM_PORT is $configured; reinstall it with 'chezmoi state delete-bucket --bucket=scriptState && make deploy'"
+  fi
+}
+
+litellm_now_ms() { python3 -c 'import time; print(int(time.monotonic() * 1000))'; }
+
+# Poll the proxy's own readiness body, not just an HTTP 200 from any listener.
+litellm_wait_ready() {
+  local port="$1" timeout_seconds="${2:-60}" deadline_ms now_ms remaining_ms budget_ms budget_s body
+  deadline_ms=$(($(litellm_now_ms) + timeout_seconds * 1000))
+  while true; do
+    now_ms=$(litellm_now_ms)
+    remaining_ms=$((deadline_ms - now_ms))
+    ((remaining_ms > 0)) || return 1
+    budget_ms=$((remaining_ms < 3000 ? remaining_ms : 3000))
+    budget_s=$(printf '%d.%03d' $((budget_ms / 1000)) $((budget_ms % 1000)))
+    if body="$(curl -fsS --max-time "$budget_s" "http://127.0.0.1:${port}/health/readiness" 2>/dev/null)" &&
+      printf '%s' "$body" | python3 -c 'import json, sys
+try:
+    payload = json.load(sys.stdin)
+except ValueError:
+    raise SystemExit(1)
+raise SystemExit(
+    0
+    if payload.get("status") == "healthy" and payload.get("db") == "connected"
+    else 1
+)'; then
+      if (($(litellm_now_ms) <= deadline_ms)); then return 0; fi
+    fi
+    now_ms=$(litellm_now_ms)
+    remaining_ms=$((deadline_ms - now_ms))
+    if ((remaining_ms > 1000)); then sleep 1; fi
+  done
+}

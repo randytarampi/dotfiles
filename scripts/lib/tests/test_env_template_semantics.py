@@ -27,8 +27,10 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # Refreshed for the LiteLLM 1.108.26 and Open WebUI 0.14.0 pin bumps.
 # 2026-12-11: removed the Idea and Xcode MCP registration lanes.
 # 2026-12-12: added the opt-in retired MCP cleanup gate.
+# 2026-12-13: added the commented, default-off DOTFILES_USE_DIRECT_MEDIA_FALLBACK
+# gate for the gated direct-local speech route when the gateway serves none (#451).
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "236324225b45168f8e4c57e277bafdd8071d775087c7b6c1ab1db35f3d05191f"
+    "12aa55e813a460629bf7fbe848eda380a6cb8abd44d24e8128d203393406f561"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 

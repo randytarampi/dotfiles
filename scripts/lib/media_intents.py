@@ -8,6 +8,7 @@ endpoint, and only dispatches vision/acoustic models that passed qualification.
 import dataclasses
 import io
 import math
+import re
 import os
 import shutil
 import subprocess  # nosec B404 - fixed argv lists, no shell
@@ -17,6 +18,7 @@ from pathlib import Path
 
 import media_probe
 import media_routes
+import paired_av
 from local_engines import local_endpoint_for
 
 DEFAULT_WINDOW_S = 30.0
@@ -408,7 +410,17 @@ def _acoustic_offsets(window, count):
     return offsets
 
 
-def _plan(path, kind, window, routes, *, intent, vision_frames, acoustic_samples):
+def _plan(
+    path,
+    kind,
+    window,
+    routes,
+    *,
+    intent,
+    vision_frames,
+    acoustic_samples,
+    paired=False,
+):
     vision = _best_route(routes.vision)
     acoustic = _best_route(routes.acoustic)
     stt = getattr(routes, "stt", None)
@@ -427,12 +439,19 @@ def _plan(path, kind, window, routes, *, intent, vision_frames, acoustic_samples
         "limitations": [],
     }
     if window is not None:
+        offsets = _acoustic_offsets(window, acoustic_samples)
         if intent in ("vision", "av"):
-            plan["planned"]["vision_timestamps"] = _vision_timestamps(
-                window, vision_frames
-            )
+            if paired:
+                plan["planned"]["paired_av"] = True
+                plan["planned"]["vision_timestamps"] = [
+                    round(window.start + offset + length / 2, 3)
+                    for offset, length in offsets
+                ]
+            else:
+                plan["planned"]["vision_timestamps"] = _vision_timestamps(
+                    window, vision_frames
+                )
         if intent in ("acoustics", "av"):
-            offsets = _acoustic_offsets(window, acoustic_samples)
             plan["planned"]["acoustic_samples"] = [
                 [
                     round(window.start + offset, 3),
@@ -472,15 +491,88 @@ def plan_inspection(
     window = None
     if kind != "image":
         window = plan_window(probe_duration(path), start=start, duration_s=duration_s)
+    routes = media_routes.resolve_media_routes(now=now, cache_path=cache_path)
+    paired = False
+    if intent == "av":
+        vision = _pick(routes.vision)
+        acoustic = _pick(routes.acoustic)
+        if (
+            vision is not None
+            and acoustic is not None
+            and (vision.provider, vision.model) == (acoustic.provider, acoustic.model)
+        ):
+            record = paired_av.load(
+                cache_path, vision.provider, vision.model, vision.endpoint
+            )
+            paired = paired_av.allowed(record)
     return _plan(
         path,
         kind,
         window,
-        media_routes.resolve_media_routes(now=now, cache_path=cache_path),
+        routes,
         intent=intent,
         vision_frames=vision_frames,
         acoustic_samples=acoustic_samples,
+        paired=paired,
     )
+
+
+PAIRED_REFUSALS = ("cannot determine", "can't determine", "unable to determine")
+PAIRED_MISSING_VISUAL = (
+    "cannot see",
+    "can't see",
+    "unable to see",
+    "no image",
+    "image is missing",
+    "image unavailable",
+    "no visual input",
+    "visual input is missing",
+    "no image provided",
+    "image is not provided",
+    "the image was not provided",
+    "image was not provided",
+    "cannot access the image",
+)
+PAIRED_MISSING_AUDIO = (
+    "cannot hear",
+    "can't hear",
+    "unable to hear",
+    "no audio provided",
+    "audio is missing",
+    "audio unavailable",
+    "no input audio",
+    "no audio was provided",
+    "audio was not provided",
+)
+
+
+def _paired_observations(text):
+    """Return (visual, audio) only when both labelled arms are present."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    visual = re.search(r"(?is)\bvisual\s*:\s*(.+?)(?=\n\s*(?:audio|sound)\s*:|$)", text)
+    audio = re.search(r"(?is)\b(?:audio|sound)\s*:\s*(.+)$", text)
+    if not visual or not audio:
+        return None
+    visual_text = visual.group(1).strip()
+    audio_text = audio.group(1).strip()
+    if not visual_text or not audio_text:
+        return None
+    visual_lower = visual_text.lower()
+    audio_lower = audio_text.lower()
+    if any(marker in visual_lower for marker in PAIRED_REFUSALS):
+        return None
+    if any(marker in visual_lower for marker in PAIRED_MISSING_VISUAL):
+        return None
+    if any(marker in audio_lower for marker in PAIRED_REFUSALS):
+        return None
+    if any(marker in audio_lower for marker in PAIRED_MISSING_AUDIO):
+        return None
+    return visual_text, audio_text
+
+
+def _paired_answer_ok(text):
+    return _paired_observations(text) is not None
 
 
 def inspect_media(
@@ -507,6 +599,25 @@ def inspect_media(
     if kind != "image":
         window = plan_window(probe_duration(path), start=start, duration_s=duration_s)
     routes = media_routes.resolve_media_routes(now=now, cache_path=cache_path)
+    paired_route = None
+    paired_record = None
+    if intent == "av":
+        vision_choice = _pick(routes.vision)
+        acoustic_choice = _pick(routes.acoustic)
+        if (
+            vision_choice is not None
+            and acoustic_choice is not None
+            and (vision_choice.provider, vision_choice.model)
+            == (acoustic_choice.provider, acoustic_choice.model)
+        ):
+            paired_record = paired_av.load(
+                cache_path,
+                vision_choice.provider,
+                vision_choice.model,
+                vision_choice.endpoint,
+            )
+            if paired_av.allowed(paired_record):
+                paired_route = vision_choice
     plan = _plan(
         path,
         kind,
@@ -515,6 +626,7 @@ def inspect_media(
         intent=intent,
         vision_frames=vision_frames,
         acoustic_samples=acoustic_samples,
+        paired=paired_route is not None,
     )
     if dry_run:
         return plan
@@ -576,6 +688,15 @@ def inspect_media(
                 audio_error = str(exc)
                 result["ok"] = False
                 result["limitations"].append(f"Audio extraction failed: {audio_error}")
+        serve_paired = bool(
+            paired_route is not None
+            and needs_vision
+            and needs_acoustics
+            and window is not None
+            and audio_error is None
+            and wav_bytes is not None
+            and bool(acoustic_offsets)
+        )
         if serve_dialogue and audio_error is None:
             try:
                 if stt_route.kind == "http":
@@ -609,7 +730,7 @@ def inspect_media(
                 "segments": [],
                 "error": audio_error,
             }
-        if needs_vision and vision_route is not None:
+        if not serve_paired and needs_vision and vision_route is not None:
             timestamps = (
                 [] if kind == "image" else _vision_timestamps(window, vision_frames)
             )
@@ -660,7 +781,133 @@ def inspect_media(
                 )
                 if not description:
                     result["ok"] = False
-        if serve_acoustics and audio_error is None and wav_bytes is not None:
+        if serve_paired:
+            result["paired_av"] = {
+                "provider": paired_route.provider,
+                "model": paired_route.model,
+                "revision": paired_av.PROBE_REVISION,
+            }
+            for index, (offset, length) in enumerate(acoustic_offsets):
+                sample = slice_wav(wav_bytes, offset, length)
+                actual_length = _wav_seconds(sample) if len(sample) > 44 else 0
+                if actual_length <= 0:
+                    if vision_route is not None:
+                        frame_timestamp = window.start + offset + length / 2
+                        try:
+                            frame = extract_frame(
+                                path,
+                                frame_timestamp,
+                                workdir / f"paired-vision-{index}.png",
+                            )
+                        except MediaRuntimeError as exc:
+                            result["ok"] = False
+                            result["limitations"].append(
+                                f"Paired frame extraction failed at {frame_timestamp:.1f}s: {exc}"
+                            )
+                        else:
+                            _, body = media_probe.build_image_request(
+                                vision_route.endpoint,
+                                vision_route.model,
+                                frame.read_bytes(),
+                                VISION_PROMPT,
+                                max_tokens=300,
+                                thinking_off=(vision_route.provider == "omlx"),
+                            )
+                            description, error = media_probe.chat_text(
+                                vision_route.endpoint,
+                                body,
+                                transport=transport,
+                                api_key_env=_auth_env(vision_route.provider),
+                            )
+                            result["vision"].append(
+                                {
+                                    "timestamp": round(frame_timestamp, 3),
+                                    "provider": vision_route.provider,
+                                    "model": vision_route.model,
+                                    "state": "served" if description else "failed",
+                                    "description": description,
+                                    "error": error,
+                                }
+                            )
+                            if not description:
+                                result["ok"] = False
+                    result["acoustics"].append(
+                        {
+                            "start": round(window.start + offset, 3),
+                            "end": round(window.start + offset, 3),
+                            "provider": paired_route.provider,
+                            "model": paired_route.model,
+                            "state": "uncovered",
+                            "description": None,
+                            "error": "no audio available in this window",
+                        }
+                    )
+                    result["ok"] = False
+                    continue
+                midpoint = (
+                    window.start
+                    + offset
+                    + (actual_length / 2 if actual_length > 0 else length / 2)
+                )
+                try:
+                    frame = extract_frame(
+                        path, midpoint, workdir / f"paired-{index}.png"
+                    )
+                except MediaRuntimeError as exc:
+                    result["ok"] = False
+                    result["limitations"].append(
+                        f"Paired frame extraction failed at {midpoint:.1f}s: {exc}"
+                    )
+                    continue
+                url, body = paired_av.build_request(
+                    paired_route.endpoint,
+                    paired_route.model,
+                    frame.read_bytes(),
+                    sample,
+                    prompt=paired_av.AV_PROMPT,
+                )
+                text, error = media_probe.chat_text(
+                    paired_route.endpoint,
+                    body,
+                    transport=transport,
+                    api_key_env=_auth_env(paired_route.provider),
+                )
+                observations = _paired_observations(text)
+                state = "served" if observations else "failed"
+                visual_text, audio_text = observations or (text, text)
+                result["vision"].append(
+                    {
+                        "timestamp": round(midpoint, 3),
+                        "provider": paired_route.provider,
+                        "model": paired_route.model,
+                        "state": state,
+                        "description": visual_text,
+                        "error": error,
+                    }
+                )
+                result["acoustics"].append(
+                    {
+                        "start": round(window.start + offset, 3),
+                        "end": round(window.start + offset + max(actual_length, 0), 3),
+                        "provider": paired_route.provider,
+                        "model": paired_route.model,
+                        "state": state,
+                        "description": audio_text,
+                        "error": error,
+                    }
+                )
+                if state != "served":
+                    result["ok"] = False
+            result["limitations"].append(
+                "Paired AV observations come from one image+audio request per "
+                "acoustic sample; the image-before-audio order was qualified."
+            )
+        if (
+            not serve_paired
+            and serve_acoustics
+            and audio_error is None
+            and wav_bytes is not None
+        ):
             for offset, length in acoustic_offsets:
                 sample = slice_wav(wav_bytes, offset, length)
                 actual_length = _wav_seconds(sample) if len(sample) > 44 else 0
@@ -702,7 +949,7 @@ def inspect_media(
                 )
                 if not description:
                     result["ok"] = False
-    if intent == "av":
+    if intent == "av" and paired_route is None:
         result["limitations"].append(
             "Audio and visual observations come from separate samples of the same "
             "window; they are not frame-accurate alignment."

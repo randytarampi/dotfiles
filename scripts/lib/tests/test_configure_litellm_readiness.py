@@ -406,7 +406,7 @@ def test_require_ready_dry_run_is_rejected_before_any_work(tmp_path):
 def test_orchestration_order_and_failure_guards_are_present():
     wrapper = (ROOT / "scripts/configure-all.sh").read_text()
     template = (ROOT / ".chezmoiscripts/run_onchange_15-litellm.sh.tmpl").read_text()
-    assert wrapper.index("health/readiness") < wrapper.index(
+    assert wrapper.index("litellm_wait_ready") < wrapper.index(
         '"$SCRIPT_DIR/configure-opencode.py"'
     )
     wrapper_lifecycle = wrapper[
@@ -417,17 +417,27 @@ def test_orchestration_order_and_failure_guards_are_present():
     assert wrapper_lifecycle.index(
         "configure-litellm-venv.py"
     ) < wrapper_lifecycle.index("litellm_service_restart")
+    assert wrapper_lifecycle.index("--config-only") < wrapper_lifecycle.index(
+        "litellm_service_restart"
+    )
+    assert wrapper_lifecycle.index("litellm_service_require_definition") < (
+        wrapper_lifecycle.index("litellm_service_restart")
+    )
+    assert wrapper_lifecycle.count("litellm_wait_ready") == 2
     assert wrapper_lifecycle.index("--require-ready") < wrapper.index(
         '"$SCRIPT_DIR/configure-opencode.py"'
     )
-    assert template.index("health/readiness") < template.index(
+    assert template.index("litellm_wait_ready") < template.index(
         '"$CONFIGURE_SCRIPT" --require-ready'
     )
     assert template.count('"$CONFIGURE_SCRIPT" --require-ready') == 1
+    assert template.index("--config-only") < template.index("litellm_service_start")
+    assert template.count("litellm_service_require_definition") == 2
     assert "step_skipped litellm" in wrapper_lifecycle
     assert 'if [[ "$COMMON_DRY_RUN" == "1" ]]' in wrapper_lifecycle
     assert "systemctl --user restart litellm.service" in wrapper_lifecycle
-    assert template.count("for _ in {1..30}") == 2
+    assert template.count("litellm_wait_ready") == 2
+    assert template.count("for _ in {1..30}") == 0
 
 
 def test_provisioning_second_pass_is_byte_stable(tmp_path, monkeypatch):

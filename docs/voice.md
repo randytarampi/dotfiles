@@ -11,7 +11,7 @@ OpenCode voice support is provided by [`@renjfk/opencode-voice`](https://github.
 - **TUI-only**: The plugin only hooks into the TUI, not the desktop app or VSCode extension
 - **Configured in `cli.json`** (OpenCode v2's global TUI-client-only plugin file): written by `configure-opencode-voice.py`; the manifest-driven spec lives in `cli_plugins` in `configs/opencode/opencode-plugins.json`, and tier options are attached by the writer
 - **Tier-aware**: Voice LLM endpoint and STT backend are selected based on the active preset
-- **Gateway-first speech**: When `DOTFILES_USE_LITELLM_PROXY=1` and the gateway serves an audio model, STT uses the LiteLLM route (`omlx/Qwen3-ASR-1.7B-8bit` on this host) with the scoped client key. Direct oMLX/Ollama and OpenAI Whisper are fallbacks used only when proxying is disabled or no served audio route exists. Paseo and Open WebUI are gateway-first, but **do not** currently fall back to direct audio with proxy mode enabled: they require their own qualified route evidence. OpenCode voice TTS remains local Piper because the plugin ignores HTTP TTS.
+- **Gateway-first speech**: When `DOTFILES_USE_LITELLM_PROXY=1` and the gateway serves an audio model, STT uses the LiteLLM route (`omlx/Qwen3-ASR-1.7B-8bit` on this host) with the scoped client key. Direct oMLX/Ollama and OpenAI Whisper are fallbacks used only when proxying is disabled or no served audio route exists. Paseo and Open WebUI are gateway-first; when the gateway serves no speech route, complete evidence (fetched served inventory and generated-config ledger) plus `DOTFILES_USE_DIRECT_MEDIA_FALLBACK=1` selects the qualified direct oMLX route with the engine key, while the default gate of `0` refuses and names the gate. Errors, unknown inventories and unreachable engines never authorise that fallback (see [#451](https://github.com/randytarampi/dotfiles/issues/451)). OpenCode voice TTS remains local Piper because the plugin ignores HTTP TTS.
 
 ---
 
@@ -26,7 +26,7 @@ Two transition guarantees:
 
 Voice capture submits speech immediately to STT; unlike the editable v1 composer flow, there is no pending transcript to edit before submission. This describes submission timing only, not verified cancellation or optional TTS behaviour.
 
-Gateway-first routing applies before the backend column below: when proxy mode is enabled and the gateway serves an audio model, that route wins. The table describes the fallback when no gateway audio route is available.
+Gateway-first routing applies before the backend column below: when proxy mode is enabled and the gateway serves an audio model, that route wins. The table describes the routes used when proxying is disabled or, with `DOTFILES_USE_DIRECT_MEDIA_FALLBACK=1`, when the gateway serves no speech route; the default gate refuses instead of silently switching engines. Turning the gate off after a direct fallback does not silently rewrite saved adapters: Paseo refuses to replace a differing private `dotfiles-voice.env`, and Open WebUI reports the refusal and leaves its owned audio settings for owner reconciliation rather than restoring a credential it no longer holds. Remove or reconcile the owned audio settings deliberately. The shared route decision covers Paseo and Open WebUI speech; OpenCode's voice plugin keeps its own local Piper path and is outside this fallback.
 
 | Tier | Voice LLM | STT Backend |
 |------|-----------|-------------|
