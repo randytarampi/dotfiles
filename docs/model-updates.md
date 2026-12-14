@@ -123,6 +123,14 @@ flowchart LR
 > - Not running `make check-hashes` after adding config inputs.
 > - Treating a checked-in allowlist, an unauthenticated 401/403, or a model-list entry as proof that an inference request works. A successful catalogue check proves membership only; test a harmless request (including image input for observer candidates) before calling a model usable.
 
+## Local utility and decision-model qualification
+
+Do not promote a lightweight model because its filename, advertised size or an offline score looks promising. Identify an actual invoking consumer first (for example Paseo metadata through its Pi-local orchestrator or a separately configured Hermes auxiliary task). Reuse `scripts/lib/local_engines.py`, the shared tier registry and `local-service-readiness.md`; do not create a second model registry, generic decision daemon or cloud fallback for a local-only operation. A typed `/v1/decisions` endpoint must not be treated as Chat Completions without inspecting the installed client and server contracts.
+
+`python3 scripts/summarize-local-utility-benchmarks.py --results /path/to/redacted-results.json` is an **offline summarizer**, not a benchmark runner. It reads at most 1 MiB of deliberate nonsymlink JSON, rejects unexpected fields and oversized/multiline labels, sends no requests, stores no result and marks every candidate `NOT_AUTO_PROMOTED`. Input records include `device`, `model`, `task`, `latency_ms`, `peak_gb`, `passed`, `network_egress` and `provenance` (such as `synthetic` or `owner-reported`). The summarizer does **not** independently certify the supplied latency, correctness or egress claims; never mix provenance categories as though they were equivalent measurements.
+
+For a real candidate, measure short metadata tasks, structured JSON and tool-dispatch tasks under 4K/8K/16K inputs; include cold/warm starts, cache retention, 1–2 concurrent consumers, thinking-token overhead, effective memory, model-unavailable/timeout cases and explicit network-egress evidence. Compare both direct-local and LiteLLM routes only where the actual consumer supports both. Require readback and rollback before changing a real model selection. [#223](https://github.com/randytarampi/dotfiles/issues/223) closed on 9 November 2026 with an **owner-accepted no-change decision** after limited synthetic-prompt benchmarks; their individual figures are historical observations in that issue, not currently qualified replacements. Reopen only for a concrete new consumer and decisive measured benefit.
+
 ## Verification
 
 1. Run `make check-slim-invariants` for offline registry and tier-doc consistency, then `make check-model-drift` for live evidence. Use `python3 scripts/check-model-drift.py --json` to inspect endpoint-scoped `MATCH`, `MISSING` and `UNKNOWN` outcomes; if every required credential is available, add `--require-complete`. A default exit 0 with unknown endpoints is **not** a complete provider audit.
