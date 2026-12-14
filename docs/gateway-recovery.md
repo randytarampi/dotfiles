@@ -106,5 +106,5 @@ or isolated host** — never the primary gateway:
 5. Success criterion: a working authenticated model listing **and one previously working client request** within a *provisional* **15-minute target**; measure and revise the target from the rehearsal. No AI agent, bot credential or full redeploy. Record recovery failures honestly.
 
 Record the result as a receipt per
-[bootstrap-acceptance-receipts.md](clean-bootstrap.md#bootstrap-acceptance-receipts) and link it
+[Bootstrap acceptance receipts](clean-bootstrap.md#bootstrap-acceptance-receipts) and link it
 from the roadmap. Until then this document is a hypothesis with steps attached.
