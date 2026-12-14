@@ -42,6 +42,7 @@ check() {
   for signal in "$@"; do
     case "$signal" in CLI_CODEX=1) case_path="$TMP/codex:$case_path" ;; CLI_CLAUDE=1) case_path="$TMP/claude:$case_path" ;; esac
   done
+  # shellcheck disable=SC2016
   env -i PATH="$case_path" HOME="$TMP" "$@" bash -c 'source "$1"; info() { :; }; detect_tier TEST_OVERRIDE; printf "%s" "$TIER"' _ "$DETECTOR" >"$TMP/result"
   actual="$(cat "$TMP/result")"
   if [ "$actual" != "$expected" ]; then
