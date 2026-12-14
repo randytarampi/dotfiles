@@ -44,9 +44,10 @@ Draft [#482](https://github.com/randytarampi/dotfiles/pull/482) proposes retirin
 | Change | Evidence |
 |---|---|
 | #471–#477 | Exact-head PR checks and merged-tree documentation drift/link checks; individual PR evidence remains authoritative. |
+| #483 | This handover; 29 current-head checks SUCCESS at the pre-edit head; re-run after any further edit. |
 | #480 | `make verify` exit 0; 59 focused tests; 29 current-head checks SUCCESS; Bash 3.2 compatibility covered. |
-| #478 / #479 | Drafts [#484](https://github.com/randytarampi/dotfiles/pull/484) and [#481](https://github.com/randytarampi/dotfiles/pull/481). No claim is made here before their checks run. |
-| Historical retirement | Draft [#482](https://github.com/randytarampi/dotfiles/pull/482) carries the crosswalk; the owner decision and #478 rebase are prerequisites. |
+| #478 / #479 | Drafts [#484](https://github.com/randytarampi/dotfiles/pull/484) and [#481](https://github.com/randytarampi/dotfiles/pull/481); focused tests 17 and 27 passed, and each had 29 current-head checks SUCCESS. |
+| Historical retirement | Draft [#482](https://github.com/randytarampi/dotfiles/pull/482) carries the crosswalk; 29 current-head checks SUCCESS. The owner decision and #478 rebase remain prerequisites. |
 No host, installed-client, credential, download or live-service acceptance is claimed by this handover.
 ## Suggested review and approval order
 1. [#484](https://github.com/randytarampi/dotfiles/pull/484) — the #478 link/anchor/retired-path guard; it is the base for retirement checks.
