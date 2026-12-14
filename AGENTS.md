@@ -308,7 +308,7 @@ Reply in the language and register the conversation is using. English prose uses
 | [docs/meridian.md](docs/meridian.md) | Meridian proxy, SDK feature toggles, Sonnet context tier, OpenCode/Meridian context sync |
 | [docs/voice.md](docs/voice.md) | Voice plugin, tier-aware STT/TTS, dependencies, model defaults, config locations |
 | [docs/junie.md](docs/junie.md) | Junie model groups ↔ Oh My OpenCode sync, mapping rules, temperature overrides, deployment |
-| [docs/multiplexer.md](docs/multiplexer.md) | tmux/zellij side-by-side editing with OpenCode, configuration, launching, prerequisites |
+| [docs/opencode.md](docs/opencode.md#multiplexer) | OpenCode installation, v2 service, ACP, plugins, and tmux/zellij multiplexer configuration |
 | [docs/dcp.md](docs/dcp.md) | Context compaction thresholds, OpenCode config paths |
 | [docs/adding.md](docs/adding.md) | Adding a new tier, an MCP server, configure script, gate, or hash trigger |
 | [docs/orchestration.md](docs/orchestration.md) | Three-layer architecture, script inventory, gates, dependency ordering, troubleshooting |

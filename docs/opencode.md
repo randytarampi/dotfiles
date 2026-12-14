@@ -110,3 +110,11 @@ The OpenCode `@observer` lane routes through the LiteLLM proxy using the role mo
 - **Install**: `opencode plugin add @cheesecodestudio/opencode-tokenscope-v2@latest` (canonical plugin manifest; no `--global` under the v2 warm install flow)
 - **Usage**: Token usage/cost surfaces in the TUI — the v2 package's exact command surface is unverified until machine validation; current docs carry the `/tokenscope` name forward
 - **Config**: Added to the `plugins` array in `opencode.json` by `scripts/configure-opencode.py`
+
+## Multiplexer
+
+OMO-Slim supports `tmux` and `zellij` side-by-side panes. The canonical `multiplexer` settings live in [the OMO-Slim registry](../configs/opencode/oh-my-opencode-slim.json): `type` selects `auto`, `tmux`, `zellij` or `none`; `layout` selects the pane arrangement; `main_pane_size` controls the main pane percentage. The repository's shell wrapper lives in [`dot_dotfiles/shell/aliases.sh`](../dot_dotfiles/shell/aliases.sh).
+
+On current OpenCode v2, run `opencode` inside `tmux` or `zellij` normally. The wrapper does **not** inject the removed v1 TUI `--port` option for v2; subcommands such as `opencode models`, `opencode serve` and `opencode run` are passed through. Its legacy `OPENCODE_PORT` branch applies to detected v1 interactive invocations only. The separate v2 web service uses `opencode serve --port` under its managed service supervisor; do not conflate that supported server flag with the retired TUI flag.
+
+Install or verify the applicable multiplexer via the package manifests. To change the pane layout or multiplexer selection, edit `configs/opencode/oh-my-opencode-slim.json` and regenerate using `scripts/configure-opencode.py` through the normal gated configuration workflow. Check the effective generated config and an actual pane session; a JSON value alone does not prove editor or terminal integration.
