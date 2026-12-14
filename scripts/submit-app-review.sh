@@ -132,12 +132,13 @@ current_head="$(gh api "repos/${repo}/pulls/${pr}" --jq '.head.sha')"
 [[ "$current_head" == "$head_sha" ]] || die "stale head: requested ${head_sha}, current ${current_head}"
 
 changed_files_source=""
-changed_files_pid=""
 if [[ "$event" == "APPROVE" && -z "$changed_files_file" ]]; then
-  exec {changed_files_fd}< <(gh api --paginate "repos/${repo}/pulls/${pr}/files?per_page=100" \
-    --jq '.[] | .filename, (.previous_filename // empty)')
-  changed_files_pid=$!
-  changed_files_source="/dev/fd/${changed_files_fd}"
+  if ! changed_files_text="$(gh api --paginate "repos/${repo}/pulls/${pr}/files?per_page=100" \
+    --jq '.[] | .filename, (.previous_filename // empty)')"; then
+    fail "failed to fetch changed files"
+  fi
+  exec 8<<<"$changed_files_text"
+  changed_files_source="/dev/fd/8"
 fi
 
 comments_json="[]"
@@ -147,11 +148,12 @@ fi
 body="$(cat "$body_file")"
 
 diff_source=""
-diff_pid=""
 if [[ "$comments_json" != "[]" ]]; then
-  exec {diff_fd}< <(gh pr diff "$pr" --repo "$repo")
-  diff_pid=$!
-  diff_source="/dev/fd/${diff_fd}"
+  if ! diff_text="$(gh pr diff "$pr" --repo "$repo")"; then
+    fail "failed to fetch PR diff"
+  fi
+  exec 9<<<"$diff_text"
+  diff_source="/dev/fd/9"
 fi
 
 args=(
@@ -171,9 +173,6 @@ args=(
 [[ -z "$diff_source" ]] || args+=(--diff-file "$diff_source")
 
 python3 scripts/app-review-payload.py "${args[@]}"
-
-[[ -z "$changed_files_pid" ]] || wait "$changed_files_pid" || fail "failed to fetch changed files"
-[[ -z "$diff_pid" ]] || wait "$diff_pid" || fail "failed to fetch PR diff"
 
 if [[ "$dry_run" -eq 1 ]]; then
   echo "would run: gh workflow run app-review.yml"
