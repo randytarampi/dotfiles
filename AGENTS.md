@@ -2,7 +2,7 @@
 
 > **This is the authoritative repository policy.** Prefer the smallest independently verifiable change that satisfies the agreed contract. Address related defects necessary for correctness; defer unrelated improvements. See `configs/review/code-review-prompt.md` for blocking/advisory findings and dispositions. For human-facing quick start, commands, and package management, see `README.md`. For deep reference material, see the `docs/` directory.
 >
-> **Evidence tiers and reconciliation:** a merged PR, green CI and `COMMENTED` reviews record source evidence only; issue closure and operational acceptance need owner-host receipts, and finishing a multi-PR tranche includes reconciling linked issues and affected live documentation with evidence in the same cycle. See [Source merge versus operational acceptance](docs/conventions.md#source-merge-versus-operational-acceptance). Direct-to-`main` pushes are the documented exception, not the routine path: recorded incident rationale, a focused failing/repaired test where feasible, and green post-push CI.
+> **Evidence tiers and reconciliation:** a merged PR, green CI and `COMMENTED` reviews record source evidence only; issue closure requires evidence appropriate to the finite issue contract or a documented owner-accepted unsupported/no-change outcome; installed-client/operational acceptance requires owner-host receipts, and finishing a multi-PR tranche includes reconciling linked issues and affected live documentation with evidence in the same cycle. See [Source merge versus operational acceptance](docs/conventions.md#source-merge-versus-operational-acceptance). Direct-to-`main` pushes are the documented exception, not the routine path: recorded incident rationale, a focused failing/repaired test where feasible, and green post-push CI.
 
 ## Contribution attribution
 
@@ -319,7 +319,8 @@ Reply in the language and register the conversation is using. English prose uses
 | [docs/agentic-review.md](docs/agentic-review.md) | Agentic PR review GitHub Actions (OpenCode/Junie/Gemini/Copilot), labels, mentions, CI MCP, codegraph caching, free preset |
 | [docs/cortex.md](docs/cortex.md) | Snowflake Cortex Code specialist, MCP, ACP, and skills |
 | [docs/capability-matrix.md](docs/capability-matrix.md) | Per-tool providers, MCP, ACP, skills, presets, guidance, Meridian, and local fallback support |
-| [docs/modernization-roadmap.md](docs/modernization-roadmap.md) | Current program/status crosswalk during transition; retire only after evidence, links and tests migrate |
+| [docs/modernization-roadmap.md](docs/modernization-roadmap.md) | Current transitional program/status crosswalk; retire only after evidence, links and tests migrate |
+| [docs/delivery-ledger-2026-11.md](docs/delivery-ledger-2026-11.md) | Legacy November delivery and acceptance provenance; bounded corrections only, pending retirement |
 | [docs/chat-frontend.md](docs/chat-frontend.md) | Unified multi-provider chat frontend (Open WebUI, implemented) — reconciler, deployment wiring, maintenance guidance |
 | [docs/hardware-acceptance.md](docs/hardware-acceptance.md) | Self-hosted runner threat model, GO/NO-GO checklist and the event-contract rule; nothing registered |
 | [docs/gateway-recovery.md](docs/gateway-recovery.md) | Recovering the local AI stack from a stock terminal; rehearsal NOT RUN |

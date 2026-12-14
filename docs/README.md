@@ -21,7 +21,7 @@ this file (or linked from one that is).
 - [conventions.md](conventions.md) — CLI contract, env taxonomy, Markdown rules, base-URL overrides
 - [orchestration.md](orchestration.md) — three-layer architecture, script inventory, gates
 - [adding.md](adding.md) — adding a tier, MCP server, configure script, gate or hash trigger
-- [modernization-roadmap.md](modernization-roadmap.md) — live contract, current programme, open decisions
+- [modernization-roadmap.md](modernization-roadmap.md) — current transitional program/status crosswalk; open work is owned by GitHub issues
 - [telemetry.md](telemetry.md) — per-tool telemetry opt-outs and the fleet registry
 
 ## Models and routing
