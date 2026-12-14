@@ -55,9 +55,6 @@ this file (or linked from one that is).
 - [chatgpt-desktop.md](chatgpt-desktop.md) — Codex inside ChatGPT Desktop, and its limits
 - [claude-desktop.md](claude-desktop.md) — Claude Desktop gateway route
 - [unmanaged-clients.md](unmanaged-clients.md) — Cursor, Gemini CLI, Cowork, VS Code Copilot
-- [copilot-cli-gateway-acceptance.md](copilot-cli-gateway-acceptance.md) — Copilot CLI acceptance (unsupported)
-- [cursor-gateway-acceptance.md](cursor-gateway-acceptance.md) — Cursor acceptance (unsupported)
-- [vscode-gateway-acceptance.md](vscode-gateway-acceptance.md) — VS Code acceptance
 
 ## Services, remote access and memory
 
