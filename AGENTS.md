@@ -2,7 +2,7 @@
 
 > **This is the authoritative repository policy.** Prefer the smallest independently verifiable change that satisfies the agreed contract. Address related defects necessary for correctness; defer unrelated improvements. See `configs/review/code-review-prompt.md` for blocking/advisory findings and dispositions. For human-facing quick start, commands, and package management, see `README.md`. For deep reference material, see the `docs/` directory.
 >
-> **Evidence tiers and reconciliation:** a merged PR, green CI and `COMMENTED` reviews record source evidence only; issue closure and operational acceptance need owner-host receipts, and finishing a multi-PR tranche includes reconciling linked issues and `docs/modernization-roadmap.md` with evidence in the same cycle. See [Source merge versus operational acceptance](docs/conventions.md#source-merge-versus-operational-acceptance). Direct-to-`main` pushes are the documented exception, not the routine path: recorded incident rationale, a focused failing/repaired test where feasible, and green post-push CI.
+> **Evidence tiers and reconciliation:** a merged PR, green CI and `COMMENTED` reviews record source evidence only; issue closure and operational acceptance need owner-host receipts, and finishing a multi-PR tranche includes reconciling linked issues and affected live documentation with evidence in the same cycle. See [Source merge versus operational acceptance](docs/conventions.md#source-merge-versus-operational-acceptance). Direct-to-`main` pushes are the documented exception, not the routine path: recorded incident rationale, a focused failing/repaired test where feasible, and green post-push CI.
 
 ## Contribution attribution
 
@@ -320,8 +320,6 @@ Reply in the language and register the conversation is using. English prose uses
 | [docs/cortex.md](docs/cortex.md) | Snowflake Cortex Code specialist, MCP, ACP, and skills |
 | [docs/capability-matrix.md](docs/capability-matrix.md) | Per-tool providers, MCP, ACP, skills, presets, guidance, Meridian, and local fallback support |
 | [docs/chat-frontend.md](docs/chat-frontend.md) | Unified multi-provider chat frontend (Open WebUI, implemented) — reconciler, deployment wiring, maintenance guidance |
-| [docs/modernization-roadmap.md](docs/modernization-roadmap.md) | Live contract, current programme and open decisions. Historical delivery evidence is not kept here |
-| [docs/delivery-ledger-2026-11.md](docs/delivery-ledger-2026-11.md) | Dated delivery, merge and acceptance evidence moved out of the roadmap; preserved verbatim, not a live plan |
 | [docs/hardware-acceptance.md](docs/hardware-acceptance.md) | Self-hosted runner threat model, GO/NO-GO checklist and the event-contract rule; nothing registered |
 | [docs/gateway-recovery.md](docs/gateway-recovery.md) | Recovering the local AI stack from a stock terminal; rehearsal NOT RUN |
 | [docs/web-chat-brief.md](docs/web-chat-brief.md) | Paste-ready brief for browser chat tools with no host or repository access |

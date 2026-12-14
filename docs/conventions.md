@@ -213,4 +213,25 @@ Issue [#86](https://github.com/randytarampi/dotfiles/issues/86) is separately sc
 
 ## Source merge versus operational acceptance
 
-A merged pull request, a green CI run and a `COMMENTED` review record **source evidence** only: they do not close their linked GitHub issues or signal that an installed consumer was qualified. Finishing a multi-PR tranche includes, in the same cycle, reconciling the linked issues (delivered vs remaining, with evidence labels) and `docs/modernization-roadmap.md`; issues close only on finite acceptance evidence or a documented owner-accepted unsupported/no-change outcome. An exception that pushes directly to `main` must carry recorded incident rationale, a focused failing/repaired test where feasible, and green post-push CI in the commit or follow-up record; it is the documented last resort, never the routine path. See [orchestration.md](orchestration.md) and [modernization-roadmap.md](modernization-roadmap.md#8-update-and-issue-hygiene-rules).
+A merged pull request, a green CI run and a `COMMENTED` review record **source evidence** only: they do not close their linked GitHub issues or signal that an installed consumer was qualified. Finishing a multi-PR tranche includes, in the same cycle, reconciling the linked issues (delivered vs remaining, with evidence labels) and the affected live component guides; issues close only on finite acceptance evidence or a documented owner-accepted unsupported/no-change outcome. An exception that pushes directly to `main` must carry recorded incident rationale, a focused failing/repaired test where feasible, and green post-push CI in the commit or follow-up record; it is the documented last resort, never the routine path. See [orchestration.md](orchestration.md) and the [live issue queue](https://github.com/randytarampi/dotfiles/issues?q=is%3Aissue%20is%3Aopen).
+
+## Documentation voice and single-fact ownership
+
+Write for public readers, operators and agents using one clear, factual voice. Begin an operational guide with what the component manages, its activation boundary, the next safe verification step and recovery. Describe current behaviour in the present tense, give instructions in the imperative and put dated investigations or delivery receipts in the owning issue or pull request. Link to the authoritative implementation instead of copying mutable model assignments, environment inventories or work queues into prose. Repeat a warning only when proximity to a hazardous command materially improves safety.
+
+Use Canadian English and Canadian Press style in authored prose: `behaviour`, `colour`, `favour`, `catalogue`, `labelled`, `centre`, `defence`, `program`, `artifact` and `-ize` verbs such as `authorize`. Preserve command names, configuration keys, product names, GitHub event names, quoted output and other machine-consumed identifiers verbatim. Prefer short active sentences over stacked disclaimers: name the exact consumer and the evidence boundary once.
+
+### Independent routing dimensions
+
+Keep these distinct when explaining or implementing model selection:
+
+1. **Preset or tier:** the configured role/model policy and account-cost envelope (for example `plus`, `free`, `local`), not proof of account entitlement or actual service of a request.
+2. **Local execution profile and typed capability:** `local-quiet`, `local`, `local-loud` and standalone `local-solo` are selection policies; a local model's `vision` or chat `audio` ability does not make it an STT/TTS service. `scripts/lib/local_engines.py` distinguishes chat `audio` from speech `stt` and `tts`; embedding routes have their own protocol and representation contract. Check actual `_local:*` placeholder names in the registry rather than inventing new ones.
+3. **Service lane:** a gateway's `standard`, `flex` or `fast` pricing/priority route is independent of the model's agent role. A visible alias does not prove a usable upstream endpoint or billing entitlement.
+4. **Consumer/harness projection:** OpenCode role presets, Junie model groups, Pi subagents and protocol-specific chat, Responses, Messages or audio endpoints are not interchangeable. Qualify an actual producer-to-consumer task rather than inferring parity from a generated configuration.
+
+The **model's weight precision** (for example 4-bit or 6-bit) is also separate from **KV-cache precision** (for example 8-bit). Advertised maximum context differs from measured effective context and routine working-prompt budgets. For concrete definitions and defaults, see [tiers.md](tiers.md), [media.md](media.md) and [omlx.md](omlx.md).
+
+### Documentation change review
+
+For each meaningful change, identify the code/configuration source of truth, update the affected live guide, remove contradictory obsolete prose and verify navigation and consumers. Preserve material attribution, negative cases and recovery steps. GitHub issues and pull requests are the work and evidence record; do not create or update parallel Markdown issue queues, append-only delivery ledgers or dated status snapshots.
