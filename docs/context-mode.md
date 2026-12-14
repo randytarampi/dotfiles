@@ -32,7 +32,7 @@ For each configured native agent, test a real session with large file reads, ver
 
 Source evidence: `make check-plugin-consistency`, `make check-hashes`, focused regression tests, and exact-head `make verify` plus required CI. Host-only evidence requires the owner. Revert the integration PR(s), `git pull` and `make deploy` for repository-level rollback; package caches and previously installed native extensions are not automatically deleted by a source revert.
 
-**References:** [DCP](dcp.md), [Basic Memory](basic-memory.md), [OpenCode](opencode.md), [Modernization roadmap](modernization-roadmap.md). **Contributors:** ChatGPT (GPT-6), source implementation/review; owner, desired integration policy and rollout decisions.
+**References:** [DCP](dcp.md), [Basic Memory](basic-memory.md), [OpenCode](opencode.md), [Historical documentation](history.md). **Contributors:** ChatGPT (GPT-6), source implementation/review; owner, desired integration policy and rollout decisions.
 
 ## Native fleet reconciliation
 
