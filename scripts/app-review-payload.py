@@ -37,6 +37,7 @@ MAX_TOTAL_BYTES = 60_000
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 SAFE_KEY_RE = re.compile(r"[^A-Za-z0-9_.:-]+")
 PATH_RE = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.(?:/|$)).+$")
+HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
 class PayloadError(ValueError):
@@ -46,6 +47,8 @@ class PayloadError(ValueError):
 def _read(path: str | None) -> str:
     if not path:
         return ""
+    if path == "-":
+        return sys.stdin.read()
     try:
         return Path(path).read_text(encoding="utf-8")
     except OSError as exc:
@@ -137,6 +140,133 @@ def parse_comments(raw: str) -> list[dict[str, object]]:
     return comments
 
 
+def _diff_path(value: str, prefix: str) -> str | None:
+    path = value.strip().split("\t", 1)[0]
+    if path == "/dev/null":
+        return None
+    if path.startswith(prefix):
+        return path[len(prefix) :]
+    return path
+
+
+def parse_diff(
+    text: str,
+) -> tuple[dict[str, dict[str, set[int]]], dict[str, dict[str, list[tuple[int, int]]]]]:
+    """Index the commentable lines and hunks in a unified PR diff.
+
+    GitHub only accepts review comments on lines that appear in the diff.
+    Context lines belong to both sides; additions are RIGHT-only and deletions
+    are LEFT-only. A multi-line comment must start and end in the same hunk.
+    """
+    anchors: dict[str, dict[str, set[int]]] = {}
+    hunks: dict[str, dict[str, list[tuple[int, int]]]] = {}
+    current_path: str | None = None
+    old_path: str | None = None
+    new_path: str | None = None
+    old_line = 0
+    new_line = 0
+    in_hunk = False
+
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            current_path = None
+            old_path = None
+            new_path = None
+            in_hunk = False
+            continue
+        if line.startswith("@@ "):
+            if current_path is None:
+                raise PayloadError("diff hunk has no file path")
+            match = HUNK_RE.match(line)
+            if not match:
+                raise PayloadError(f"cannot parse diff hunk: {line}")
+            old_start = int(match.group(1))
+            old_count = int(match.group(2) or "1")
+            new_start = int(match.group(3))
+            new_count = int(match.group(4) or "1")
+            old_line = old_start
+            new_line = new_start
+            in_hunk = True
+            hunks[current_path]["LEFT"].append((old_start, old_start + old_count - 1))
+            hunks[current_path]["RIGHT"].append((new_start, new_start + new_count - 1))
+            continue
+        if not in_hunk:
+            if line.startswith("--- "):
+                old_path = _diff_path(line[4:], "a/")
+                continue
+            if line.startswith("+++ "):
+                new_path = _diff_path(line[4:], "b/")
+                current_path = new_path or old_path
+                if current_path:
+                    anchors.setdefault(current_path, {"LEFT": set(), "RIGHT": set()})
+                    hunks.setdefault(current_path, {"LEFT": [], "RIGHT": []})
+                continue
+            continue
+
+        prefix = line[:1]
+        if prefix == "+":
+            anchors[current_path]["RIGHT"].add(new_line)
+            new_line += 1
+        elif prefix == "-":
+            anchors[current_path]["LEFT"].add(old_line)
+            old_line += 1
+        elif prefix == " ":
+            anchors[current_path]["RIGHT"].add(new_line)
+            anchors[current_path]["LEFT"].add(old_line)
+            new_line += 1
+            old_line += 1
+        elif prefix == "\\":
+            continue
+        else:
+            in_hunk = False
+
+    return anchors, hunks
+
+
+def validate_comment_anchors(comments: list[dict[str, object]], diff_text: str) -> None:
+    """Reject comments that GitHub cannot attach to the fetched PR diff."""
+    if not comments:
+        return
+    if not diff_text.strip():
+        raise PayloadError("comments require the pull-request diff; pass --diff-file")
+    anchors, hunks = parse_diff(diff_text)
+    for index, comment in enumerate(comments):
+        path = str(comment["path"])
+        side = str(comment["side"])
+        line = int(comment["line"])
+        if path not in anchors:
+            raise PayloadError(
+                f"comment {index}: path {path} is not in the PR diff; "
+                "put unchanged-file observations in the review body"
+            )
+        if line not in anchors[path][side]:
+            raise PayloadError(
+                f"comment {index}: line {line} is not on the {side} side "
+                f"of the PR diff for {path}"
+            )
+        start_line = comment.get("start_line")
+        if start_line is None:
+            continue
+        start = int(start_line)
+        start_side = str(comment.get("start_side", side))
+        if start_side != side:
+            raise PayloadError(
+                f"comment {index}: start_side must match side for a multi-line comment"
+            )
+        if start not in anchors[path][start_side]:
+            raise PayloadError(
+                f"comment {index}: start_line {start} is not on the "
+                f"{start_side} side of the PR diff for {path}"
+            )
+        if not any(
+            low <= start <= high and low <= line <= high
+            for low, high in hunks[path][side]
+        ):
+            raise PayloadError(
+                f"comment {index}: start_line and line must be in the same diff hunk"
+            )
+
+
 def validate_body(body: str) -> str:
     text = body.strip()
     if not text:
@@ -170,9 +300,12 @@ def is_protected(path: str) -> bool:
     )
 
 
-def read_changed_files(path: str | None) -> list[str]:
-    text = _read(path)
+def parse_changed_files(text: str) -> list[str]:
     return sorted({line.strip() for line in text.splitlines() if line.strip()})
+
+
+def read_changed_files(path: str | None) -> list[str]:
+    return parse_changed_files(_read(path))
 
 
 def _identity(name: str, model: str, model_source: str | None) -> str:
@@ -253,6 +386,7 @@ def build_payload(
     dispatcher: str,
     run_url: str,
     idempotency_key: str | None,
+    diff_text: str | None = None,
 ) -> dict[str, object]:
     if event not in EVENTS:
         raise PayloadError("event must be COMMENT, REQUEST_CHANGES or APPROVE")
@@ -272,6 +406,7 @@ def build_payload(
     validate_body(body)
     validate_protected(event, changed_files)
     comments = parse_comments(comments_json)
+    validate_comment_anchors(comments, diff_text or "")
 
     key = _safe_key(idempotency_key or f"{pr_number}:{head_sha}:{name}:{event}")
     rendered_body = render_review_body(
@@ -332,6 +467,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Newline-separated changed paths (both sides of a rename); required for APPROVE",
     )
     parser.add_argument(
+        "--changed-files",
+        default=None,
+        help="Newline-separated changed paths supplied inline; overrides --changed-files-file",
+    )
+    parser.add_argument(
+        "--diff-file",
+        default=None,
+        help="Unified PR diff used to validate comment anchors; '-' reads stdin",
+    )
+    parser.add_argument(
         "--dispatcher", default=None, help="Defaults to GITHUB_TRIGGERING_ACTOR"
     )
     parser.add_argument("--run-url", default=None)
@@ -352,7 +497,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.comments_json is not None
         else os.environ.get("COMMENTS_JSON", "")
     )
-    changed_files = read_changed_files(args.changed_files_file)
+    changed_files = (
+        parse_changed_files(args.changed_files)
+        if args.changed_files is not None
+        else read_changed_files(args.changed_files_file)
+    )
+    diff_text = _read(args.diff_file)
     dispatcher = (
         args.dispatcher
         or os.environ.get("GITHUB_TRIGGERING_ACTOR")
@@ -374,6 +524,7 @@ def main(argv: list[str] | None = None) -> int:
             dispatcher=dispatcher,
             run_url=_run_url(args.run_url),
             idempotency_key=args.idempotency_key,
+            diff_text=diff_text,
         )
     except PayloadError as exc:
         parser.exit(2, f"app-review-payload: {exc}\n")
