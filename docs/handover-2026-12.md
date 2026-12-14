@@ -48,6 +48,13 @@ Draft [#482](https://github.com/randytarampi/dotfiles/pull/482) proposes retirin
 | #478 / #479 | Drafts [#484](https://github.com/randytarampi/dotfiles/pull/484) and [#481](https://github.com/randytarampi/dotfiles/pull/481). No claim is made here before their checks run. |
 | Historical retirement | Draft [#482](https://github.com/randytarampi/dotfiles/pull/482) carries the crosswalk; the owner decision and #478 rebase are prerequisites. |
 No host, installed-client, credential, download or live-service acceptance is claimed by this handover.
+## Suggested review and approval order
+1. [#484](https://github.com/randytarampi/dotfiles/pull/484) — the #478 link/anchor/retired-path guard; it is the base for retirement checks.
+2. [#481](https://github.com/randytarampi/dotfiles/pull/481) — the #479 tier precedence and probe-gate fixture.
+3. [#482](https://github.com/randytarampi/dotfiles/pull/482) — the historical retirement proposal; rebase after #484 and obtain the separate owner decision.
+4. [#483](https://github.com/randytarampi/dotfiles/pull/483) — this handover; keep it last so its links and evidence describe the settled tree.
+The #480 control-plane change is already merged at `71d044a8`; its review is documented in the PR and this handover, not reopened by the drafts above.
+
 ## Review checklist for original implementers
 - Read #480’s workflow and payload tests for the owner gate, read-only default token, trusted checkout, App identity, exact-head freshness, diff anchors and protected-path refusal.
 - Check that no review path checks out or executes PR code.
