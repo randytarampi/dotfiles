@@ -113,7 +113,7 @@ The OpenCode `@observer` lane routes through the LiteLLM proxy using the role mo
 
 ## Multiplexer
 
-OMO-Slim supports `tmux` and `zellij` side-by-side panes. The canonical `multiplexer` settings live in [the OMO-Slim registry](../configs/opencode/oh-my-opencode-slim.json): `type` selects `auto`, `tmux`, `zellij` or `none`; `layout` selects the pane arrangement; `main_pane_size` controls the main pane percentage; the optional `zellij_pane_mode` accepts `agent-tab` or `current-tab` (it is not populated by default). The repository's shell wrapper lives in [`dot_dotfiles/shell/aliases.sh`](../dot_dotfiles/shell/aliases.sh).
+OMO-Slim supports `tmux` and `zellij` side-by-side panes. The canonical `multiplexer` settings live in [the OMO-Slim registry](../configs/opencode/oh-my-opencode-slim.json): `type` selects `auto`, `tmux`, `zellij` or `none`; `layout` selects the pane arrangement; `main_pane_size` controls the main pane percentage. The upstream OMO-Slim schema explicitly **removed** `multiplexer.zellij_pane_mode`; do not add `agent-tab` or `current-tab` to generated configuration. The repository's shell wrapper lives in [`dot_dotfiles/shell/aliases.sh`](../dot_dotfiles/shell/aliases.sh).
 
 On current OpenCode v2, run `opencode` inside `tmux` or `zellij` normally. The wrapper does **not** inject the removed v1 TUI `--port` option for v2; subcommands such as `opencode models`, `opencode serve` and `opencode run` are passed through. Its legacy `OPENCODE_PORT` branch applies to detected v1 interactive invocations only. The separate v2 web service uses `opencode serve --port` under its managed service supervisor; do not conflate that supported server flag with the retired TUI flag.
 
