@@ -1,16 +1,25 @@
 name: App review
 
-# Manual, head-specific review submission by the woofbot GitHub App.
+# Manual, head-specific review submission by the Woofbot GitHub App.
 #
-# This exists to prove and then operate a genuinely independent reviewer
-# identity: the token is minted from the App's own private key, so the review
-# is attributed to the App rather than to the owner's account. It is
-# dispatch-only on purpose — a workflow that could be triggered by pull
-# request content would let untrusted code mint a reviewer token.
+# The App is the signing identity, not an independent reviewer: the reviewer
+# name/model are self-reported, and the authenticated dispatcher is recorded
+# separately. The App approval is an owner-authority automation record.
 #
-# The repository ruleset currently requires zero approvals. Requiring an
-# approval is a separate owner decision; until then this workflow records an
-# independent review without gating merges.
+# Security boundary:
+# - dispatch-only; no PR/issue trigger can mint the token;
+# - enabled only when vars.WOOFBOT_REVIEW_ENABLED == 'true';
+# - only the exact main branch, dispatched or re-run by the repository owner;
+# - the App key must be an environment secret on the `woofbot` environment,
+#   restricted to the main deployment branch; until the migration completes the
+#   repo secret remains as a fallback and the workflow stays disabled;
+# - the default GITHUB_TOKEN is read-only; the App token performs the write;
+# - APPROVE is refused when the PR changes the review gate's control plane;
+# - the workflow never checks out or executes pull-request code.
+#
+# The repository ruleset requires one qualifying approval. This workflow's
+# approval satisfies it as an owner-authority record; it is not proof of
+# independence. Other PR-write users/Apps can also approve.
 
 on:
   workflow_dispatch:
@@ -28,9 +37,36 @@ on:
           - COMMENT
           - REQUEST_CHANGES
           - APPROVE
-      body:
-        description: Review body (Markdown)
+      reviewer_name:
+        description: Self-reported reviewer name (for example opencode)
         required: true
+        type: string
+      reviewer_model:
+        description: Self-reported model, or "unverified"
+        required: true
+        type: string
+      reviewer_model_source:
+        description: Optional model source/banner (for example session banner)
+        required: false
+        type: string
+      head_sha:
+        description: Exact reviewed 40-character commit SHA
+        required: true
+        type: string
+      body:
+        description: Review body (Markdown; require the repository template)
+        required: true
+        type: string
+      comments_json:
+        description: >-
+          Optional JSON array of changed-line comments:
+          [{"path":"docs/x.md","line":12,"side":"RIGHT","start_line":10,"body":"..."}]
+        required: false
+        default: "[]"
+        type: string
+      idempotency_key:
+        description: Optional key; defaults to <pr>:<head>:<reviewer>:<event>
+        required: false
         type: string
 
 permissions:
@@ -42,34 +78,103 @@ concurrency:
 
 jobs:
   review:
-    name: Submit App review
+    name: Submit Woofbot review
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: woofbot
+    if: >-
+      vars.WOOFBOT_REVIEW_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      github.triggering_actor == github.repository_owner &&
+      github.actor == github.repository_owner
     permissions:
       contents: read
-      pull-requests: write
+      pull-requests: read
     steps:
       - name: Validate request
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          EVENT: ${{ inputs.event }}
+          REVIEWER_NAME: ${{ inputs.reviewer_name }}
+          REVIEWER_MODEL: ${{ inputs.reviewer_model }}
         run: |
           set -euo pipefail
-          if [[ ! "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "::error::pr_number must be numeric"
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::pr_number must be a positive integer without leading zeros"
             exit 2
           fi
-          state="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.state')"
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::head_sha must be a 40-character lowercase commit SHA"
+            exit 2
+          fi
+          if [[ -z "${REVIEWER_NAME// /}" || -z "${REVIEWER_MODEL// /}" ]]; then
+            echo "::error::reviewer_name and reviewer_model are required"
+            exit 2
+          fi
+          case "$EVENT" in
+            COMMENT|REQUEST_CHANGES|APPROVE) ;;
+            *) echo "::error::unsupported review event ${EVENT}"; exit 2 ;;
+          esac
+          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          state="$(jq -r '.state' <<< "$pr")"
+          base="$(jq -r '.base.ref' <<< "$pr")"
+          head="$(jq -r '.head.sha' <<< "$pr")"
+          default_branch="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')"
           if [[ "$state" != "open" ]]; then
             echo "::error::pull request #${PR_NUMBER} is ${state}, not open"
             exit 1
           fi
+          if [[ "$base" != "$default_branch" ]]; then
+            echo "::error::pull request #${PR_NUMBER} targets ${base}, not ${default_branch}"
+            exit 1
+          fi
+          if [[ "$head" != "$HEAD_SHA" ]]; then
+            echo "::error::stale review: requested ${HEAD_SHA}, current head is ${head}"
+            exit 1
+          fi
 
-      - name: Mint reviewer token
-        id: app
-        uses: actions/create-github-app-token@v3
+      - name: Prepare changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          EVENT: ${{ inputs.event }}
+        run: |
+          set -euo pipefail
+          changed="$(mktemp)"
+          : > "$changed"
+          if [[ "$EVENT" == "APPROVE" ]]; then
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty)' > "$changed"
+            count="$(wc -l < "$changed" | tr -d ' ')"
+            if [[ "$count" -eq 0 ]]; then
+              echo "::error::no changed files reported; refusing an uninspected APPROVE"
+              exit 1
+            fi
+            if [[ "$count" -ge 3000 ]]; then
+              echo "::error::changed-file list may be truncated at ${count}; refusing APPROVE"
+              exit 1
+            fi
+            head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+            if [[ "$head" != "$HEAD_SHA" ]]; then
+              echo "::error::head changed while reading files; current is ${head}"
+              exit 1
+            fi
+          fi
+          echo "CHANGED_FILES_FILE=${changed}" >> "$GITHUB_ENV"
+
+      - name: Checkout trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # Numeric App ID (5638618 for woofbot-randytarampi-ca); the variable
-          # overrides it when provisioned in a downstream repository.
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Mint review token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
           app-id: ${{ vars.WOOFBOT_GITHUB_APP_ID || '5638618' }}
           private-key: ${{ secrets.WOOFBOT_GITHUB_APP_PRIVATE_KEY }}
           permission-pull-requests: write
@@ -87,15 +192,130 @@ jobs:
             exit 1
           fi
 
-      - name: Submit review
+      - name: Build review payload
+        env:
+          REVIEW_BODY: ${{ inputs.body }}
+          COMMENTS_JSON: ${{ inputs.comments_json }}
+          REVIEWER_MODEL_SOURCE: ${{ inputs.reviewer_model_source }}
+          IDEMPOTENCY_KEY: ${{ inputs.idempotency_key }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EVENT: ${{ inputs.event }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          REVIEWER_NAME: ${{ inputs.reviewer_name }}
+          REVIEWER_MODEL: ${{ inputs.reviewer_model }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -euo pipefail
+          args=(
+            --pr-number "$PR_NUMBER"
+            --event "$EVENT"
+            --reviewer-name "$REVIEWER_NAME"
+            --reviewer-model "$REVIEWER_MODEL"
+            --head-sha "$HEAD_SHA"
+            --changed-files-file "$CHANGED_FILES_FILE"
+            --output review-payload.json
+          )
+          if [[ -n "${REVIEWER_MODEL_SOURCE// /}" ]]; then
+            args+=(--reviewer-model-source "$REVIEWER_MODEL_SOURCE")
+          fi
+          if [[ -n "${IDEMPOTENCY_KEY// /}" ]]; then
+            args+=(--idempotency-key "$IDEMPOTENCY_KEY")
+          fi
+          python3 scripts/app-review-payload.py "${args[@]}"
+
+      - name: Refuse duplicate review
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
-          EVENT: ${{ inputs.event }}
-          BODY: ${{ inputs.body }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: |
           set -euo pipefail
-          gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" \
-            -f event="$EVENT" \
-            -f body="$BODY" \
-            --jq '{id, state, user: .user.login, submitted_at}'
+          key="$(python3 - <<'PY'
+          import json, re
+          body = json.load(open("review-payload.json", encoding="utf-8"))["body"]
+          match = re.search(r"woofbot-review:v1 key=(\S+)", body)
+          print(match.group(1) if match else "")
+          PY
+          )"
+          if [[ -z "$key" ]]; then
+            echo "::error::review payload is missing the Woofbot marker key"
+            exit 1
+          fi
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews?per_page=100" > reviews-pages.json
+          existing="$(jq -s --arg actor "${APP_SLUG}[bot]" --arg key "$key" \
+            '[.[][] | select(.user.login == $actor and (.body | contains("woofbot-review:v1 key=" + $key + " "))) | .id] | first // empty' \
+            reviews-pages.json)"
+          if [[ -n "$existing" ]]; then
+            echo "::error::a Woofbot review with key ${key} already exists (${existing}); use a new idempotency key"
+            exit 1
+          fi
+
+      - name: Submit review
+        id: submit
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          response="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" --input review-payload.json)"
+          printf '%s\n' "$response" > review-response.json
+          review_id="$(jq -r '.id' review-response.json)"
+          state="$(jq -r '.state' review-response.json)"
+          url="$(jq -r '.html_url' review-response.json)"
+          if [[ ! "$review_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::review submission did not return an id"
+            exit 1
+          fi
+          {
+            echo "REVIEW_ID=${review_id}"
+            echo "REVIEW_URL=${url}"
+            echo "REVIEW_STATE=${state}"
+          } >> "$GITHUB_ENV"
+          echo "Submitted review ${review_id} (${state}): ${url}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify review
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          EVENT: ${{ inputs.event }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            APPROVE) expected="APPROVED" ;;
+            REQUEST_CHANGES) expected="CHANGES_REQUESTED" ;;
+            COMMENT) expected="COMMENTED" ;;
+            *) echo "::error::unsupported event ${EVENT}"; exit 2 ;;
+          esac
+          review="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews/${REVIEW_ID}")"
+          state="$(jq -r '.state' <<< "$review")"
+          commit="$(jq -r '.commit_id' <<< "$review")"
+          if [[ "$state" != "$expected" ]]; then
+            echo "::error::review ${REVIEW_ID} reports ${state}, expected ${expected}"
+            exit 1
+          fi
+          if [[ "$commit" != "$HEAD_SHA" ]]; then
+            echo "::error::review ${REVIEW_ID} is attached to ${commit}, expected ${HEAD_SHA}"
+            exit 1
+          fi
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          if [[ "$current" != "$HEAD_SHA" ]]; then
+            echo "::error::PR head changed during submission to ${current}; re-dispatch on the new head"
+            exit 1
+          fi
+          echo "Verified ${state} review ${REVIEW_ID} on ${HEAD_SHA}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summarize
+        env:
+          REVIEWER_NAME: ${{ inputs.reviewer_name }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          {
+            echo "### Woofbot review submitted"
+            echo ""
+            echo "- Review: ${REVIEW_URL}"
+            echo "- State: ${REVIEW_STATE}"
+            echo "- Head: \`${HEAD_SHA}\`"
+            echo "- Reviewer: ${REVIEWER_NAME} (self-reported)"
+            echo "- Dispatcher authority: repository owner"
+          } >> "$GITHUB_STEP_SUMMARY"
