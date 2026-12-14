@@ -32,7 +32,7 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 | **anthropic** | Anthropic only | Anthropic-first workflow |
 | **omo-slim-openai** | OpenAI (fallbacks: OpenCode Zen) | OpenAI-first workflow |
 | **omo-slim-thirty-dollars** | OpenAI + GitHub Copilot (fallbacks: OpenCode Zen) | Low-cost OpenAI workflow with Copilot designer |
-| **omo-slim-forty-dollars** | OpenAI + Anthropic | Upstream-inspired dual-subscription preset (historical spelling preserved) |
+| **omo-slim-forty-dollars** | OpenAI + Anthropic | Upstream-inspired dual-subscription preset (canonical upstream spelling) |
 | **omo-slim-opencode-zen-free** | Fresh qualifying OpenCode upstream routes, direct or proxied | Dynamic, capability-checked selection; no request-time cost guarantee |
 | **cohere** | Cohere Direct (`cohere_chat` wire via LiteLLM; Command family) | Anthropic-alternative orchestration — trial-capped (1,000 calls/month), see [Cohere Tier](#cohere-tier-cohere) |
 | **poolside** | Poolside Direct (`openai`-compatible wire via LiteLLM; Laguna 2.1 family) | Code-specialized workflow — free when served by Poolside itself |
@@ -391,7 +391,21 @@ Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, pro-plus
 
 Local Ollama and, when enabled, oMLX models form the multi-provider local pool; oMLX wins engine-equivalent bare-name collisions. oMLX metadata supplies context from `max_model_len`, and unknown model types fail closed rather than entering chat roles. Provider-prefixed assignments use `ollama/<model>` or `omlx/<model>`.
 
-Default preset: auto-detected from available API keys during OpenCode configuration. Detection order: both OpenAI + Anthropic keys → pro-plus-anthropic, Anthropic only → anthropic, OpenAI only → plus, no keys but Ollama → local, nothing → pro. Local-solo is manual-only (set via `DOTFILES_OPENCODE_TIER`). Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. Other historical preset migrations are unchanged.
+Default preset: auto-detected by `scripts/lib/tier_detect.sh` from provider access hints and healthy, opted-in local engines. An explicit `DOTFILES_OPENCODE_TIER` overrides detection. A CLI executable on `PATH` counts as a provider access *hint*, not proof of an authenticated session or usable API entitlement. The order below is authoritative for the shared shell detector:
+
+| Available signals (first matching rule wins) | Selected preset |
+|---|---|
+| Ollama Cloud + OpenAI + Anthropic | `pro-plus-anthropic` |
+| Ollama Cloud + OpenAI | `pro-plus` |
+| Ollama Cloud + Anthropic | `pro-plus-anthropic` |
+| Ollama Cloud alone | `pro` |
+| OpenAI + Anthropic, without Ollama Cloud | `plus-anthropic` |
+| OpenAI alone | `plus` |
+| Anthropic alone | `anthropic` |
+| Eligible Ollama or gated oMLX local engine | `local` |
+| No qualifying signals | `pro` |
+
+A local Ollama signal requires an installed executable and successful `ollama list` with local use enabled. An oMLX signal requires its setup gate, a successful health request, and the local-use gate. Explicit tier overrides bypass auto-detection; their actual runtime eligibility is a separate configuration concern. Local-solo is manual-only (set via `DOTFILES_OPENCODE_TIER`). Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. Other historical preset migrations are unchanged.
 
 ### Model Classification Summary Table
 
