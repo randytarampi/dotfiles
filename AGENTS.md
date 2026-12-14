@@ -308,14 +308,13 @@ Reply in the language and register the conversation is using. English prose uses
 | [docs/meridian.md](docs/meridian.md) | Meridian proxy, SDK feature toggles, Sonnet context tier, OpenCode/Meridian context sync |
 | [docs/voice.md](docs/voice.md) | Voice plugin, tier-aware STT/TTS, dependencies, model defaults, config locations |
 | [docs/junie.md](docs/junie.md) | Junie model groups ↔ Oh My OpenCode sync, mapping rules, temperature overrides, deployment |
-| [docs/opencode.md](docs/opencode.md#multiplexer) | OpenCode installation, v2 service, ACP, plugins, and tmux/zellij multiplexer configuration |
 | [docs/dcp.md](docs/dcp.md) | Context compaction thresholds, OpenCode config paths |
 | [docs/adding.md](docs/adding.md) | Adding a new tier, an MCP server, configure script, gate, or hash trigger |
 | [docs/orchestration.md](docs/orchestration.md) | Three-layer architecture, script inventory, gates, dependency ordering, troubleshooting |
 | [docs/install.md](docs/install.md) | Full installation, upgrade, and verification instructions |
 | [docs/caddy.md](docs/caddy.md) | Caddy, LAN exposure, certificates, and Plannotator integration |
 | [docs/pi.md](docs/pi.md) | Pi terminal coding agent, providers, MCP, ACP, and skills |
-| [docs/opencode.md](docs/opencode.md) | OpenCode configuration, ACP agent verification, Tokenscope plugin |
+| [docs/opencode.md](docs/opencode.md) | OpenCode configuration, ACP, Tokenscope and tmux/zellij multiplexer integration |
 | [docs/agentic-review.md](docs/agentic-review.md) | Agentic PR review GitHub Actions (OpenCode/Junie/Gemini/Copilot), labels, mentions, CI MCP, codegraph caching, free preset |
 | [docs/cortex.md](docs/cortex.md) | Snowflake Cortex Code specialist, MCP, ACP, and skills |
 | [docs/capability-matrix.md](docs/capability-matrix.md) | Per-tool providers, MCP, ACP, skills, presets, guidance, Meridian, and local fallback support |
