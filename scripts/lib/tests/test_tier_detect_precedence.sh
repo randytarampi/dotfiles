@@ -29,6 +29,7 @@ chmod +x "$BIN"/* "$TMP/codex/codex" "$TMP/claude/claude"
 
 PATH="$BIN:/usr/bin:/bin"
 export PATH
+# shellcheck source=/dev/null
 source "$DETECTOR"
 info() { :; }
 passed=0
@@ -123,5 +124,5 @@ if check_table "$TMP/tiers-mutated.md" >"$TMP/mutation.out" 2>&1; then
   printf 'FAIL table mutation was not detected\n' >&2
   exit 1
 fi
-grep 'docs row 2 (Ollama Cloud + OpenAI): expected pro-plus, actual `pro-plus-anthropic`' "$TMP/mutation.out" >/dev/null
+grep -F "docs row 2 (Ollama Cloud + OpenAI): expected pro-plus, actual \`pro-plus-anthropic\`" "$TMP/mutation.out" >/dev/null
 printf 'PASS: %s tier precedence cases\n' "$passed"
