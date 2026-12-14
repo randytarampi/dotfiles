@@ -19,12 +19,16 @@ DOCUMENTS = (
     "docs/claude-desktop.md",
     "docs/junie.md",
     "docs/litellm.md",
-    "docs/modernization-roadmap.md",
+    "docs/history.md",
     "docs/paseo.md",
     "docs/unmanaged-clients.md",
     "docs/voice.md",
 )
-ROADMAP = "docs/modernization-roadmap.md"
+HISTORY = "docs/history.md"
+RETIRED_DOCUMENTS = (
+    "docs/modernization-roadmap.md",
+    "docs/delivery-ledger-2026-11.md",
+)
 RETIRED_PLAN = "PASEO-FOLLOWUP-PLAN.md"
 
 
@@ -80,21 +84,39 @@ def test_retired_paseo_plan_has_no_live_navigation_links():
             ), f"Retired plan must link to immutable history: {document}: {target}"
 
 
-def test_consolidated_roadmap_preserves_paseo_navigation():
-    """The replacement must still lead to the live Paseo runbook."""
-    links = set(_links((ROOT / ROADMAP).read_text(encoding="utf-8")))
-    assert "paseo.md" in links
-    assert any(RETIRED_PLAN in target for target in links)
+@pytest.mark.parametrize("relative_path", RETIRED_DOCUMENTS)
+def test_retired_documents_are_absent(relative_path):
+    assert not (ROOT / relative_path).exists()
+
+
+def test_history_records_immutable_retired_snapshots():
+    document = (ROOT / HISTORY).read_text(encoding="utf-8")
+    targets = _links(document)
+    for retired in RETIRED_DOCUMENTS:
+        matching = [
+            target
+            for target in targets
+            if Path(unquote(urlsplit(target).path)).name == Path(retired).name
+        ]
+        assert matching, retired
+        for target in matching:
+            url = urlsplit(target)
+            assert url.scheme == "https" and url.netloc == "github.com", target
+            assert re.fullmatch(
+                r"/randytarampi/dotfiles/blob/[0-9a-f]{40}/docs/"
+                + re.escape(Path(retired).name),
+                url.path,
+            ), target
 
 
 @pytest.mark.parametrize(
     "relative_path", ("AGENTS.md", "docs/basic-memory.md", "docs/capability-matrix.md")
 )
-def test_status_entry_points_link_to_canonical_roadmap(relative_path):
+def test_status_entry_points_link_to_history(relative_path):
     document = ROOT / relative_path
     destinations = {
         (document.parent / unquote(urlsplit(target).path)).resolve()
         for target in _links(document.read_text(encoding="utf-8"))
         if not urlsplit(target).scheme and not urlsplit(target).netloc
     }
-    assert ROOT / ROADMAP in destinations
+    assert ROOT / HISTORY in destinations

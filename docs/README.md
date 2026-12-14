@@ -19,7 +19,7 @@ this file (or linked from one that is).
 - [conventions.md](conventions.md) — CLI contract, env taxonomy, Markdown rules, base-URL overrides
 - [orchestration.md](orchestration.md) — three-layer architecture, script inventory, gates
 - [adding.md](adding.md) — adding a tier, MCP server, configure script, gate or hash trigger
-- [modernization-roadmap.md](modernization-roadmap.md) — current transitional program/status crosswalk; open work is owned by GitHub issues
+- [Open issues](https://github.com/randytarampi/dotfiles/issues?q=is%3Aissue%20state%3Aopen) — live work queue; component guides own current contracts
 - [telemetry.md](telemetry.md) — per-tool telemetry opt-outs and the fleet registry
 
 ## Models and routing
@@ -71,5 +71,5 @@ this file (or linked from one that is).
 ## Review automation and history
 
 - [agentic-review.md](agentic-review.md) — agentic PR review workflows, labels, trusted refs
-- [historical-attribution-migration.md](historical-attribution-migration.md) — the contribution-attribution migration record
-- [delivery-ledger-2026-11.md](delivery-ledger-2026-11.md) — dated delivery, merge and acceptance evidence (history, not a live plan)
+- [historical-attribution-migration.md](historical-attribution-migration.md) — the contribution-attribution migration record (preparation only)
+- [history.md](history.md) — retired historical documents, immutable snapshots and the live-work-queue boundary
