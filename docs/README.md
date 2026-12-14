@@ -25,7 +25,7 @@ this file (or linked from one that is).
 ## Models and routing
 
 - [tiers.md](tiers.md) — tier definitions, role tables, fallback chains, Ollama Cloud models
-- [model-updates.md](model-updates.md) — model registry maintenance and verification sequence
+- [model-updates.md](model-updates.md) — model registry upkeep, verification and local utility/decision-model qualification
 - [litellm.md](litellm.md) — gateway configuration, client keys, spend and OAuth
 - [meridian.md](meridian.md) — subscription proxy, SDK feature toggles, context sync
 - [strict-free-admission.md](strict-free-admission.md) — the E1.0 zero-charge admission policy
