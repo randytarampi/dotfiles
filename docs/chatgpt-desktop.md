@@ -1,6 +1,6 @@
 # ChatGPT Desktop and Codex CLI: custom inference qualification
 
-**Status (owner update 2026-11-07):** Codex CLI's LiteLLM route is **owner-reported working for several days**; its original finite acceptance issue [#82](https://github.com/randytarampi/dotfiles/issues/82) was closed. [LiteLLM's Codex-in-ChatGPT-Desktop guide](https://docs.litellm.ai/docs/proxy/client_setup/codex_chatgpt_desktop) now explicitly documents the shared `~/.codex/config.toml`. **The Codex desktop panel remains independently unverified** and is tracked by [#216](https://github.com/randytarampi/dotfiles/issues/216). Ordinary ChatGPT Chat and Work do not use this gateway configuration.
+**Status (owner update 2026-11-07):** Codex CLI's LiteLLM route is **owner-reported working for several days**; its original finite acceptance issue [#82](https://github.com/randytarampi/dotfiles/issues/82) was closed. [LiteLLM's Codex-in-ChatGPT-Desktop guide](https://docs.litellm.ai/docs/proxy/client_setup/codex_chatgpt_desktop) now explicitly documents the shared `~/.codex/config.toml`. **The owner has since reported Desktop Codex/Work model selection on a specific app version**, but independent negative-case and portability qualification remains open in [#216](https://github.com/randytarampi/dotfiles/issues/216). A Codex model-picker entry does not establish a separate hosted Chat surface or cross-client inference parity.
 
 ## Separate the products and consumers
 

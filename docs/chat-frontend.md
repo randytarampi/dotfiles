@@ -3,7 +3,7 @@
 
 Deploy reconciliation never probes inference. Run `make openwebui-stt` as an explicit owner action to probe the bounded local STT route; read-only checks still never probe.
 
-> **Status: implemented (Phases 4a–4f).** This document is the research-backed design for a unified chat frontend over the repo's local engines and cloud providers. The reconciler (`scripts/lib/openwebui.py`), configure script (`scripts/configure-openwebui.py`), and deployment wiring (`.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl`, LaunchAgent `com.openwebui.web`, Caddy `chat.<domain>`) are committed and live-validated against `open-webui==0.11.4` (venv 2.3 GB, ~800 MB RSS, 612 models discovered in the pilot reconciliation). Gate it on with `DOTFILES_RUN_OPENWEBUI_SETUP=1` in `~/.env` + `make deploy`; see `.env.example` for the full variable set.
+> **Current managed integration:** the repository pins Open WebUI `0.14.0` by default in `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl` (override: `DOTFILES_OPENWEBUI_VERSION`). Enable with `DOTFILES_RUN_OPENWEBUI_SETUP=1` and the normal owner-approved deployment flow. Earlier 0.11.4 pilot receipts in this document remain historical, not claims about the current pin. The owner reported a 0.14.0 host deployment on 13 December 2026; check the actual installed version and health on each target host. [Issue #85](https://github.com/randytarampi/dotfiles/issues/85) closed its bounded H1 read-only embedding-inventory scope; destructive H2 reindexing remains separate. [Issue #451](https://github.com/randytarampi/dotfiles/issues/451) tracks gateway-first audio fallback across Open WebUI and Paseo; it is not delivered by this guide.
 
 ## TL;DR
 
