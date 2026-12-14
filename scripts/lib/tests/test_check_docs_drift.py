@@ -96,6 +96,14 @@ def test_retired_doc_successor_mapping_is_exact():
     }
 
 
+def test_retired_successors_and_anchors_exist():
+    module = load_script()
+    for successor, anchor in module.RETIRED_DOCS.values():
+        path = module.REPO_ROOT / successor
+        assert path.is_file(), successor
+        assert anchor in module.document_anchors(path), (successor, anchor)
+
+
 def test_current_documentation_links_anchors_retired_paths_and_reachability():
     module = load_script()
     errors = module.check_documentation(module.REPO_ROOT)
