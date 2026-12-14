@@ -223,6 +223,60 @@ def test_map_omlx_capabilities_respects_explicit_tool_support():
     )
 
 
+def test_omlx_status_infers_moe_from_model_config(tmp_path):
+    """oMLX status sometimes omits is_moe; the model config is authoritative."""
+    configs = [
+        ({"text_config": {"n_routed_experts": 128}}, True),
+        ({"num_experts": 256}, True),
+        ({"text_config": {"num_local_experts": 8}}, True),
+        ({"num_experts": 1}, None),
+        ({"text_config": {"num_experts_per_tok": 8}}, None),
+    ]
+    for index, (config, expected) in enumerate(configs):
+        model_dir = tmp_path / f"model-{index}"
+        model_dir.mkdir()
+        (model_dir / "config.json").write_text(json.dumps(config), encoding="utf-8")
+        status_payload = {
+            "models": [
+                {
+                    "id": f"model-{index}",
+                    "model_type": "vlm",
+                    "model_path": str(model_dir),
+                }
+            ]
+        }
+        omlx._STATUS_CACHE.clear()
+        with patch.object(omlx, "_get_json", return_value=status_payload):
+            status = omlx.get_omlx_model_status(f"model-{index}")
+        assert status.get("is_moe") is expected
+        details = tier_resolve.get_model_details(f"model-{index}", "omlx")
+        assert details["is_moe"] is bool(expected)
+    omlx._STATUS_CACHE.clear()
+
+
+def test_omlx_explicit_dense_status_wins_over_moe_config(tmp_path):
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "config.json").write_text(
+        json.dumps({"text_config": {"n_routed_experts": 128}}), encoding="utf-8"
+    )
+    status_payload = {
+        "models": [
+            {
+                "id": "model",
+                "model_type": "llm",
+                "model_path": str(model_dir),
+                "is_moe": False,
+            }
+        ]
+    }
+    omlx._STATUS_CACHE.clear()
+    with patch.object(omlx, "_get_json", return_value=status_payload):
+        status = omlx.get_omlx_model_status("model")
+    assert status["is_moe"] is False
+    omlx._STATUS_CACHE.clear()
+
+
 def test_list_omlx_models_marks_embedding_and_reranker_separately():
     models_payload = {
         "data": [

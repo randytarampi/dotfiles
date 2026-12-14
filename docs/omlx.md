@@ -128,7 +128,7 @@ Audio-service reality check: the benchmark artifact records measured oMLX infere
 | `model_type=audio_tts` | `tts` (text to speech service) |
 | `model_type=audio_sts` | No chat capability; speech-to-speech service type with no routed consumer yet |
 | `embedding`, `reranker`, or unknown type | Fail-closed: excluded from chat role pools |
-| Missing `is_moe` metadata | Unknown-safe density ranking; names with an `A#B` marker are treated as MoE, otherwise dense. |
+| Missing `is_moe` metadata | Read the model's own `config.json` expert counts (`num_experts`, `n_routed_experts`, `num_local_experts`, including nested `text_config`); fall back to an `A#B` name marker, otherwise treated as dense. |
 
 Tool support is optimistic for language and vision models because their served API is tool-capable; this has a documented false-positive risk when upstream metadata does not expose an override field.
 

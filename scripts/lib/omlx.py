@@ -7,6 +7,7 @@
 
 import json
 import os
+from pathlib import Path
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -17,6 +18,7 @@ import paseo_http
 
 _STATUS_CACHE = {}
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+_MOE_EXPERT_COUNT_KEYS = ("num_experts", "n_routed_experts", "num_local_experts")
 
 
 def _get_json(path, params=None):
@@ -34,6 +36,50 @@ def _get_json(path, params=None):
         return json.loads(payload.decode("utf-8"))
 
 
+def _config_reports_moe(config):
+    """Return True when an oMLX model config declares routed experts.
+
+    Current oMLX versions do not expose ``is_moe`` in the status response for
+    every model. The model's own ``config.json`` is the authoritative local
+    metadata source; different model families spell the expert count
+    differently (``num_experts``, ``n_routed_experts`` or
+    ``num_local_experts``), and conditional-generation configs nest the text
+    configuration under ``text_config``.
+    """
+    if not isinstance(config, dict):
+        return False
+    for key in _MOE_EXPERT_COUNT_KEYS:
+        value = config.get(key)
+        if isinstance(value, int) and value > 1:
+            return True
+    text_config = config.get("text_config")
+    return isinstance(text_config, dict) and _config_reports_moe(text_config)
+
+
+def _infer_is_moe(entry):
+    """Infer MoE status from the model config when the status omits it.
+
+    Explicit engine metadata (``is_moe`` or ``is_moe_model``) always wins.
+    Only a positive config declaration is returned; an absent or unreadable
+    config remains unknown so the caller's name-marker fallback still applies.
+    """
+    if isinstance(entry.get("is_moe"), bool):
+        return entry["is_moe"]
+    if entry.get("is_moe_model") is not None:
+        return bool(entry["is_moe_model"])
+    model_path = entry.get("model_path")
+    if not isinstance(model_path, str) or not model_path:
+        return None
+    config_path = Path(model_path) / "config.json"
+    try:
+        if not config_path.is_file():
+            return None
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return True if _config_reports_moe(config) else None
+
+
 def _status_index():
     """Fetch and index the all-model status response once per endpoint."""
     base_url = get_omlx_base_url().rstrip("/")
@@ -46,6 +92,9 @@ def _status_index():
         for entry in entries if isinstance(entries, list) else []:
             if not isinstance(entry, dict):
                 continue
+            inferred_moe = _infer_is_moe(entry)
+            if inferred_moe is True:
+                entry = {**entry, "is_moe": True}
             for key in (entry.get("id"), entry.get("model_alias")):
                 if key:
                     index[key] = entry
