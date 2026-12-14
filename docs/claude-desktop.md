@@ -1,6 +1,6 @@
 # Claude Desktop third-party LiteLLM gateway pilot
 
-**Status (reconciled 2026-11-07):** repo-side Desktop helper/profile scaffold delivered; **actual Desktop Chat, Cowork and Code gateway outcomes still UNKNOWN**. Owner reports other Claude tooling working recently, which is not Desktop-specific acceptance. [#209](https://github.com/randytarampi/dotfiles/issues/209) closed on 16 November 2026. Its repository-level delivery does not establish independently verified native Desktop Chat, Cowork or Code tasks. The existing `scripts/claude-litellm` is for standalone Claude CLI and must not be conflated with the GUI.
+**Current status (reconciled 14 December 2026):** repo-side Desktop helper/profile scaffold delivered; **actual Desktop Chat, Cowork and Code gateway outcomes still UNKNOWN**. Owner reports other Claude tooling working recently, which is not Desktop-specific acceptance. [#209](https://github.com/randytarampi/dotfiles/issues/209) closed on 16 November 2026. Its repository-level delivery does not establish independently verified native Desktop Chat, Cowork or Code tasks. The existing `scripts/claude-litellm` is for standalone Claude CLI and must not be conflated with the GUI.
 
 ## Opt-in contract
 
