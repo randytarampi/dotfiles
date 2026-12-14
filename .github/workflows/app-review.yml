@@ -10,9 +10,10 @@ name: App review
 # - dispatch-only; no PR/issue trigger can mint the token;
 # - enabled only when vars.WOOFBOT_REVIEW_ENABLED == 'true';
 # - only the exact main branch, dispatched or re-run by the repository owner;
-# - the App key must be an environment secret on the `woofbot` environment,
-#   restricted to the main deployment branch; until the migration completes the
-#   repo secret remains as a fallback and the workflow stays disabled;
+# - the App key remains a repository-level secret for now (owner decision).
+#   The `woofbot` environment is main-restricted but does not isolate a
+#   repository secret; environment-secret migration is a deferred hardening.
+#   The main/owner guards are code-level, not a key boundary;
 # - the default GITHUB_TOKEN is read-only; the App token performs the write;
 # - APPROVE is refused when the PR changes the review gate's control plane;
 # - the workflow never checks out or executes pull-request code.

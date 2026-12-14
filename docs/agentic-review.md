@@ -96,7 +96,7 @@ The repository ruleset requires **one** approval and dismisses stale reviews on 
 Controls:
 
 - The workflow is enabled only when `WOOFBOT_REVIEW_ENABLED=true`; it requires `github.ref == refs/heads/main` and the original actor and rerun initiator to be `github.repository_owner`.
-- The App key is being moved to environment secrets on `woofbot` (review) and the publisher's existing `model-catalogue-publish` environment; both are restricted to the `main` deployment branch. Until the owner adds those environment secrets and removes the repository copy, `WOOFBOT_REVIEW_ENABLED` stays unset and the review workflow is skipped.
+- The App key remains a repository-level secret by owner decision. The `woofbot` and `model-catalogue-publish` environments are restricted to the `main` deployment branch, but a repository secret is readable by any workflow in the repo; the `main`/owner guards are code-level, not a key boundary. Environment-secret migration is the deferred hardening. `WOOFBOT_REVIEW_ENABLED` stays unset until sandbox acceptance.
 - Key-bearing actions are SHA-pinned; the default `GITHUB_TOKEN` is read-only; the workflow never checks out or executes PR code.
 - `APPROVE` is refused when the PR changes the review gate's control plane (workflows, payload builder, template, skill, or an executed helper). `COMMENT` and `REQUEST_CHANGES` remain allowed; a human must approve control-plane changes.
 - Head pinning: the workflow checks the current head before and after building/posting, passes an explicit `commit_id`, and fails if the head changes. A push therefore invalidates an earlier approval.
