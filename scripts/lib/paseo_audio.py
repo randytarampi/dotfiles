@@ -71,6 +71,7 @@ def choose(
     previous=None,
     voice="serena",
     probe=None,
+    key_reference="LITELLM_PASEO_KEY",
 ):
     """Never select a candidate until the exact audio protocol has been probed."""
     if not is_loopback_audio_endpoint(endpoint):
@@ -93,7 +94,7 @@ def choose(
     probe = probe or (probe_stt if operation == "stt" else probe_tts)
     for name in ordered:
         alias = by_name[name]
-        kwargs = {"key_reference": "LITELLM_PASEO_KEY", "key_value": key}
+        kwargs = {"key_reference": key_reference, "key_value": key}
         if operation == "tts":
             kwargs["voice"] = voice
             kwargs["strict_voice"] = True

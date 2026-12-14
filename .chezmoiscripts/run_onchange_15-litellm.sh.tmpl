@@ -11,6 +11,7 @@ source "$LIB_DIR/systemd_managed_unit.sh"
 # scripts/configure-litellm-venv.py: {{ include "scripts/configure-litellm-venv.py" | sha256sum }}
 # scripts/configure-pi.py: {{ include "scripts/configure-pi.py" | sha256sum }}
 # scripts/lib/local_capabilities.py: {{ include "scripts/lib/local_capabilities.py" | sha256sum }}
+# scripts/lib/capability_store.py: {{ include "scripts/lib/capability_store.py" | sha256sum }}
 # scripts/lib/context_window.py: {{ include "scripts/lib/context_window.py" | sha256sum }}
 # scripts/configure-jetbrains-ai.py: {{ include "scripts/configure-jetbrains-ai.py" | sha256sum }}
 # scripts/generate-jetbrains-profiles.py: {{ include "scripts/generate-jetbrains-profiles.py" | sha256sum }}
@@ -127,7 +128,7 @@ litellm_ensure_prisma_client "$VENV" || die "Failed to prepare LiteLLM Prisma cl
 mkdir -p "$DATA" "$LOGS"
 chmod 700 "$DATA" "$LOGS"
 litellm_service_env_sync "$SERVICE_ENV" || die "Failed to reconcile LiteLLM service.env"
-"$CONFIGURE_SCRIPT" || die "Failed to generate LiteLLM config"
+"$CONFIGURE_SCRIPT" --config-only || die "Failed to generate LiteLLM config"
 litellm_service_env_sync "$SERVICE_ENV" || die "Failed to align LiteLLM provider environment"
 if ! "{{ .chezmoi.sourceDir }}/scripts/configure-litellm-venv.py"; then
   if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM listing/rates patch failed; refusing gateway-only clients"; fi
@@ -142,6 +143,9 @@ if [[ "{{ .chezmoi.os }}" == "linux" ]]; then
   # in the unit; the wrapper sources the mode-600 service env inside a
   # scrubbed non-login shell).
   SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
+  if [[ -L "$HOME/.config" || -L "$SYSTEMD_USER_DIR" || -L "$SYSTEMD_USER_DIR/litellm.service" ]]; then
+    die "LiteLLM unit path contains a symlink; remove it and run make deploy"
+  fi
   mkdir -p "$SYSTEMD_USER_DIR"
   cat >"$SYSTEMD_USER_DIR/litellm.service" <<EOF
 [Unit]
@@ -155,14 +159,26 @@ StandardOutput=append:$LITELLM_HOME/logs/proxy.log
 StandardError=append:$LITELLM_HOME/logs/proxy.log
 EOF
   if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
-    systemctl --user daemon-reload || warn "systemd user daemon-reload failed"
+    systemctl --user daemon-reload || die "systemd user daemon-reload failed"
+    litellm_service_require_definition
+    unit_path="$HOME/.config/systemd/user/litellm.service"
+    if ! effective_unit="$(systemctl --user show litellm.service -p FragmentPath --value 2>/dev/null)"; then
+      die "systemctl could not report the LiteLLM unit path; refusing restart"
+    fi
+    if [[ -n "$effective_unit" && "$effective_unit" != "$unit_path" ]]; then
+      die "systemd resolves LiteLLM to $effective_unit, not $unit_path; remove or relocate $effective_unit and run make deploy"
+    fi
+    if [[ -z "$effective_unit" ]]; then
+      if ! load_state="$(systemctl --user show litellm.service -p LoadState --value 2>/dev/null)"; then
+        die "systemctl could not report the LiteLLM load state; refusing restart"
+      fi
+      if [[ "$load_state" == "not-found" ]]; then
+        die "systemd does not know $unit_path; run make deploy to install the managed unit"
+      fi
+    fi
     systemctl --user enable litellm.service || die "systemd user LiteLLM enable failed"
     systemctl --user restart litellm.service || die "systemd user LiteLLM restart failed"
-    for _ in {1..30}; do
-      if curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then break; fi
-      sleep 2
-    done
-    if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
+    if ! litellm_wait_ready "${LITELLM_PORT:-4000}" 60; then
       if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM readiness failed; refusing gateway-only clients"; fi
       warn "LiteLLM is still starting; configuration will retry on a later deploy"
     fi
@@ -170,6 +186,9 @@ EOF
     info "systemd user session unavailable; wrote litellm.service for later activation"
   fi
 else
+  if [[ -L "$HOME/Library" || -L "$HOME/Library/LaunchAgents" || -L "$PLIST" ]]; then
+    die "LiteLLM LaunchAgent path contains a symlink; remove it and run make deploy"
+  fi
   cat >"$PLIST" <<PLIST_EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -185,19 +204,16 @@ else
 </dict></plist>
 PLIST_EOF
   chmod 600 "$PLIST"
+  litellm_service_require_definition
   if ! litellm_service_start; then die "${LITELLM_SERVICE_ERROR:-Failed to start LiteLLM}"; fi
-  for _ in {1..30}; do
-    if curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then break; fi
-    sleep 2
-  done
-  if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
+  if ! litellm_wait_ready "${LITELLM_PORT:-4000}" 60; then
     if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM readiness failed; refusing gateway-only clients"; fi
     warn "LiteLLM is still starting; configuration will retry on a later deploy"
   fi
 fi
 
 if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then
-  "$CONFIGURE_SCRIPT" --require-ready || die "LiteLLM key provisioning/readiness failed; refusing gateway-only clients"
+  "$CONFIGURE_SCRIPT" --require-ready --port "${LITELLM_PORT:-4000}" || die "LiteLLM key provisioning/readiness failed; refusing gateway-only clients"
 else
   "$CONFIGURE_SCRIPT" || warn "LiteLLM post-start config reconciliation failed"
 fi

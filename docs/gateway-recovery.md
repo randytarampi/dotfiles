@@ -29,6 +29,25 @@ assistant is behind the same broken gateway.
 - The last-known-good LiteLLM and dependency versions, including Prisma and Pillow, plus a local copy of the install artifacts or a tested restore procedure. A version string alone cannot recover a machine without network access.
 - Working `git`, a shell, and your normal user account. No agents required.
 
+## Reinstalling the managed service definition
+
+This is a configuration-repair path, not outage recovery. If clients are down, follow the procedure below first and run `make deploy` only after one client works again. When the managed definition has never been installed, this is the path that installs it.
+
+`make deploy` applies chezmoi state before runtime reconciliation, and chezmoi skips an unchanged `run_onchange` script even with `--force`. If the managed LiteLLM plist or systemd unit is missing or was generated for a different port, a plain `make deploy` will not rewrite it. Force the script state to be recomputed and deploy again:
+
+```sh
+chezmoi state delete-bucket --bucket=scriptState
+make deploy
+```
+
+This re-runs every `run_onchange` script on the next apply; they are required to be idempotent. On Linux, confirm the unit systemd will actually use:
+
+```sh
+systemctl --user show litellm.service -p FragmentPath --value
+```
+
+It must print `~/.config/systemd/user/litellm.service`; remove or relocate any other unit that shadows the name before redeploying. Deploy now also refuses a definition whose embedded port differs from `LITELLM_PORT` and waits only for the proxy's own readiness body with a connected database.
+
 ## Procedure
 
 Work from a plain terminal. Do not run `make deploy` until one client works

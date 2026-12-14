@@ -19,14 +19,13 @@ oMLX 0.8.5. They are deliberately not invented; a same-id/size model replacement
 with identical exposed metadata requires manual requalification.
 """
 
-import contextlib
 import datetime
 import hashlib
 import json
 import os
-import stat
-import tempfile
 from pathlib import Path
+
+import capability_store as _store
 
 try:  # pragma: no cover - platform branch.
     import fcntl as _fcntl
@@ -131,49 +130,13 @@ def entry_key(provider, model_id):
     return f"{provider}/{model_id}"
 
 
-def _parent_is_private(parent):
-    try:
-        info = parent.lstat()
-    except OSError:
-        return False
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-        return False
-    if os.name != "nt":
-        if info.st_uid != os.getuid():
-            return False
-        if stat.S_IMODE(info.st_mode) & 0o077:
-            return False
-    return True
-
-
-def _cache_file_is_trusted(path):
-    try:
-        info = path.lstat()
-    except OSError:
-        return False
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
-        return False
-    if os.name != "nt":
-        if info.st_uid != os.getuid():
-            return False
-        mode = stat.S_IMODE(info.st_mode)
-        if mode & 0o077:
-            return False
-        if not mode & 0o400:
-            return False
-    return True
+_parent_is_private = _store.parent_is_private
+_cache_file_is_trusted = _store.file_is_trusted
+_cache_path_is_trusted = _store.path_is_trusted
 
 
 def _empty_cache():
     return {"version": CACHE_VERSION, "models": {}}
-
-
-def _cache_path_is_trusted(path, strict):
-    if not _cache_file_is_trusted(path) or not _parent_is_private(path.parent):
-        if strict:
-            raise ValueError(f"cache path is not owner-private: {path}")
-        return False
-    return True
 
 
 def _parse_cache(raw, path, strict):
@@ -251,44 +214,8 @@ def qualified_capabilities(provider, status, endpoint=None, now=None, cache_path
     return result
 
 
-def _private_parent(path):
-    parent = path.parent
-    if parent.is_symlink():
-        raise ValueError(f"cache parent is a symlink: {parent}")
-    if not parent.exists():
-        parent.mkdir(parents=True, mode=0o700)
-    info = parent.lstat()
-    if stat.S_ISLNK(info.st_mode):
-        raise ValueError(f"cache parent is a symlink: {parent}")
-    if not stat.S_ISDIR(info.st_mode):
-        raise ValueError(f"cache parent is not a directory: {parent}")
-    if os.name != "nt":
-        if info.st_uid != os.getuid():
-            raise ValueError(f"cache parent is not owned by the current user: {parent}")
-        if stat.S_IMODE(info.st_mode) & 0o077:
-            raise ValueError(f"cache parent is not private (expected 0700): {parent}")
-    return parent
-
-
-@contextlib.contextmanager
-def _cache_lock(path):
-    lock_path = path.with_name(path.name + ".lock")
-    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(lock_path, flags, 0o600)
-    try:
-        if _fcntl is not None:
-            _fcntl.flock(descriptor, _fcntl.LOCK_EX)
-        elif _msvcrt is not None:
-            _msvcrt.locking(descriptor, _msvcrt.LK_LOCK, 1)
-        yield
-    finally:
-        try:
-            if _fcntl is not None:
-                _fcntl.flock(descriptor, _fcntl.LOCK_UN)
-            elif _msvcrt is not None:
-                _msvcrt.locking(descriptor, _msvcrt.LK_UNLCK, 1)
-        finally:
-            os.close(descriptor)
+_private_parent = _store.private_parent
+_cache_lock = _store.cache_lock
 
 
 def record_result(
@@ -323,6 +250,7 @@ def record_result(
         worker_qualified = qualified and TOOL_CAPABILITIES.issubset(capabilities)
     with _cache_lock(path):
         data = load_cache(path, strict=True)
+        _store.validate_write_target(path)
         data["version"] = CACHE_VERSION
         models = data.setdefault("models", {})
         models[entry_key(provider, model_id)] = {
@@ -340,18 +268,5 @@ def record_result(
             "reason": str(reason or ""),
         }
         payload = json.dumps(data, indent=2, sort_keys=True) + "\n"
-        descriptor, temporary = tempfile.mkstemp(
-            dir=parent, prefix=".cache-", suffix=".json"
-        )
-        try:
-            os.fchmod(descriptor, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        except Exception:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary)
-            raise
+        _store.atomic_write(path, payload, prefix=".cache-")
     return path

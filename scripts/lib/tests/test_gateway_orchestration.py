@@ -60,6 +60,16 @@ litellm_service_plist() { printf '%s/Library/LaunchAgents/com.litellm.proxy.plis
 litellm_service_start() { record start; }
 litellm_service_restart() { record restart; }
 litellm_service_stop() { record stop; }
+litellm_service_definition_port() { printf '%s\\n' "${LITELLM_PORT:-4000}"; }
+litellm_service_require_definition() { record definition; }
+litellm_wait_ready() {
+  local i
+  for i in 1 2 3; do
+    curl -fsS "http://127.0.0.1:${1:-4000}/health/readiness" >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
 """,
     )
     _write(
@@ -78,7 +88,7 @@ uname) printf '%s\\n' "$TEST_PLATFORM";;
 sleep) :;;
 pkill) record pkill;;
 curl) [[ "${FAILURE:-}" != readiness ]] || exit 22; record ready;;
-systemctl) [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start;;
+systemctl) if [[ "$*" == *FragmentPath* ]]; then [[ "${FAILURE:-}" != unitpath ]] || exit 1; [[ "${FAILURE:-}" != unitnotfound ]] || { printf '%s\n' ""; exit 0; }; printf '%s\n' "$HOME/.config/systemd/user/litellm.service"; fi; if [[ "$*" == *LoadState* ]]; then [[ "${FAILURE:-}" != unitnotfound ]] || { printf '%s\n' "not-found"; exit 0; }; printf '%s\n' "loaded"; fi; [[ "$*" != *restart* ]] || record restart; [[ "$*" != *enable* ]] || record start;;
 python3.11)
   mkdir -p "$3/bin"
   printf '#!/bin/bash\\nexit 0\\n' > "$3/bin/python"; chmod +x "$3/bin/python";;
@@ -486,3 +496,33 @@ def test_explicitly_skipped_producer_is_not_torn_down(tmp_path):
     events = _events(trace)
     assert "preflight" in events
     assert not set(events) & {"stop", "pkill", "generate", "restart"}
+
+
+def test_wrapper_refuses_an_unverifiable_unit_path(tmp_path):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Linux")
+    env["FAILURE"] = "unitpath"
+    result = subprocess.run(
+        ["/bin/bash", str(wrapper), "--skip", SKIPS],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode != 0
+    assert "could not report the LiteLLM unit path" in result.stderr
+    assert "restart" not in _events(trace)
+
+
+def test_wrapper_refuses_an_unknown_unit_state(tmp_path):
+    _, wrapper, env, trace = _sandbox(tmp_path, "Linux")
+    env["FAILURE"] = "unitnotfound"
+    result = subprocess.run(
+        ["/bin/bash", str(wrapper), "--skip", SKIPS],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode != 0
+    assert "does not know" in result.stderr
+    assert "restart" not in _events(trace)

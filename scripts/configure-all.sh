@@ -387,31 +387,41 @@ if ! step_skipped litellm; then
   elif [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" == "1" ]]; then
     litellm_require_database_url
     litellm_service_env_sync "$HOME/.local/share/litellm/service.env" || die "LiteLLM service environment failed"
-    python3 "$SCRIPT_DIR/configure-litellm.py" || die "LiteLLM configuration failed"
+    python3 "$SCRIPT_DIR/configure-litellm.py" --config-only || die "LiteLLM configuration failed"
     litellm_service_env_sync "$HOME/.local/share/litellm/service.env" || die "LiteLLM provider environment failed"
     if ! python3 "$SCRIPT_DIR/configure-litellm-venv.py"; then
       if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM listing/rates patch failed; refusing gateway-only client configuration"; fi
       warn "LiteLLM listing/rates patch failed"
     fi
     if [[ "$(uname)" == "Darwin" ]]; then
+      litellm_service_require_definition
       litellm_service_restart || die "LiteLLM service restart failed"
-      for _ in {1..30}; do
-        if curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then break; fi
-        sleep 2
-      done
-      if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
+      if ! litellm_wait_ready "${LITELLM_PORT:-4000}" 60; then
         if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then
           die "LiteLLM readiness failed; refusing gateway-only client configuration"
         fi
         warn "LiteLLM is still starting; configuration will retry on a later deploy"
       fi
     elif [[ "$(uname)" == "Linux" ]] && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+      systemctl --user daemon-reload || die "systemd user daemon-reload failed"
+      litellm_service_require_definition
+      unit_path="$HOME/.config/systemd/user/litellm.service"
+      if ! effective_unit="$(systemctl --user show litellm.service -p FragmentPath --value 2>/dev/null)"; then
+        die "systemctl could not report the LiteLLM unit path; refusing restart"
+      fi
+      if [[ -n "$effective_unit" && "$effective_unit" != "$unit_path" ]]; then
+        die "systemd resolves LiteLLM to $effective_unit, not $unit_path; remove or relocate $effective_unit and run make deploy"
+      fi
+      if [[ -z "$effective_unit" ]]; then
+        if ! load_state="$(systemctl --user show litellm.service -p LoadState --value 2>/dev/null)"; then
+          die "systemctl could not report the LiteLLM load state; refusing restart"
+        fi
+        if [[ "$load_state" == "not-found" ]]; then
+          die "systemd does not know $unit_path; run make deploy to install the managed unit"
+        fi
+      fi
       systemctl --user restart litellm.service || die "LiteLLM service restart failed"
-      for _ in {1..30}; do
-        if curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then break; fi
-        sleep 2
-      done
-      if ! curl -fsS --max-time 3 "http://127.0.0.1:${LITELLM_PORT:-4000}/health/readiness" >/dev/null 2>&1; then
+      if ! litellm_wait_ready "${LITELLM_PORT:-4000}" 60; then
         if dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}"; then die "LiteLLM readiness failed; refusing gateway-only client configuration"; fi
         warn "LiteLLM is still starting; configuration will retry on a later deploy"
       fi
@@ -433,7 +443,7 @@ fi
 if [[ "${DOTFILES_RUN_LITELLM_SETUP:-0}" == "1" ]] &&
   dotfiles_env_truthy "${DOTFILES_USE_LITELLM_PROXY:-0}" &&
   [[ "$COMMON_DRY_RUN" != "1" ]] && ! step_skipped litellm; then
-  python3 "$SCRIPT_DIR/configure-litellm.py" --require-ready || die "LiteLLM key provisioning/readiness failed; refusing gateway-only client configuration"
+  python3 "$SCRIPT_DIR/configure-litellm.py" --require-ready --port "${LITELLM_PORT:-4000}" || die "LiteLLM key provisioning/readiness failed; refusing gateway-only client configuration"
 fi
 
 # 2.6. Client authorisation is independent of service mutation. The Junie,

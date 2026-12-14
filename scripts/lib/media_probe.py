@@ -1,7 +1,6 @@
 """Behavioural sanity probes for local vision and audio model routes."""
 
 import base64
-import contextlib
 import datetime
 import hashlib
 import io
@@ -11,7 +10,6 @@ import os
 import random
 import re
 import struct
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,6 +19,7 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
+import capability_store as _store
 import local_capabilities as _cap
 import paseo_http
 
@@ -323,11 +322,66 @@ def _request(url, body, timeout, transport, api_key_env=None):
     )
 
 
+_MISSING_PHRASES = (
+    "not found",
+    "does not exist",
+    "doesn't exist",
+    "not exist",
+    "no such model",
+)
+# A model id may itself contain words such as "unsupported" or "audio"; the
+# incidental-word filter must not read token contents as modality evidence.
+_INCIDENTAL_PATTERN = re.compile(r"\b(?:url|file|input)\b")
+_MODEL_TOKEN = re.compile(
+    r"\bmodel\s+(?:named\s+)?"
+    r"(?!(?:not found|does not exist|doesn't exist|not exist|no such model)\b)"
+    r"[^\s,;]+"
+)
+
+
+def _message_names_missing_model(message):
+    return (
+        any(marker in message for marker in ("model", "alias", "deployment"))
+        and any(phrase in message for phrase in _MISSING_PHRASES)
+        and not _INCIDENTAL_PATTERN.search(_MODEL_TOKEN.sub("model", message))
+    )
+
+
+def _mentions_missing_model(raw):
+    try:
+        payload = json.loads(raw)
+    except (ValueError, TypeError):
+        payload = None
+    if payload is not None:
+        messages = []
+        codes = []
+        pending = [payload]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if isinstance(item, str):
+                        if str(key).lower() in ("code", "type"):
+                            codes.append(item.lower())
+                        messages.append(item.lower())
+                    else:
+                        pending.append(item)
+            elif isinstance(value, list):
+                pending.extend(value)
+        if any("model_not_found" in code for code in codes):
+            return True
+        return any(_message_names_missing_model(message) for message in messages)
+    text = raw.decode("utf-8", "replace").lower()
+    return "model_not_found" in text or _message_names_missing_model(text)
+
+
 def _answer(status, raw):
     if status < 200 or status >= 300:
         text = raw.decode("utf-8", "replace").lower()
-        if any(x in text for x in ("not found", "no such model", "model_not_found")):
+        if _mentions_missing_model(raw):
             return None, "model not found"
+        if status == 404:
+            return None, "endpoint not found"
         modality = any(x in text for x in ("audio", "image", "video", "modality"))
         rejection = any(
             x in text
@@ -840,7 +894,7 @@ def _cache_read(path):
     if not path.exists():
         return {"models": {}}
     try:
-        if not _cap._cache_path_is_trusted(path, strict=False):
+        if not _store.path_is_trusted(path, strict=False):
             return {"models": {}}
         payload = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -869,11 +923,11 @@ def record_media_results(
     timestamp = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(
         datetime.timezone.utc
     )
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    _cap._private_parent(path)
+    _store.private_parent(path)
     key = f"{provider}/{model}"
-    with _cap._cache_lock(path):
+    with _store.cache_lock(path):
         data = _cache_read(path)
+        _store.validate_write_target(path)
         entries = data.setdefault("models", {})
         old = entries.get(key, {})
         if not isinstance(old, dict):
@@ -919,20 +973,7 @@ def record_media_results(
         # Reuse the capability cache's private-directory and lock contract, but
         # keep this media cache in its own file and namespace.
         payload = json.dumps(data, indent=2, sort_keys=True) + "\n"
-        descriptor, temporary = tempfile.mkstemp(
-            dir=path.parent, prefix=".media-", suffix=".json"
-        )
-        try:
-            os.fchmod(descriptor, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        except Exception:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary)
-            raise
+        _store.atomic_write(path, payload, prefix=".media-")
     return True
 
 

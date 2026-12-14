@@ -72,6 +72,12 @@ Credit substantive work by humans **and** AI agents at the point of delivery. Do
 - Apply debugging skills proportionately: prefer the smallest discriminating comparison over a mandatory hypothesis count. Stress loops belong in safe, isolated local tests; external calls and delegated retries must respect user-imposed caps, provider limits and the existing stop budget. Do not repeatedly dispatch through the same demonstrated transport failure.
 - When blocked, inspect persisted source and worktree state, try bounded recovery within the agreed scope, and stop for direction rather than expanding the task.
 
+### Media and private files
+
+- Decide first whether this session may handle a private or possibly private audio, image or video file: it must run locally, and the projected `inspect-media` skill or the local `scripts/inspect-media.py` command must be available.
+- If the session's locality or provider cannot be established, or neither interface is available, stop: do not substitute ad-hoc transcription or frame extraction and do not hand the file to another session. Offer the owner the local command instead.
+- Public or synthetic files are unaffected.
+
 ### Delegation discipline
 
 - Use bounded, independently owned lanes only when useful; inspect actual changed files and persisted state before reconciling a report.
