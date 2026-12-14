@@ -17,7 +17,36 @@ REPO_ROOT = SCRIPT_DIR.parent
 DOCUMENTS = (REPO_ROOT / "AGENTS.md", REPO_ROOT / "README.md")
 BACKTICK_PATTERN = re.compile(r"`([^`]+)`")
 MARKDOWN_LINK_PATTERN = re.compile(r"!?(?:\[[^]]*\])\(([^)]+)\)")
+FENCE_PATTERN = re.compile(r"^\s*(`{3,}|~{3,}).*$", re.MULTILINE)
 DOC_REFERENCE_PATTERN = re.compile(r"(?:^|/)docs/([^/\s)`#?]+\.md)(?:[#?]|$)")
+RETIRED_DOCS = {
+    "docs/multiplexer.md": ("docs/opencode.md", "multiplexer"),
+    "docs/copilot-cli-gateway-acceptance.md": (
+        "docs/unmanaged-clients.md",
+        "copilot-cli-distinct-from-vs-code-copilot-chat",
+    ),
+    "docs/cursor-gateway-acceptance.md": ("docs/unmanaged-clients.md", "cursor"),
+    "docs/vscode-gateway-acceptance.md": (
+        "docs/unmanaged-clients.md",
+        "vs-code-github-copilot",
+    ),
+    "docs/bootstrap-host-capabilities.md": (
+        "docs/clean-bootstrap.md",
+        "read-only-host-capability-report-contract",
+    ),
+    "docs/bootstrap-acceptance-receipts.md": (
+        "docs/clean-bootstrap.md",
+        "bootstrap-acceptance-receipts",
+    ),
+    "docs/local-speech-acceptance.md": (
+        "docs/voice.md",
+        "cross-client-local-speech-qualification",
+    ),
+    "docs/local-utility-models.md": (
+        "docs/model-updates.md",
+        "local-utility-and-decision-model-qualification",
+    ),
+}
 # Paths that exist only on machines with gates enabled (generated at runtime,
 # gitignored): a fresh CI checkout cannot verify them, so references to them
 # are checked for existence on the authoring machine instead of here.
@@ -75,6 +104,127 @@ def clean_target(target):
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) or target.startswith("//"):
         return None
     return target
+
+
+def markdown_links(document):
+    """Return link targets with fenced examples removed."""
+    text = document.read_text(encoding="utf-8")
+    lines = text.splitlines(keepends=True)
+    in_fence = False
+    marker = None
+    kept = []
+    for line in lines:
+        match = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if match:
+            token = match.group(1)
+            if not in_fence:
+                marker, in_fence = token[0], True
+            elif token[0] == marker:
+                in_fence = False
+            kept.append("\n")
+        else:
+            kept.append("\n" if in_fence else line)
+    return [
+        match.group(1).strip().strip("<>")
+        for match in MARKDOWN_LINK_PATTERN.finditer("".join(kept))
+    ]
+
+
+def heading_slug(heading):
+    heading = re.sub(r"`([^`]*)`", r"\1", heading)
+    heading = re.sub(r"[*_~]", "", heading)
+    heading = re.sub(r"<[^>]*>", "", heading)
+    heading = re.sub(r"[^\w\- ]", "", heading, flags=re.UNICODE).strip().lower()
+    return re.sub(r"\s", "-", heading)
+
+
+def document_anchors(path):
+    anchors = set()
+    counts = {}
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
+        heading = match.group(1) if match else None
+        if (
+            not heading
+            and index + 1 < len(lines)
+            and re.match(r"^\s{0,3}(=+|-+)\s*$", lines[index + 1])
+        ):
+            heading = line.strip()
+        if heading:
+            slug = heading_slug(heading)
+            count = counts.get(slug, 0)
+            anchors.add(slug if count == 0 else f"{slug}-{count}")
+            counts[slug] = count + 1
+    return anchors
+
+
+def check_documentation(root, roots=None):
+    """Validate local Markdown links, fragments, retired guides and reachability."""
+    roots = tuple(roots or (root / "AGENTS.md", root / "README.md"))
+    markdown = set(roots) | set((root / "docs").glob("*.md"))
+    errors = []
+    for document in sorted(markdown):
+        if not document.exists():
+            continue
+        for raw in markdown_links(document):
+            parsed = re.match(r"([^#?]*)(?:#([^?]*))?", raw)
+            target, fragment = parsed.group(1), parsed.group(2)
+            immutable = re.fullmatch(
+                r"https://github\.com/randytarampi/dotfiles/blob/[0-9a-fA-F]{40}/(docs/[^?#]+\.md)",
+                raw,
+            )
+            if immutable:
+                if immutable.group(1) not in RETIRED_DOCS:
+                    continue
+                continue
+            if target.startswith(("http://", "https://", "//")):
+                if "github.com/randytarampi/dotfiles/blob/" in target:
+                    errors.append(
+                        f"{document}: historical retired link must use immutable SHA: {raw}"
+                    )
+                continue
+            if not target:
+                resolved = document
+            else:
+                resolved = (document.parent / target).resolve()
+            try:
+                relative = resolved.relative_to(root.resolve()).as_posix()
+            except ValueError:
+                errors.append(f"{document}: link escapes repository: {raw}")
+                continue
+            if relative in RETIRED_DOCS:
+                errors.append(f"{document}: retired path reintroduced: {raw}")
+                continue
+            if not resolved.is_file():
+                errors.append(f"{document}: missing link target: {raw}")
+                continue
+            if fragment:
+                anchors = document_anchors(resolved)
+                if fragment not in anchors:
+                    errors.append(
+                        f"{document}: missing fragment #{fragment} in {relative}"
+                    )
+    reachable = set()
+    frontier = list(roots)
+    while frontier:
+        doc = frontier.pop()
+        if doc in reachable or not doc.is_file():
+            continue
+        reachable.add(doc)
+        for raw in markdown_links(doc):
+            target = raw.split("#", 1)[0].split("?", 1)[0]
+            if not target or re.match(r"^[a-zA-Z][\w+.-]*:", target):
+                continue
+            candidate = (doc.parent / target).resolve()
+            if candidate.suffix == ".md" and candidate.exists():
+                frontier.append(candidate)
+    for successor, _ in RETIRED_DOCS.values():
+        if (root / successor).exists() and (root / successor) not in reachable:
+            errors.append(
+                f"successor is unreachable from documentation roots: {successor}"
+            )
+    return errors
 
 
 def looks_like_path(value):
