@@ -54,7 +54,7 @@ this file (or linked from one that is).
 - [dcp.md](dcp.md) — dynamic context pruning thresholds
 - [chatgpt-desktop.md](chatgpt-desktop.md) — Codex inside ChatGPT Desktop, and its limits
 - [claude-desktop.md](claude-desktop.md) — Claude Desktop gateway route
-- [unmanaged-clients.md](unmanaged-clients.md) — Cursor, Gemini CLI, Cowork, VS Code Copilot
+- [unmanaged-clients.md](unmanaged-clients.md) — Copilot CLI, Cursor CLI/Desktop and VS Code gateway limitations, safe re-entry
 
 ## Services, remote access and memory
 
