@@ -1836,6 +1836,59 @@
       "positional_operand": null,
       "child_scripts": [],
       "notes": "Owner-run paired image+audio qualification; one live step per invocation (qualification or comparison), each within 30 requests; --apply backs up the cache and records m12 evidence."
+    },
+    {
+      "path": "scripts/app-review-payload.py",
+      "capabilities": [
+        "public",
+        "inspect"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--pr-number",
+        "--event",
+        "--reviewer-name",
+        "--reviewer-model",
+        "--reviewer-model-source",
+        "--head-sha",
+        "--body-file",
+        "--comments-json",
+        "--changed-files-file",
+        "--dispatcher",
+        "--run-url",
+        "--idempotency-key",
+        "--output",
+        "--check"
+      ],
+      "positional_operand": null,
+      "child_scripts": []
+    },
+    {
+      "path": "scripts/submit-app-review.sh",
+      "capabilities": [
+        "public",
+        "mutates"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--pr",
+        "--event",
+        "--reviewer-name",
+        "--reviewer-model",
+        "--reviewer-model-source",
+        "--head-sha",
+        "--body-file",
+        "--comments-file",
+        "--changed-files-file",
+        "--idempotency-key"
+      ],
+      "positional_operand": null,
+      "child_scripts": [
+        "scripts/app-review-payload.py"
+      ]
     }
   ]
 }

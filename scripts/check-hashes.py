@@ -24,6 +24,7 @@ NON_TRACKED_CONFIGS = {
     "configs/review/code-review-prompt.md",
     "configs/review/compact-engineering-prompt.md",  # exported for manual use, not a deploy input
     "configs/review/method-evaluation.md",  # offline research, not an installed skill
+    "configs/review/app-review-template.md",  # review-body template used by the App review workflow, not a deploy input
     "configs/review/assets-manifest.json",
     # Point-in-time catalogue snapshots (PR E0) are review documentation, not
     # deploy inputs; a hash trigger would rerun config on every snapshot.
@@ -78,6 +79,8 @@ NON_TRACKED_SCRIPTS = {
     "scripts/anchor-review-ref.py",  # Makefile-only workflow maintenance tool
     "scripts/ci-codegraph.sh",  # CI-only asset verified by check-ci-assets
     "scripts/run-local-review.sh",  # local-only asset verified by check-ci-assets
+    "scripts/app-review-payload.py",  # Workflow-only review payload builder; never a chezmoi deploy or config input
+    "scripts/submit-app-review.sh",  # Local dispatch wrapper for the App review workflow; never a chezmoi deploy input
     "scripts/onboard-agentic-review.py",  # CI-only asset verified by check-ci-assets
     "scripts/verify-ci-assets.py",  # self-verifying manifest checker
     "scripts/generate-review-bundles.py",  # CI-only generator checked by Makefile

@@ -9,6 +9,18 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
 OWNED_REF = "randytarampi/dotfiles/.github/workflows/agentic-review.yml@main"
+# Narrow SHA exception for the two jobs that hold the Woofbot App private key.
+# The rest of the repository deliberately stays on verified major tags.
+KEY_BEARING_SHA_REFS = {
+    ".github/workflows/app-review.yml": {
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+    },
+    ".github/workflows/refresh-model-catalogues.yml": {
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+    },
+}
 OPENCODE_ACTION = "anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a"
 # Major tags intentionally accept ASCII digits only.
 MAJOR_REF = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\s]+)?@v[0-9]+\Z")
@@ -47,6 +59,8 @@ def is_approved_ref(path, value):
         return path == ".github/workflows/agent-review.yml"
     if value == OPENCODE_ACTION:
         return path == ".github/workflows/agentic-review.yml"
+    if value in KEY_BEARING_SHA_REFS.get(path, set()):
+        return True
     return bool(MAJOR_REF.fullmatch(value))
 
 
@@ -89,6 +103,14 @@ def test_refs_reject_nonmajors():
     )
     assert all(is_approved_ref(".github/workflows/ci.yml", ref) for ref in good)
     assert not any(is_approved_ref(".github/workflows/ci.yml", ref) for ref in bad)
+    assert is_approved_ref(
+        ".github/workflows/app-review.yml",
+        "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+    )
+    assert not is_approved_ref(
+        ".github/workflows/ci.yml",
+        "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc",
+    )
     assert is_approved_ref(".github/workflows/agent-review.yml", OWNED_REF)
     assert not is_approved_ref(".github/workflows/ci.yml", OWNED_REF)
     assert is_approved_ref(".github/workflows/agentic-review.yml", OPENCODE_ACTION)
