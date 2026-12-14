@@ -73,3 +73,4 @@ this file (or linked from one that is).
 - [agentic-review.md](agentic-review.md) — agentic PR review workflows, labels, trusted refs
 - [historical-attribution-migration.md](historical-attribution-migration.md) — the contribution-attribution migration record
 - [delivery-ledger-2026-11.md](delivery-ledger-2026-11.md) — dated delivery, merge and acceptance evidence (history, not a live plan)
+- [handover-2026-12.md](handover-2026-12.md) — December 2026 documentation and review-automation handover

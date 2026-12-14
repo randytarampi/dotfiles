@@ -334,6 +334,7 @@ Reply in the language and register the conversation is using. English prose uses
 | [docs/capability-matrix.md](docs/capability-matrix.md) | Per-tool providers, MCP, ACP, skills, presets, guidance, Meridian, and local fallback support |
 | [docs/modernization-roadmap.md](docs/modernization-roadmap.md) | Current transitional program/status crosswalk; retire only after evidence, links and tests migrate |
 | [docs/delivery-ledger-2026-11.md](docs/delivery-ledger-2026-11.md) | Legacy November delivery and acceptance provenance; bounded corrections only, pending retirement |
+| [docs/handover-2026-12.md](docs/handover-2026-12.md) | December 2026 documentation and review-automation handover |
 | [docs/chat-frontend.md](docs/chat-frontend.md) | Unified multi-provider chat frontend (Open WebUI, implemented) — reconciler, deployment wiring, maintenance guidance |
 | [docs/hardware-acceptance.md](docs/hardware-acceptance.md) | Self-hosted runner threat model, GO/NO-GO checklist and the event-contract rule; nothing registered |
 | [docs/gateway-recovery.md](docs/gateway-recovery.md) | Recovering the local AI stack from a stock terminal; rehearsal NOT RUN |
