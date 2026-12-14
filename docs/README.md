@@ -46,7 +46,7 @@ this file (or linked from one that is).
 ## Agents and clients
 
 - [capability-matrix.md](capability-matrix.md) — per-tool providers, MCP, ACP, skills, guidance
-- [opencode.md](opencode.md) — OpenCode configuration, ACP verification, Tokenscope
+- [opencode.md](opencode.md) — OpenCode configuration, ACP verification, Tokenscope and tmux/zellij multiplexer integration
 - [pi.md](pi.md) — Pi CLI, providers, MCP, ACP, skills
 - [junie.md](junie.md) — Junie model groups and profile generation
 - [cortex.md](cortex.md) — Snowflake Cortex Code specialist
