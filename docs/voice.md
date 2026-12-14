@@ -152,7 +152,7 @@ Use the existing typed model discovery and `scripts/lib/selected_service.py` rat
 
 | Consumer | STT contract | TTS contract | Qualification limit |
 |---|---|---|---|
-| OpenCode Voice | Installed whisper-cli subprocess, or typed oMLX only if the installed plugin supports it | Piper-native synthesis | Do not assume HTTP TTS support; preserve unmanaged plugin config |
+| OpenCode Voice | Local whisper-cli, or the configured OpenAI-compatible `sttEndpoint`/`sttModel` with `sttApiKeyEnv` for a qualified LiteLLM/oMLX STT route | Piper-native synthesis | HTTP STT is supported by the configured plugin path; HTTP TTS remains unsupported, and unmanaged plugin keys are preserved |
 | Pi Voice | Installed sherpa-onnx native model | No qualified generic HTTP TTS | Keep the supported native extension path |
 | Open WebUI | OpenAI-compatible transcription from a qualified oMLX or scoped gateway route | `audio_tts` model and supported voice ID | Verify generated projection, effective app settings and actual audio task |
 | Paseo | Typed oMLX STT or an explicitly configured scoped LiteLLM audio route | Typed oMLX/gateway synthesis with approved speaker | Verify daemon credential receipt, routing and fail-closed behaviour independently |
