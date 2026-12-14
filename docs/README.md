@@ -12,8 +12,6 @@ this file (or linked from one that is).
 
 - [install.md](install.md) — installation, upgrade and verification flow
 - [clean-bootstrap.md](clean-bootstrap.md) — the L0–L3 support contract and phase acceptance
-- [bootstrap-acceptance-receipts.md](bootstrap-acceptance-receipts.md) — privacy-bounded host evidence
-- [bootstrap-host-capabilities.md](bootstrap-host-capabilities.md) — read-only OS/CPU capability report
 - [linux-brewfile-eligibility.md](linux-brewfile-eligibility.md) — what is eligible on Linux, per manifest
 
 ## Repository conventions and structure

@@ -44,7 +44,7 @@ the *token*, not the *process*.
 
 GitHub-hosted runners stay the only execution surface. Hardware evidence remains
 owner-produced by hand, guided by
-[bootstrap-acceptance-receipts.md](bootstrap-acceptance-receipts.md).
+[bootstrap-acceptance-receipts.md](clean-bootstrap.md#bootstrap-acceptance-receipts).
 
 - Cost: optional `#384` remains unqualified until actual board evidence; recurring operator attention if that work is later funded.
 - Risk: lowest. Nothing new executes on the owner's hardware.
@@ -123,7 +123,7 @@ fallback is option A or C.
 - [ ] Network egress limited to what the test needs.
 - [ ] Reimage/reboot procedure written down, and exercised at least once.
 - [ ] Receipt publication uses the provenance rules in
-      [bootstrap-acceptance-receipts.md](bootstrap-acceptance-receipts.md).
+      [bootstrap-acceptance-receipts.md](clean-bootstrap.md#bootstrap-acceptance-receipts).
 - [ ] Owner has read this document and recorded the residual risk they accept.
 
 ## What is not authorised by this document

@@ -34,7 +34,30 @@ A disabled optional gate is **skipped**, an enabled missing dependency **fails**
 
 ## Read-only host capability inventory (#275)
 
-Use `python3 scripts/report-bootstrap-capabilities.py --json` to collect a non-mutating, deliberately conservative OS/CPU/memory, binary-presence, package-manager and display-environment report. The machine-readable schema explicitly says `operational_verified: false`; L1 packages, L2 clients and L3 services are always `not_qualified` by this probe. An ARM64 CPU does not identify a particular board, a binary on PATH does not prove an agent functions, and missing DISPLAY does not prove a headless host. The required native Ubuntu smoke lanes now execute the probe for real runner OS/architecture evidence before deploying. See [Host capability report](bootstrap-host-capabilities.md) and [#275](https://github.com/randytarampi/dotfiles/issues/275). Physical Pi/Pine64 receipts are optional work under [#384](https://github.com/randytarampi/dotfiles/issues/384); unsupported-architecture classification remains [#275](https://github.com/randytarampi/dotfiles/issues/275).
+Use `python3 scripts/report-bootstrap-capabilities.py --json` to collect a non-mutating, deliberately conservative OS/CPU/memory, binary-presence, package-manager and display-environment report. The machine-readable schema explicitly says `operational_verified: false`; L1 packages, L2 clients and L3 services are always `not_qualified` by this probe. An ARM64 CPU does not identify a particular board, a binary on PATH does not prove an agent functions, and missing DISPLAY does not prove a headless host. The required native Ubuntu smoke lanes now execute the probe for real runner OS/architecture evidence before deploying. See [the capability report contract below](#read-only-host-capability-report-contract) and [#275](https://github.com/randytarampi/dotfiles/issues/275). Physical Pi/Pine64 receipts are optional work under [#384](https://github.com/randytarampi/dotfiles/issues/384); unsupported-architecture classification remains [#275](https://github.com/randytarampi/dotfiles/issues/275).
+
+## Read-only host capability report contract
+
+`python3 scripts/report-bootstrap-capabilities.py --json` inspects OS family, native CPU, memory on supported Linux hosts, core/package/agent binary presence, advertised display environment and service-manager executable presence. It does not install packages, contact a network, run agents, read credentials or change files. CPU identification alone cannot prove Raspberry Pi/Pine64 device identity. A missing display variable is not proof of a physical headless system. A reported `host.memory_gib: null` means UNKNOWN, not zero.
+
+| Report field | Meaning |
+|---|---|
+| `host.architecture`, `assessment.architecture_class` | Native CPU string and conservative amd64/arm64/arm32/power/unknown class; not a board receipt |
+| `assessment.core_l0` | `candidate_unverified`, `experimental_unverified` or `not_qualified`; never a passing deploy |
+| `host.core_tools_present`, `package_tools_present`, `agent_clis_present` | Names/executable presence only, not versions, entitlement, authentication or actual use |
+| `host.service_manager_binary_present`, `display_environment` | Executable/advertised environment, not healthy service, running GUI or physical-headless proof |
+| `assessment.packages_l1`, `agents_l2`, `services_l3` | `not_qualified` until corresponding operational receipts exist |
+| `assessment.operational_verified` | Always false for the read-only capability report |
+
+ARM32 and POWER remain experimental, not automatically supported. Native Ubuntu ARM64 VM CI does not qualify physical embedded boards. Low memory can warn about heavy inference without selecting or starting a model. The report's originally reviewed tests include malformed memory/OS data, missing tools and secret canaries. The underlying [#275 source and acceptance evidence](https://github.com/randytarampi/dotfiles/issues/275) remain in GitHub; optional device execution is tracked in [#384](https://github.com/randytarampi/dotfiles/issues/384).
+
+## Bootstrap acceptance receipts
+
+Use `scripts/collect-bootstrap-acceptance.py` in default inspect mode for a read-only, privacy-bounded inventory, not as a deployment driver. `--record PATH` merges structured outcomes supplied by an independently authorized driver; it never runs the recorded steps. The schema stores host facts, coarse tool-path classes, truncated version lines, executable container types, manifest SHA-256 values, five stage outcomes, qualifications, privacy declarations and provenance. Do not include raw paths, usernames, addresses, tokens, secrets or captured command output. Secret-like JSON fields are refused.
+
+Use `--out PATH` for atomic output; overwriting requires `--force` and symlinks are refused. A `--record` stage may contain multiple attempts; a failed first attempt stays a failure even after a later pass. `--validate` checks receipt shape and optional `--source-sha` comparison. `--require-driver` (or `make receipt-validate RECEIPT=… SOURCE_SHA=…`) refuses a claimed `pass` without `provenance.run_url`, `run_id`, `artifact_id` or `driver`. These fields are references or operator assertions, **not authenticated proof of execution**. An all-`not_run`/`not_applicable` inventory needs no driver. The receipt validation command is intentionally separate from `make verify`: CI cannot manufacture host acceptance.
+
+Before accepting a receipt or closing an issue, independently inspect its run/artifact, exact source revision, real consumer operation, negative cases and rollback; otherwise retain UNKNOWN. The 5 December owner-VM [Ubuntu 24.04 arm64 #270 acceptance record](https://github.com/randytarampi/dotfiles/issues/270#issuecomment-7443588205) reports L0/L1 and LiteLLM/Open WebUI lifecycle coverage on a particular instance, not universal hardware/GUI inference support.
 
 ## Acceptance evidence and negative cases
 
