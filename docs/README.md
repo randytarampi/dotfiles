@@ -11,7 +11,7 @@ this file (or linked from one that is).
 ## Set up a machine
 
 - [install.md](install.md) — installation, upgrade and verification flow
-- [clean-bootstrap.md](clean-bootstrap.md) — the L0–L3 support contract and phase acceptance
+- [clean-bootstrap.md](clean-bootstrap.md) — L0–L3 bootstrap, read-only host capability report and privacy-bounded acceptance receipts
 - [linux-brewfile-eligibility.md](linux-brewfile-eligibility.md) — what is eligible on Linux, per manifest
 
 ## Repository conventions and structure

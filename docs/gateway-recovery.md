@@ -107,4 +107,4 @@ or isolated host** — never the primary gateway:
 
 Record the result as a receipt per
 [Bootstrap acceptance receipts](clean-bootstrap.md#bootstrap-acceptance-receipts) and link it
-from the roadmap. Until then this document is a hypothesis with steps attached.
+from the owning recovery/host-acceptance GitHub issue or PR, with its exact source revision and redacted receipt. Until then this document is a hypothesis with steps attached.

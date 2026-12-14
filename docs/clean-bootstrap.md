@@ -1,6 +1,6 @@
-# Clean-host bootstrap: acceptance programme
+# Clean-host bootstrap: acceptance program
 
-> **Plan baseline:** `main@b6a73760ac4a9c912db69a0c7de7608aeb0bfc6a`, 2026-11-12. **Last source reconciliation:** `main@13bcaa4bbf22b6543de81234630e6656ca01ae76`, 2026-11-18. **Status:** #277–#279, #282, #292–#293, #299/#303, #318/#319 and #326–#330 merged; native Linux and networkless L0 matrices and Windows/macOS hosted deployment matrices passed exact-head PR CI. Fresh physical hosts, full package installations, embedded boards, installed agents and live services remain unverified. Tracker: [#270](https://github.com/randytarampi/dotfiles/issues/270). Programme plan and design: ChatGPT (GPT-6); subsequent implementers/reviewers should retain their own attribution.
+> **Plan baseline:** `main@b6a73760ac4a9c912db69a0c7de7608aeb0bfc6a`, 2026-11-12. **Last source reconciliation:** `main@13bcaa4bbf22b6543de81234630e6656ca01ae76`, 2026-11-18. **Status:** #277–#279, #282, #292–#293, #299/#303, #318/#319 and #326–#330 merged; native Linux and networkless L0 matrices and Windows/macOS hosted deployment matrices passed exact-head PR CI. Fresh physical hosts, full package installations, embedded boards, installed agents and live services remain unverified. Tracker: [#270](https://github.com/randytarampi/dotfiles/issues/270). Program plan and design: ChatGPT (GPT-6); subsequent implementers/reviewers should retain their own attribution.
 
 ## Approved CI and delegated-host strategy — 22 November 2026
 
@@ -45,11 +45,23 @@ A disabled optional gate is **skipped**, an enabled missing dependency **fails**
 | `assessment.packages_l1`, `agents_l2`, `services_l3` | `not_qualified` until corresponding operational receipts exist |
 | `assessment.operational_verified` | Always false for the read-only capability report |
 
-ARM32 and POWER remain experimental, not automatically supported. Native Ubuntu ARM64 VM CI does not qualify physical embedded boards. Low memory can warn about heavy inference without selecting or starting a model. The report's originally reviewed tests include malformed memory/OS data, missing tools and secret canaries. The underlying [#275 source and acceptance evidence](https://github.com/randytarampi/dotfiles/issues/275) remain in GitHub; optional device execution is tracked in [#384](https://github.com/randytarampi/dotfiles/issues/384).
+ARM32 and POWER remain experimental, not automatically supported. Native Ubuntu ARM64 VM CI does not qualify physical embedded boards. Memory below **4 GiB** generates an eligibility caution for heavyweight local models, not a refusal to install core dotfiles or a model-selection decision. The report inventories core `bash`/`make`/`chezmoi` and package managers `apt-get`/`brew`/`dnf`/`pacman`/`winget` by executable presence; `armv7l`, `ppc64le` and injected `os-release` inputs are covered by isolated classification fixtures. [#385](https://github.com/randytarampi/dotfiles/issues/385) closed **not planned** for a generic remote SSH driver; an operator-approved, ordinary SSH workflow remains an independent host procedure, not proof of package/service qualification. The report's originally reviewed tests include malformed memory/OS data, missing tools and secret canaries. The underlying [#275 source and acceptance evidence](https://github.com/randytarampi/dotfiles/issues/275) remain in GitHub; optional device execution is tracked in [#384](https://github.com/randytarampi/dotfiles/issues/384).
 
 ## Bootstrap acceptance receipts
 
-Use `scripts/collect-bootstrap-acceptance.py` in default inspect mode for a read-only, privacy-bounded inventory, not as a deployment driver. `--record PATH` merges structured outcomes supplied by an independently authorized driver; it never runs the recorded steps. The schema stores host facts, coarse tool-path classes, truncated version lines, executable container types, manifest SHA-256 values, five stage outcomes, qualifications, privacy declarations and provenance. Do not include raw paths, usernames, addresses, tokens, secrets or captured command output. Secret-like JSON fields are refused.
+Use `scripts/collect-bootstrap-acceptance.py` in default inspect mode for a read-only, privacy-bounded inventory, not as a deployment driver. `--record PATH` merges structured outcomes supplied by an independently authorized driver; it never runs the recorded steps. The schema stores host facts, coarse tool-path classes, **first version lines truncated to 120 characters**, executable container types (`script`, `elf`, `macho`, `pe`, `unknown`), manifest SHA-256 values, five stage outcomes, qualifications, privacy declarations and provenance. Do not include raw paths, usernames, addresses, tokens, secrets or captured command output. Secret-like JSON fields are refused.
+
+A minimal `--record PATH` input is a JSON object with named stages (the collector also accepts the stage map directly):
+
+```json
+{
+  "stages": {
+    "preflight": {"outcome": "pass", "exit_code": 0}
+  }
+}
+```
+
+A stage can instead contain an **array of attempt objects**. The allowed stage names are `preflight`, `first_install`, `second_install`, `deploy` and `verify`; the collector reduces multiple attempts conservatively, so any failed attempt remains a failure. The JSON is operator-supplied evidence, not an instruction to execute these steps or authenticated proof of them.
 
 Use `--out PATH` for atomic output; overwriting requires `--force` and symlinks are refused. A `--record` stage may contain multiple attempts; a failed first attempt stays a failure even after a later pass. `--validate` checks receipt shape and optional `--source-sha` comparison. `--require-driver` (or `make receipt-validate RECEIPT=… SOURCE_SHA=…`) refuses a claimed `pass` without `provenance.run_url`, `run_id`, `artifact_id` or `driver`. These fields are references or operator assertions, **not authenticated proof of execution**. An all-`not_run`/`not_applicable` inventory needs no driver. The receipt validation command is intentionally separate from `make verify`: CI cannot manufacture host acceptance.
 
