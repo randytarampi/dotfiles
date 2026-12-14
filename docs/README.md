@@ -52,7 +52,6 @@ this file (or linked from one that is).
 - [cortex.md](cortex.md) — Snowflake Cortex Code specialist
 - [context-mode.md](context-mode.md) — the opt-in Context Mode integration
 - [dcp.md](dcp.md) — dynamic context pruning thresholds
-- [multiplexer.md](multiplexer.md) — tmux/zellij side-by-side editing
 - [chatgpt-desktop.md](chatgpt-desktop.md) — Codex inside ChatGPT Desktop, and its limits
 - [claude-desktop.md](claude-desktop.md) — Claude Desktop gateway route
 - [unmanaged-clients.md](unmanaged-clients.md) — Cursor, Gemini CLI, Cowork, VS Code Copilot
