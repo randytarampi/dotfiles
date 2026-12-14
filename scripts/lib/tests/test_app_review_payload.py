@@ -2,11 +2,14 @@
 
 import importlib.util
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "app-review-payload.py"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = REPO_ROOT / "scripts" / "app-review-payload.py"
 SPEC = importlib.util.spec_from_file_location("app_review_payload", SCRIPT)
 assert SPEC and SPEC.loader
 PAYLOAD = importlib.util.module_from_spec(SPEC)
@@ -25,6 +28,17 @@ BODY = "\n".join(
     ]
 )
 HEAD = "a" * 40
+DIFF = """\
+diff --git a/docs/a.md b/docs/a.md
+--- a/docs/a.md
++++ b/docs/a.md
+@@ -1,3 +1,4 @@
+ context
+-old
++new
++another
+ context2
+"""
 
 
 def build(**overrides):
@@ -41,6 +55,7 @@ def build(**overrides):
         "dispatcher": "randytarampi",
         "run_url": "https://github.com/randytarampi/dotfiles/actions/runs/1",
         "idempotency_key": None,
+        "diff_text": DIFF,
     }
     values.update(overrides)
     return PAYLOAD.build_payload(**values)
@@ -66,8 +81,8 @@ def test_comment_gets_footer_and_marker():
     comments = json.dumps(
         [
             {
-                "path": "scripts/example.py",
-                "line": 3,
+                "path": "docs/a.md",
+                "line": 2,
                 "side": "RIGHT",
                 "body": "**ADVISORY** fix this",
             }
@@ -75,8 +90,8 @@ def test_comment_gets_footer_and_marker():
     )
     payload = build(comments_json=comments)
     comment = payload["comments"][0]
-    assert comment["path"] == "scripts/example.py"
-    assert comment["line"] == 3
+    assert comment["path"] == "docs/a.md"
+    assert comment["line"] == 2
     assert comment["side"] == "RIGHT"
     assert (
         "— opencode (`litellm/ollama-cloud/deepseek-v4.1-flash`, self-reported)"
@@ -190,9 +205,9 @@ def test_multiline_comment_defaults_start_side():
     comments = json.dumps(
         [
             {
-                "path": "scripts/example.py",
-                "line": 12,
-                "start_line": 10,
+                "path": "docs/a.md",
+                "line": 3,
+                "start_line": 2,
                 "side": "RIGHT",
                 "body": "**ADVISORY** range",
             }
@@ -200,8 +215,96 @@ def test_multiline_comment_defaults_start_side():
     )
     payload = build(comments_json=comments)
     comment = payload["comments"][0]
-    assert comment["start_line"] == 10
+    assert comment["start_line"] == 2
     assert comment["start_side"] == "RIGHT"
+
+
+def test_diff_index_tracks_context_added_and_deleted_lines():
+    anchors, hunks = PAYLOAD.parse_diff(DIFF)
+    assert anchors["docs/a.md"]["RIGHT"] == {1, 2, 3, 4}
+    assert anchors["docs/a.md"]["LEFT"] == {1, 2, 3}
+    assert hunks["docs/a.md"]["RIGHT"] == [(1, 4)]
+    assert hunks["docs/a.md"]["LEFT"] == [(1, 3)]
+
+
+def test_comment_anchor_must_be_in_diff():
+    comment = {
+        "path": "docs/other.md",
+        "line": 1,
+        "side": "RIGHT",
+        "body": "x",
+    }
+    with pytest.raises(PAYLOAD.PayloadError, match="not in the PR diff"):
+        build(comments_json=json.dumps([comment]))
+
+
+def test_comment_anchor_must_be_on_the_selected_side():
+    comment = {
+        "path": "docs/a.md",
+        "line": 4,
+        "side": "LEFT",
+        "body": "x",
+    }
+    with pytest.raises(PAYLOAD.PayloadError, match="line 4 is not on the LEFT side"):
+        build(comments_json=json.dumps([comment]))
+
+
+def test_comments_require_a_diff():
+    comment = {
+        "path": "docs/a.md",
+        "line": 2,
+        "side": "RIGHT",
+        "body": "x",
+    }
+    with pytest.raises(PAYLOAD.PayloadError, match="require the pull-request diff"):
+        build(comments_json=json.dumps([comment]), diff_text="")
+
+
+def test_deleted_line_can_be_commented_on_the_left():
+    comment = {
+        "path": "docs/a.md",
+        "line": 2,
+        "side": "LEFT",
+        "body": "x",
+    }
+    payload = build(comments_json=json.dumps([comment]))
+    assert payload["comments"][0]["side"] == "LEFT"
+
+
+def test_multiline_anchor_must_be_in_one_hunk():
+    diff = """\
+diff --git a/docs/a.md b/docs/a.md
+--- a/docs/a.md
++++ b/docs/a.md
+@@ -1,1 +1,1 @@
+-old
++new
+@@ -10,1 +10,1 @@
+-old10
++new10
+"""
+    comment = {
+        "path": "docs/a.md",
+        "line": 10,
+        "start_line": 1,
+        "side": "RIGHT",
+        "body": "x",
+    }
+    with pytest.raises(PAYLOAD.PayloadError, match="same diff hunk"):
+        build(comments_json=json.dumps([comment]), diff_text=diff)
+
+
+def test_multiline_anchor_start_side_must_match():
+    comment = {
+        "path": "docs/a.md",
+        "line": 2,
+        "start_line": 1,
+        "start_side": "LEFT",
+        "side": "RIGHT",
+        "body": "x",
+    }
+    with pytest.raises(PAYLOAD.PayloadError, match="start_side must match side"):
+        build(comments_json=json.dumps([comment]))
 
 
 def test_comments_must_be_array():
@@ -294,3 +397,191 @@ def test_cli_writes_payload(tmp_path):
     payload = json.loads(output.read_text(encoding="utf-8"))
     assert payload["event"] == "COMMENT"
     assert "Reviewed-by" in payload["body"]
+
+
+def test_cli_comment_uses_diff_file(tmp_path):
+    body_file = tmp_path / "body.md"
+    diff_file = tmp_path / "pr.diff"
+    body_file.write_text(BODY, encoding="utf-8")
+    diff_file.write_text(DIFF, encoding="utf-8")
+    comments = [
+        {"path": "docs/a.md", "line": 2, "side": "RIGHT", "body": "x"},
+    ]
+    assert (
+        PAYLOAD.main(
+            [
+                "--pr-number",
+                "1",
+                "--event",
+                "COMMENT",
+                "--reviewer-name",
+                "opencode",
+                "--reviewer-model",
+                "model",
+                "--head-sha",
+                HEAD,
+                "--body-file",
+                str(body_file),
+                "--comments-json",
+                json.dumps(comments),
+                "--diff-file",
+                str(diff_file),
+                "--check",
+            ]
+        )
+        == 0
+    )
+
+
+def test_cli_comment_without_diff_exits_2(tmp_path, capsys):
+    body_file = tmp_path / "body.md"
+    body_file.write_text(BODY, encoding="utf-8")
+    comments = [{"path": "docs/a.md", "line": 2, "side": "RIGHT", "body": "x"}]
+    with pytest.raises(SystemExit) as exc:
+        PAYLOAD.main(
+            [
+                "--pr-number",
+                "1",
+                "--event",
+                "COMMENT",
+                "--reviewer-name",
+                "opencode",
+                "--reviewer-model",
+                "model",
+                "--head-sha",
+                HEAD,
+                "--body-file",
+                str(body_file),
+                "--comments-json",
+                json.dumps(comments),
+                "--check",
+            ]
+        )
+    assert exc.value.code == 2
+    assert "require the pull-request diff" in capsys.readouterr().err
+
+
+def test_cli_approve_accepts_changed_files_text(tmp_path):
+    body_file = tmp_path / "body.md"
+    body_file.write_text(BODY, encoding="utf-8")
+    assert (
+        PAYLOAD.main(
+            [
+                "--pr-number",
+                "1",
+                "--event",
+                "APPROVE",
+                "--reviewer-name",
+                "opencode",
+                "--reviewer-model",
+                "model",
+                "--head-sha",
+                HEAD,
+                "--body-file",
+                str(body_file),
+                "--changed-files",
+                "docs/a.md",
+                "--check",
+            ]
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "--pr",
+        "--event",
+        "--reviewer-name",
+        "--reviewer-model",
+        "--reviewer-model-source",
+        "--head-sha",
+        "--body-file",
+        "--comments-file",
+        "--changed-files-file",
+        "--idempotency-key",
+    ],
+)
+def test_cli_missing_option_value_exits_2(flag):
+    script = Path(__file__).resolve().parents[3] / "scripts" / "submit-app-review.sh"
+    result = subprocess.run(
+        ["bash", str(script), flag],
+        cwd=script.parent.parent,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert f"{flag} requires a value" in result.stderr
+
+
+def test_wrapper_approve_dry_run_does_not_create_a_temp_file(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = tmp_path / "mktemp-called"
+    head = "a" * 40
+    gh = bin_dir / "gh"
+    gh.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1 $2" == "repo view" ]]; then
+  echo "owner/repo"
+  exit 0
+fi
+if [[ "$*" == *"pulls/1/files"* ]]; then
+  echo "docs/a.md"
+  exit 0
+fi
+if [[ "$*" == *"pulls/1"*"head.sha"* ]]; then
+  echo "$HEAD_SHA"
+  exit 0
+fi
+echo "unexpected gh invocation: $*" >&2
+exit 1
+""",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    fake_mktemp = bin_dir / "mktemp"
+    fake_mktemp.write_text(
+        """#!/usr/bin/env bash
+printf 'called\n' >> "${MKTEMP_MARKER:?}"
+exit 99
+""",
+        encoding="utf-8",
+    )
+    fake_mktemp.chmod(0o755)
+    body = tmp_path / "body.md"
+    body.write_text(BODY, encoding="utf-8")
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["MKTEMP_MARKER"] = str(marker)
+    env["HEAD_SHA"] = head
+    result = subprocess.run(
+        [
+            "bash",
+            str(REPO_ROOT / "scripts" / "submit-app-review.sh"),
+            "--pr",
+            "1",
+            "--event",
+            "APPROVE",
+            "--reviewer-name",
+            "opencode",
+            "--reviewer-model",
+            "model",
+            "--head-sha",
+            head,
+            "--body-file",
+            str(body),
+            "--dry-run",
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "would run" in result.stdout
+    assert not marker.exists()

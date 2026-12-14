@@ -26,6 +26,12 @@ die() {
   exit 2
 }
 
+need_value() {
+  if [[ $# -lt 2 || -z "${2:-}" ]]; then
+    die "$1 requires a value"
+  fi
+}
+
 pr=""
 event=""
 reviewer_name=""
@@ -45,43 +51,53 @@ while [[ $# -gt 0 ]]; do
     exit 0
     ;;
   --pr)
-    pr="${2:-}"
+    need_value "$@"
+    pr="$2"
     shift 2
     ;;
   --event)
-    event="${2:-}"
+    need_value "$@"
+    event="$2"
     shift 2
     ;;
   --reviewer-name)
-    reviewer_name="${2:-}"
+    need_value "$@"
+    reviewer_name="$2"
     shift 2
     ;;
   --reviewer-model)
-    reviewer_model="${2:-}"
+    need_value "$@"
+    reviewer_model="$2"
     shift 2
     ;;
   --reviewer-model-source)
-    reviewer_model_source="${2:-}"
+    need_value "$@"
+    reviewer_model_source="$2"
     shift 2
     ;;
   --head-sha)
-    head_sha="${2:-}"
+    need_value "$@"
+    head_sha="$2"
     shift 2
     ;;
   --body-file)
-    body_file="${2:-}"
+    need_value "$@"
+    body_file="$2"
     shift 2
     ;;
   --comments-file)
-    comments_file="${2:-}"
+    need_value "$@"
+    comments_file="$2"
     shift 2
     ;;
   --changed-files-file)
-    changed_files_file="${2:-}"
+    need_value "$@"
+    changed_files_file="$2"
     shift 2
     ;;
   --idempotency-key)
-    idempotency_key="${2:-}"
+    need_value "$@"
+    idempotency_key="$2"
     shift 2
     ;;
   --dry-run)
@@ -110,20 +126,22 @@ repo="$(gh repo view --json nameWithOwner --jq '.nameWithOwner')"
 current_head="$(gh api "repos/${repo}/pulls/${pr}" --jq '.head.sha')"
 [[ "$current_head" == "$head_sha" ]] || die "stale head: requested ${head_sha}, current ${current_head}"
 
-cleanup_changed=""
+changed_files_text=""
 if [[ "$event" == "APPROVE" && -z "$changed_files_file" ]]; then
-  changed_files_file="$(mktemp)"
-  cleanup_changed="$changed_files_file"
-  gh api --paginate "repos/${repo}/pulls/${pr}/files?per_page=100" \
-    --jq '.[] | .filename, (.previous_filename // empty)' >"$changed_files_file"
+  changed_files_text="$(gh api --paginate "repos/${repo}/pulls/${pr}/files?per_page=100" \
+    --jq '.[] | .filename, (.previous_filename // empty)')"
 fi
-trap '[[ -z "$cleanup_changed" ]] || rm -f "$cleanup_changed"' EXIT
 
 comments_json="[]"
 if [[ -n "$comments_file" ]]; then
   comments_json="$(cat "$comments_file")"
 fi
 body="$(cat "$body_file")"
+
+diff_text=""
+if [[ "$comments_json" != "[]" ]]; then
+  diff_text="$(gh pr diff "$pr" --repo "$repo")"
+fi
 
 args=(
   --pr-number "$pr"
@@ -138,8 +156,14 @@ args=(
 [[ -z "$reviewer_model_source" ]] || args+=(--reviewer-model-source "$reviewer_model_source")
 [[ -z "$idempotency_key" ]] || args+=(--idempotency-key "$idempotency_key")
 [[ -z "$changed_files_file" ]] || args+=(--changed-files-file "$changed_files_file")
+[[ -z "$changed_files_text" ]] || args+=(--changed-files "$changed_files_text")
+[[ -z "$diff_text" ]] || args+=(--diff-file -)
 
-python3 scripts/app-review-payload.py "${args[@]}"
+if [[ -n "$diff_text" ]]; then
+  printf '%s' "$diff_text" | python3 scripts/app-review-payload.py "${args[@]}"
+else
+  python3 scripts/app-review-payload.py "${args[@]}"
+fi
 
 if [[ "$dry_run" -eq 1 ]]; then
   echo "would run: gh workflow run app-review.yml"

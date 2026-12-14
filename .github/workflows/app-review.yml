@@ -172,6 +172,21 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Fetch PR diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          gh api -H "Accept: application/vnd.github.v3.diff" \
+            "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" > pr.diff
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          if [[ "$head" != "$HEAD_SHA" ]]; then
+            echo "::error::head changed while reading the PR diff; current is ${head}"
+            exit 1
+          fi
+
       - name: Mint review token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
@@ -179,6 +194,24 @@ jobs:
           app-id: ${{ vars.WOOFBOT_GITHUB_APP_ID || '5638618' }}
           private-key: ${{ secrets.WOOFBOT_GITHUB_APP_PRIVATE_KEY }}
           permission-pull-requests: write
+
+      - name: Verify review App identity
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          expected_slug="woofbot-randytarampi-ca"
+          expected_bot_id="353209076"
+          if [[ "$APP_SLUG" != "$expected_slug" ]]; then
+            echo "::error::unexpected GitHub App slug for Woofbot review publisher: ${APP_SLUG:-<empty>}"
+            exit 1
+          fi
+          bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          if [[ "$bot_id" != "$expected_bot_id" ]]; then
+            echo "::error::unexpected GitHub App bot user ID for Woofbot review publisher: ${bot_id:-<empty>}"
+            exit 1
+          fi
 
       - name: Refuse self-review
         env:
@@ -214,6 +247,7 @@ jobs:
             --reviewer-model "$REVIEWER_MODEL"
             --head-sha "$HEAD_SHA"
             --changed-files-file "$CHANGED_FILES_FILE"
+            --diff-file pr.diff
             --output review-payload.json
           )
           if [[ -n "${REVIEWER_MODEL_SOURCE// /}" ]]; then

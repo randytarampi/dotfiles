@@ -51,7 +51,7 @@ and appends a `Reviewed-by` trailer to the review body. Every changed-line comme
 ]
 ```
 
-- `line` is the line in the new file for `RIGHT` or the deleted file for `LEFT`; use `start_line` only for a range. The anchor must fall inside the diff hunk.
+- `line` is the line in the new file for `RIGHT` or the deleted file for `LEFT`; use `start_line` only for a range. The anchor must fall inside the diff hunk; the workflow fetches the exact PR diff and rejects an unchanged path, side, line or cross-hunk range before posting.
 - Observations on unchanged files go in the review body. File-level comments and thread replies are separate capabilities; enable them only after the repository has verified the API path.
 
 ## Dispatch

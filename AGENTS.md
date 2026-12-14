@@ -274,7 +274,7 @@ When editing home-level agent guidance, edit `configs/agents/home-agents.md` fir
 Formal reviews use `.github/workflows/app-review.yml`; the Woofbot App is the signing identity, not an independent reviewer.
 
 - State your actual name and model. The body and every line comment label it self-reported; the workflow separately records the authenticated dispatcher and run.
-- Use `configs/review/app-review-template.md`. The body needs `## Scope and head`, `## Verified` and `## Limits`; put unchanged-file observations in the body and changed-line comments in `comments_json`.
+- Use `configs/review/app-review-template.md`. The body needs `## Scope and head`, `## Verified` and `## Limits`; put unchanged-file observations in the body and changed-line comments in `comments_json`. The workflow verifies the App slug/bot ID and validates every comment anchor against the exact PR diff before posting.
 - Target the exact head. A push dismisses an earlier approval; re-review and re-dispatch. The workflow refuses a stale head and a duplicate idempotency key.
 - `APPROVE` is an owner-authority automation record, not proof of independence. `REQUEST_CHANGES` is a real block until resolved or superseded.
 - Refuse to review your own pull request. Never post as another agent or person, and never dismiss or resolve another reviewer's thread.

@@ -59,4 +59,4 @@ Changed-line comments belong in the workflow's `comments_json` input, one object
 ]
 ```
 
-Put observations on unchanged files in this review body. File-level comments and thread replies are not enabled until the sandbox verifies the GitHub API path.
+Put observations on unchanged files in this review body. The workflow validates every inline anchor against the exact PR diff; an unchanged path, line or cross-hunk range fails before posting. File-level comments and thread replies are not enabled until the sandbox verifies the GitHub API path.

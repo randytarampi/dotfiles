@@ -1855,6 +1855,8 @@
         "--body-file",
         "--comments-json",
         "--changed-files-file",
+        "--changed-files",
+        "--diff-file",
         "--dispatcher",
         "--run-url",
         "--idempotency-key",
