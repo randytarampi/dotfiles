@@ -126,10 +126,11 @@ repo="$(gh repo view --json nameWithOwner --jq '.nameWithOwner')"
 current_head="$(gh api "repos/${repo}/pulls/${pr}" --jq '.head.sha')"
 [[ "$current_head" == "$head_sha" ]] || die "stale head: requested ${head_sha}, current ${current_head}"
 
-changed_files_text=""
+changed_files_source=""
 if [[ "$event" == "APPROVE" && -z "$changed_files_file" ]]; then
-  changed_files_text="$(gh api --paginate "repos/${repo}/pulls/${pr}/files?per_page=100" \
-    --jq '.[] | .filename, (.previous_filename // empty)')"
+  exec {changed_files_fd}< <(gh api --paginate "repos/${repo}/pulls/${pr}/files?per_page=100" \
+    --jq '.[] | .filename, (.previous_filename // empty)')
+  changed_files_source="/dev/fd/${changed_files_fd}"
 fi
 
 comments_json="[]"
@@ -138,9 +139,10 @@ if [[ -n "$comments_file" ]]; then
 fi
 body="$(cat "$body_file")"
 
-diff_text=""
+diff_source=""
 if [[ "$comments_json" != "[]" ]]; then
-  diff_text="$(gh pr diff "$pr" --repo "$repo")"
+  exec {diff_fd}< <(gh pr diff "$pr" --repo "$repo")
+  diff_source="/dev/fd/${diff_fd}"
 fi
 
 args=(
@@ -156,14 +158,10 @@ args=(
 [[ -z "$reviewer_model_source" ]] || args+=(--reviewer-model-source "$reviewer_model_source")
 [[ -z "$idempotency_key" ]] || args+=(--idempotency-key "$idempotency_key")
 [[ -z "$changed_files_file" ]] || args+=(--changed-files-file "$changed_files_file")
-[[ -z "$changed_files_text" ]] || args+=(--changed-files "$changed_files_text")
-[[ -z "$diff_text" ]] || args+=(--diff-file -)
+[[ -z "$changed_files_source" ]] || args+=(--changed-files-file "$changed_files_source")
+[[ -z "$diff_source" ]] || args+=(--diff-file "$diff_source")
 
-if [[ -n "$diff_text" ]]; then
-  printf '%s' "$diff_text" | python3 scripts/app-review-payload.py "${args[@]}"
-else
-  python3 scripts/app-review-payload.py "${args[@]}"
-fi
+python3 scripts/app-review-payload.py "${args[@]}"
 
 if [[ "$dry_run" -eq 1 ]]; then
   echo "would run: gh workflow run app-review.yml"

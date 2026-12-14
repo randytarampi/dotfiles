@@ -167,7 +167,7 @@ def parse_diff(
     new_line = 0
     in_hunk = False
 
-    for line in text.splitlines():
+    for line in text.split("\n"):
         if line.startswith("diff --git "):
             current_path = None
             old_path = None

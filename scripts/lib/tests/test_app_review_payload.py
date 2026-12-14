@@ -227,6 +227,21 @@ def test_diff_index_tracks_context_added_and_deleted_lines():
     assert hunks["docs/a.md"]["LEFT"] == [(1, 3)]
 
 
+def test_diff_records_split_on_lf_only():
+    diff = (
+        "diff --git a/docs/a.md b/docs/a.md\n"
+        "--- a/docs/a.md\n"
+        "+++ b/docs/a.md\n"
+        "@@ -1,2 +1,2 @@\n"
+        "-old\n"
+        "+new\fstill\n"
+        " context\n"
+    )
+    anchors, hunks = PAYLOAD.parse_diff(diff)
+    assert anchors["docs/a.md"]["RIGHT"] == {1, 2}
+    assert hunks["docs/a.md"]["RIGHT"] == [(1, 2)]
+
+
 def test_comment_anchor_must_be_in_diff():
     comment = {
         "path": "docs/other.md",
