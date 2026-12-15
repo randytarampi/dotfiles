@@ -192,6 +192,20 @@ def is_managed_catalogue(payload):
     return isinstance(managed, dict) and managed.get("schema") == MANAGED
 
 
+def preserve_generated_at(result, path):
+    """Keep identical catalogue bytes when the rows and inventory are unchanged."""
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return result
+    if not is_managed_catalogue(existing) or existing.get("models") != result["models"]:
+        return result
+    previous = existing.get("_dotfiles_managed")
+    if isinstance(previous, dict) and isinstance(previous.get("generated_at"), str):
+        result["_dotfiles_managed"]["generated_at"] = previous["generated_at"]
+    return result
+
+
 def root_uses_managed_gateway(config_path=None):
     """True when the owner's root Codex provider is the managed LiteLLM block."""
     path = config_path or (Path.home() / ".codex/config.toml")
@@ -229,10 +243,17 @@ def verify_installed_catalogue(path, payload, model_ids=None):
     rows = installed.get("models")
     if not isinstance(rows, list):
         raise ValueError("installed Codex catalogue has no model list")
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise ValueError("live served catalogue is malformed")
     served = set()
-    for row in payload.get("data", []):
-        if isinstance(row, dict) and isinstance(row.get("id"), str):
-            served.add(row["id"])
+    for row in payload["data"]:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("id"), str)
+            or not row["id"]
+        ):
+            raise ValueError("live served catalogue has a malformed model row")
+        served.add(row["id"])
     gateway, hosted = [], []
     for row in rows:
         if (
@@ -487,6 +508,7 @@ def main(argv=None):
             ):
                 raise ValueError("Codex and LiteLLM setup gates must both be enabled")
             output = catalogue_path()
+            result = preserve_generated_at(result, output)
             serialized = json.dumps(result, indent=2) + "\n"
             changed = save_catalogue(output, serialized, replace=args.replace)
             print("Managed Codex catalogue " + ("updated" if changed else "unchanged"))
@@ -520,14 +542,21 @@ def _print_verification(result):
             file=sys.stderr,
         )
     if not result["digest_matches"]:
-        print(
-            "Catalogue was generated against a different served set"
-            + (f" ({result['generated_at']})" if result["generated_at"] else ""),
-            file=sys.stderr,
-        )
+        if result["stale_gateway"] or result["requested_absent"]:
+            print(
+                "Catalogue was generated against a different served set"
+                + (f" ({result['generated_at']})" if result["generated_at"] else ""),
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "Catalogue rows are served; the gateway inventory changed since "
+                "generation (regenerate when convenient)",
+                file=sys.stderr,
+            )
     print(
         "Codex catalogue verification %s"
-        % ("failed" if _verification_failed(result) else "complete")
+        % ("failed" if _verification_failed(result) else "complete (rows served)")
     )
 
 

@@ -655,7 +655,7 @@ def test_codex_root_model_absent_from_served_catalogue_is_a_violation(
     codex_home(tmp_path, monkeypatch, "openai/gpt-6-astra")
     monkeypatch.setattr(
         drift,
-        "_fetch_client_catalogue",
+        "_fetch_codex_catalogue",
         lambda key: drift.Catalogue(True, frozenset({"openai/gpt-6.2-astra"})),
     )
     audit = drift.audit_codex_config()
@@ -668,7 +668,7 @@ def test_codex_served_root_and_clean_catalogue_pass(tmp_path, monkeypatch):
     codex_home(tmp_path, monkeypatch, "ollama-cloud/deepseek-v4.1-flash")
     monkeypatch.setattr(
         drift,
-        "_fetch_client_catalogue",
+        "_fetch_codex_catalogue",
         lambda key: drift.Catalogue(
             True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
         ),
@@ -706,7 +706,7 @@ def test_codex_managed_catalogue_with_stale_and_hosted_rows_fails(
     )
     monkeypatch.setattr(
         drift,
-        "_fetch_client_catalogue",
+        "_fetch_codex_catalogue",
         lambda key: drift.Catalogue(
             True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
         ),
@@ -730,10 +730,129 @@ def test_codex_native_provider_has_no_gateway_reference(tmp_path, monkeypatch):
     codex_home(tmp_path, monkeypatch, "gpt-6-astra", provider="openai")
     monkeypatch.setattr(
         drift,
-        "_fetch_client_catalogue",
+        "_fetch_codex_catalogue",
         lambda key: drift.Catalogue(True, frozenset({"openai/gpt-6.2-astra"})),
     )
     audit = drift.audit_codex_config()
     assert audit["violations"] == []
     assert audit["complete"] is True
     assert audit["results"][0]["outcome"] == "SKIPPED_INACTIVE"
+
+
+def write_codex_manifest(config_dir, profiles):
+    manifest = config_dir / ".dotfiles-codex-profiles.json"
+    manifest.write_text(json.dumps({"schema": 1, "profiles": profiles}))
+    manifest.chmod(0o600)
+    return manifest
+
+
+def test_codex_manifest_expected_sidecar_missing_is_incomplete(tmp_path, monkeypatch):
+    config_dir = codex_home(tmp_path, monkeypatch, "ollama-cloud/deepseek-v4.1-flash")
+    write_codex_manifest(config_dir, {"litellm": "a" * 64})
+    monkeypatch.setattr(
+        drift,
+        "_fetch_codex_catalogue",
+        lambda key: drift.Catalogue(
+            True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
+        ),
+    )
+    audit = drift.audit_codex_config()
+    assert audit["complete"] is False
+    assert any(
+        "missing, changed or unreadable" in (item.get("reason") or "")
+        for item in audit["results"]
+    )
+
+
+def test_codex_manifest_expected_sidecar_malformed_is_incomplete(tmp_path, monkeypatch):
+    import hashlib
+
+    config_dir = codex_home(tmp_path, monkeypatch, "ollama-cloud/deepseek-v4.1-flash")
+    sidecar = config_dir / "litellm.config.toml"
+    sidecar.write_text("not valid toml")
+    sidecar.chmod(0o600)
+    write_codex_manifest(
+        config_dir, {"litellm": hashlib.sha256(sidecar.read_bytes()).hexdigest()}
+    )
+    monkeypatch.setattr(
+        drift,
+        "_fetch_codex_catalogue",
+        lambda key: drift.Catalogue(
+            True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
+        ),
+    )
+    audit = drift.audit_codex_config()
+    assert audit["complete"] is False
+    assert any(
+        "missing, changed or unreadable" in (item.get("reason") or "")
+        for item in audit["results"]
+    )
+
+
+def test_codex_catalogue_with_malformed_rows_is_incomplete_not_a_crash(
+    tmp_path, monkeypatch
+):
+    config_dir = codex_home(
+        tmp_path,
+        monkeypatch,
+        "ollama-cloud/deepseek-v4.1-flash",
+        catalogue=str(tmp_path / ".codex/dotfiles-litellm-models.json"),
+    )
+    (config_dir / "dotfiles-litellm-models.json").write_text(
+        json.dumps(
+            {
+                "_dotfiles_managed": {"schema": drift.CODEX_MANAGED},
+                "models": [
+                    {"slug": None, "supported_in_api": True},
+                    {"slug": "hosted-only", "supported_in_api": False},
+                ],
+            }
+        )
+    )
+    monkeypatch.setattr(
+        drift,
+        "_fetch_codex_catalogue",
+        lambda key: drift.Catalogue(
+            True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
+        ),
+    )
+    audit = drift.audit_codex_config()
+    assert audit["complete"] is False
+    assert any(
+        "malformed or missing model rows" in (item.get("reason") or "")
+        for item in audit["results"]
+    )
+
+
+def test_codex_catalogue_fetch_ignores_environment_proxies(monkeypatch):
+    import http.client
+
+    calls = []
+
+    class FakeConnection:
+        def __init__(self, host, port, timeout):
+            calls.append((host, port, timeout))
+
+        def request(self, method, target, headers):
+            calls.append((method, target, headers["Authorization"]))
+
+        def getresponse(self):
+            class Response:
+                status = 200
+
+                def read(self, limit):
+                    return json.dumps({"data": [{"id": "served-model"}]}).encode()
+
+            return Response()
+
+        def close(self):
+            calls.append(("close",))
+
+    monkeypatch.setattr(http.client, "HTTPConnection", FakeConnection)
+    monkeypatch.setenv("http_proxy", "http://proxy.invalid:8080")
+    monkeypatch.setenv("https_proxy", "http://proxy.invalid:8080")
+    monkeypatch.setattr(drift, "_configured_litellm_port", lambda: 4000)
+    payload = drift.fetch_loopback_models(4000, "fake-key")
+    assert payload["data"] == [{"id": "served-model"}]
+    assert calls[0][0] == "127.0.0.1"
+    assert all("proxy.invalid" not in repr(call) for call in calls)

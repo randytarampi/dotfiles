@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -31,6 +32,7 @@ from local_engines import (  # noqa: E402  # local imports follow the scripts/li
 )
 from model_catalogues import (  # noqa: E402  # sys.path bootstrap above is intentional.
     endpoint_models_url,
+    fetch_loopback_models,
     get_catalogue,
     get_models as fetch_models,
     load_allowlists,
@@ -622,6 +624,64 @@ def _is_managed_codex_catalogue(payload):
     return isinstance(marker, dict) and marker.get("schema") == CODEX_MANAGED
 
 
+def _read_codex_manifest(config_dir):
+    """Return the managed sidecar digests, or None when no manifest exists."""
+    path = Path(config_dir) / ".dotfiles-codex-profiles.json"
+    if not path.exists() and not path.is_symlink():
+        return None
+    try:
+        info = path.lstat()
+        if (
+            path.is_symlink()
+            or not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+            or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            raise ValueError("unsafe Codex profile manifest")
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError("unreadable Codex profile manifest") from None
+    if (
+        not isinstance(data, dict)
+        or data.get("schema") != 1
+        or not isinstance(data.get("profiles"), dict)
+    ):
+        raise ValueError("invalid Codex profile manifest")
+    for name, digest in data["profiles"].items():
+        if (
+            not isinstance(name, str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]*", name)
+            or not isinstance(digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", digest)
+        ):
+            raise ValueError("invalid Codex profile manifest entry")
+    return data["profiles"]
+
+
+def _fetch_codex_catalogue(key):
+    """Fetch the gateway catalogue through a proxy-disabled loopback socket."""
+    try:
+        port = _configured_litellm_port()
+        if not port:
+            raise ValueError("no configured LiteLLM port")
+        DRIFT_STATS["checked"] += 1
+        payload = fetch_loopback_models(port, key)
+        ids = set()
+        for row in payload["data"]:
+            if (
+                not isinstance(row, dict)
+                or not isinstance(row.get("id"), str)
+                or not row["id"]
+            ):
+                raise ValueError("malformed catalogue")
+            ids.add(row["id"])
+        return Catalogue(True, frozenset(ids))
+    except Exception:
+        DRIFT_STATS["skipped"] += 1
+        return Catalogue(False, reason=CATALOGUE_UNAVAILABLE_REASON)
+
+
 def audit_codex_config():
     """Audit Codex root, sidecars and its managed catalogue against served IDs."""
     config_path = _codex_config_path()
@@ -669,6 +729,9 @@ def audit_codex_config():
         and isinstance(providers.get("litellm"), dict)
     )
     references = []
+    results = []
+    violations = []
+    complete = True
     if gateway:
         root_model = config.get("model")
         references.append(
@@ -678,10 +741,44 @@ def audit_codex_config():
                 root_model if isinstance(root_model, str) and root_model else None,
             )
         )
-    for sidecar in sorted(config_path.parent.glob("*.config.toml")):
+    try:
+        expected_sidecars = _read_codex_manifest(config_path.parent) or {}
+    except ValueError:
+        results.append(
+            _codex_report(
+                config_path.parent / ".dotfiles-codex-profiles.json",
+                "profile manifest",
+                "Codex profile manifest is missing or malformed",
+            )
+        )
+        complete = False
+        expected_sidecars = {}
+    for name, digest in sorted(expected_sidecars.items()):
+        sidecar = config_path.parent / f"{name}.config.toml"
         try:
-            profile = tomllib.loads(sidecar.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            if sidecar.is_symlink():
+                raise ValueError("symlinked sidecar")
+            info = sidecar.lstat()
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid()
+                or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) != 0o600
+            ):
+                raise ValueError("unsafe sidecar")
+            raw = sidecar.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != digest:
+                raise ValueError("digest mismatch")
+            profile = tomllib.loads(raw.decode("utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError):
+            results.append(
+                _codex_report(
+                    sidecar,
+                    f"{name} profile",
+                    "managed sidecar is missing, changed or unreadable",
+                )
+            )
+            complete = False
             continue
         model = profile.get("model")
         if (
@@ -689,20 +786,18 @@ def audit_codex_config():
             and isinstance(model, str)
             and model
         ):
-            references.append((sidecar, "profile model", model))
+            references.append((sidecar, f"{name} profile model", model))
 
-    results = []
-    violations = []
-    complete = True
-    catalogue = None
     if references:
         key = _client_key("codex")
         if key is None:
             complete = False
         else:
-            catalogue = _fetch_client_catalogue(key)
+            catalogue = _fetch_codex_catalogue(key)
             if not catalogue.successful:
                 complete = False
+    else:
+        catalogue = None
 
     if not references:
         results.append(
@@ -784,26 +879,32 @@ def audit_codex_config():
                     complete = False
                 else:
                     rows = installed.get("models")
-                    if not isinstance(rows, list):
+                    malformed = not isinstance(rows, list) or any(
+                        not isinstance(row, dict)
+                        or not isinstance(row.get("slug"), str)
+                        or not row["slug"]
+                        or not isinstance(row.get("supported_in_api"), bool)
+                        for row in (rows if isinstance(rows, list) else [])
+                    )
+                    if malformed:
                         results.append(
                             _codex_report(
                                 path,
                                 "model_catalog_json",
-                                "catalogue has no model list",
+                                "catalogue has malformed or missing model rows",
                             )
                         )
                         complete = False
                         rows = []
                     gateway_rows = [
-                        row.get("slug")
+                        row["slug"]
                         for row in rows
-                        if isinstance(row, dict) and row.get("supported_in_api") is True
+                        if isinstance(row, dict) and row["supported_in_api"] is True
                     ]
                     hosted_rows = [
-                        row.get("slug")
+                        row["slug"]
                         for row in rows
-                        if isinstance(row, dict)
-                        and row.get("supported_in_api") is False
+                        if isinstance(row, dict) and row["supported_in_api"] is False
                     ]
                     served = (
                         catalogue.model_ids

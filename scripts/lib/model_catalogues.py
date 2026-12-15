@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import http.client
 import stat
 import urllib.error
 import urllib.request
@@ -210,6 +211,40 @@ def read_private_client_key(client: str, *, home: Path | None = None) -> str:
     if not value or any(char.isspace() for char in value):
         raise ValueError("client key is malformed")
     return value
+
+
+def fetch_loopback_models(port: int, token: str, *, timeout: float = 8) -> dict:
+    """GET /v1/models from literal 127.0.0.1 without proxies or redirects.
+
+    Environment proxy settings must never receive a scoped client key, and a
+    redirect must never move the request off the loopback gateway.
+    """
+    if not isinstance(port, int) or not (1 <= port <= 65535):
+        raise ValueError("loopback model inventory port is invalid")
+    if not isinstance(token, str) or not token or any(char.isspace() for char in token):
+        raise ValueError("scoped client key is malformed")
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        connection.request(
+            "GET", "/v1/models", headers={"Authorization": "Bearer " + token}
+        )
+        response = connection.getresponse()
+        if response.status != 200:
+            raise ValueError("loopback model inventory unavailable or key denied")
+        data = response.read(1048577)
+    except (OSError, http.client.HTTPException):
+        raise ValueError("loopback model inventory unavailable or key denied") from None
+    finally:
+        connection.close()
+    if len(data) > 1048576:
+        raise ValueError("loopback model inventory exceeds size limit")
+    try:
+        payload = json.loads(data)
+    except ValueError:
+        raise ValueError("loopback model inventory is not valid JSON") from None
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        raise ValueError("loopback model inventory is malformed")
+    return payload
 
 
 def get_catalogue(url: str, api_key: str = "", *, strict: bool = False):
