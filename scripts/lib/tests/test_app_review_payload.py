@@ -115,9 +115,20 @@ def test_approve_allows_unprotected_paths():
     assert payload["event"] == "APPROVE"
 
 
-def test_approval_refuses_changes_to_woofbot_guard():
+@pytest.mark.parametrize(
+    "protected_path",
+    [
+        "scripts/woofbot-review-guard.py",
+        "scripts/generate-review-bundles.py",
+        "scripts/lib/tests/test_woofbot_review_guard.py",
+        "configs/skills/randy-review/SKILL.md",
+        ".github/skills/code-review/SKILL.md",
+        ".opencode/skills/code-review/SKILL.md",
+    ],
+)
+def test_approval_refuses_changes_to_review_control_plane(protected_path):
     with pytest.raises(PAYLOAD.PayloadError, match="protected"):
-        build(event="APPROVE", changed_files=["scripts/woofbot-review-guard.py"])
+        build(event="APPROVE", changed_files=[protected_path])
 
 
 def test_request_changes_allows_protected_paths():
