@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -142,3 +144,70 @@ def test_valid_immutable_historical_link_passes(tmp_path):
         + "/docs/multiplexer.md)\n"
     )
     assert module.check_documentation(tmp_path, roots=(tmp_path / "README.md",)) == []
+
+
+def test_document_anchors_ignore_fenced_pseudo_headings(tmp_path):
+    module = load_script()
+    document = tmp_path / "README.md"
+    document.write_text("```\n## Fake\n```\n[link](#fake)\n", encoding="utf-8")
+    assert "fake" not in module.document_anchors(document)
+    errors = module.check_documentation(tmp_path, roots=(document,))
+    assert any("missing fragment #fake" in error for error in errors)
+
+
+def test_fence_closes_only_on_matching_length(tmp_path):
+    module = load_script()
+    document = tmp_path / "README.md"
+    document.write_text("````\n## Fake\n```\n", encoding="utf-8")
+    assert "fake" not in module.document_anchors(document)
+
+
+def test_retired_file_must_remain_absent(tmp_path):
+    module = load_script()
+    (tmp_path / "AGENTS.md").write_text("", encoding="utf-8")
+    (tmp_path / "README.md").write_text("", encoding="utf-8")
+    retired = tmp_path / "docs" / "multiplexer.md"
+    retired.parent.mkdir()
+    retired.write_text("# Reintroduced\n", encoding="utf-8")
+    errors = module.check_documentation(tmp_path)
+    assert any("retired document must remain absent" in error for error in errors)
+
+
+def test_non_retired_mutable_github_link_is_allowed(tmp_path):
+    module = load_script()
+    (tmp_path / "AGENTS.md").write_text("", encoding="utf-8")
+    (tmp_path / "README.md").write_text(
+        "[voice](https://github.com/randytarampi/dotfiles/blob/main/docs/voice.md)\n",
+        encoding="utf-8",
+    )
+    assert module.check_documentation(tmp_path) == []
+
+
+def test_cli_rejects_broken_docs_only_link(tmp_path):
+    (tmp_path / "AGENTS.md").write_text("", encoding="utf-8")
+    (tmp_path / "README.md").write_text("[bad](docs/bad.md)\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "bad.md").write_text(
+        "[missing](missing.md)\n", encoding="utf-8"
+    )
+    script = Path(__file__).parents[2] / "check-docs-drift.py"
+    code = f"""
+import importlib.util
+import sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("check_docs_drift", {str(script)!r})
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+module.REPO_ROOT = Path(sys.argv[1]).resolve()
+module.DOCUMENTS = (module.REPO_ROOT / "AGENTS.md", module.REPO_ROOT / "README.md")
+sys.argv = [sys.argv[0]]
+raise SystemExit(module.main())
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "missing link target" in result.stderr

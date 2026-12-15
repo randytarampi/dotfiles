@@ -5,6 +5,7 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 LIB_DIR = SCRIPT_DIR / "lib"
@@ -106,27 +107,44 @@ def clean_target(target):
     return target
 
 
+FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
+
+
+def unfenced_text(text):
+    """Return Markdown text with fenced blocks blanked out.
+
+    Fences close only on the same character with at least the opening length
+    and no trailing info string. This keeps pseudo-headings and sample links
+    out of both anchor and link checks.
+    """
+    kept = []
+    fence = None
+    for line in text.splitlines(keepends=True):
+        match = FENCE_RE.match(line.rstrip("\r\n"))
+        if fence is None:
+            if match:
+                fence = (match.group(2)[0], len(match.group(2)))
+                kept.append("\n" if line.endswith("\n") else "")
+            else:
+                kept.append(line)
+            continue
+        if (
+            match
+            and match.group(2)[0] == fence[0]
+            and len(match.group(2)) >= fence[1]
+            and not match.group(3).strip()
+        ):
+            fence = None
+        kept.append("\n" if line.endswith("\n") else "")
+    return "".join(kept)
+
+
 def markdown_links(document):
     """Return link targets with fenced examples removed."""
-    text = document.read_text(encoding="utf-8")
-    lines = text.splitlines(keepends=True)
-    in_fence = False
-    marker = None
-    kept = []
-    for line in lines:
-        match = re.match(r"^\s*(`{3,}|~{3,})", line)
-        if match:
-            token = match.group(1)
-            if not in_fence:
-                marker, in_fence = token[0], True
-            elif token[0] == marker:
-                in_fence = False
-            kept.append("\n")
-        else:
-            kept.append("\n" if in_fence else line)
+    text = unfenced_text(document.read_text(encoding="utf-8"))
     return [
         match.group(1).strip().strip("<>")
-        for match in MARKDOWN_LINK_PATTERN.finditer("".join(kept))
+        for match in MARKDOWN_LINK_PATTERN.finditer(text)
     ]
 
 
@@ -141,7 +159,7 @@ def heading_slug(heading):
 def document_anchors(path):
     anchors = set()
     counts = {}
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = unfenced_text(path.read_text(encoding="utf-8")).splitlines()
     for index, line in enumerate(lines):
         match = re.match(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
         heading = match.group(1) if match else None
@@ -159,37 +177,51 @@ def document_anchors(path):
     return anchors
 
 
+def _retired_url_path(raw):
+    """Return (ref, path) for a GitHub blob URL under this repository."""
+    parsed = urlsplit(raw)
+    if parsed.scheme not in ("http", "https") or parsed.netloc.lower() not in (
+        "github.com",
+        "www.github.com",
+    ):
+        return None
+    parts = parsed.path.strip("/").split("/")
+    if len(parts) < 5 or parts[:3] != ["randytarampi", "dotfiles", "blob"]:
+        return None
+    return parts[3], unquote("/".join(parts[4:]))
+
+
 def check_documentation(root, roots=None):
     """Validate local Markdown links, fragments, retired guides and reachability."""
+    root = Path(root).resolve()
     roots = tuple(roots or (root / "AGENTS.md", root / "README.md"))
     markdown = set(roots) | set((root / "docs").glob("*.md"))
     errors = []
+    for retired in RETIRED_DOCS:
+        if (root / retired).exists():
+            errors.append(f"{retired}: retired document must remain absent")
     for document in sorted(markdown):
         if not document.exists():
             continue
         for raw in markdown_links(document):
-            parsed = re.match(r"([^#?]*)(?:#([^?]*))?", raw)
-            target, fragment = parsed.group(1), parsed.group(2)
-            immutable = re.fullmatch(
-                r"https://github\.com/randytarampi/dotfiles/blob/[0-9a-fA-F]{40}/(docs/[^?#]+\.md)",
-                raw,
-            )
-            if immutable:
-                if immutable.group(1) not in RETIRED_DOCS:
-                    continue
+            parsed = urlsplit(raw)
+            if parsed.scheme or parsed.netloc:
+                retired = _retired_url_path(raw)
+                if retired:
+                    ref, path = retired
+                    if path in RETIRED_DOCS and not re.fullmatch(
+                        r"[0-9a-fA-F]{40}", ref
+                    ):
+                        errors.append(
+                            f"{document}: historical link to {path} "
+                            "must use an immutable 40-hex SHA"
+                        )
                 continue
-            if target.startswith(("http://", "https://", "//")):
-                if "github.com/randytarampi/dotfiles/blob/" in target:
-                    errors.append(
-                        f"{document}: historical retired link must use immutable SHA: {raw}"
-                    )
-                continue
-            if not target:
-                resolved = document
-            else:
-                resolved = (document.parent / target).resolve()
+            target = unquote(parsed.path)
+            fragment = unquote(parsed.fragment)
+            resolved = document if not target else (document.parent / target).resolve()
             try:
-                relative = resolved.relative_to(root.resolve()).as_posix()
+                relative = resolved.relative_to(root).as_posix()
             except ValueError:
                 errors.append(f"{document}: link escapes repository: {raw}")
                 continue
@@ -208,16 +240,19 @@ def check_documentation(root, roots=None):
     reachable = set()
     frontier = list(roots)
     while frontier:
-        doc = frontier.pop()
-        if doc in reachable or not doc.is_file():
+        document = frontier.pop()
+        if document in reachable or not document.is_file():
             continue
-        reachable.add(doc)
-        for raw in markdown_links(doc):
-            target = raw.split("#", 1)[0].split("?", 1)[0]
-            if not target or re.match(r"^[a-zA-Z][\w+.-]*:", target):
+        reachable.add(document)
+        for raw in markdown_links(document):
+            parsed = urlsplit(raw)
+            if parsed.scheme or parsed.netloc:
                 continue
-            candidate = (doc.parent / target).resolve()
-            if candidate.suffix == ".md" and candidate.exists():
+            target = unquote(parsed.path)
+            if not target:
+                continue
+            candidate = (document.parent / target).resolve()
+            if candidate.suffix == ".md" and candidate.is_file():
                 frontier.append(candidate)
     for successor, _ in RETIRED_DOCS.values():
         if (root / successor).exists() and (root / successor) not in reachable:
@@ -295,6 +330,11 @@ def main():
     warnings = 0
     references = set()
     docs_referenced = set()
+
+    structural_errors = check_documentation(REPO_ROOT)
+    for error in structural_errors:
+        logger.error(error)
+    errors += len(structural_errors)
 
     for document in DOCUMENTS:
         if not document.exists():
