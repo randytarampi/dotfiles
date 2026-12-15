@@ -33,7 +33,7 @@ import logger
 import ai_models
 from cli_helpers import add_common_args
 from file_utils import backup_file, write_text_file
-from model_catalogues import (
+from model_catalogues import (  # noqa: E402
     _configured_litellm_port,
     get_models,
     read_private_client_key,
