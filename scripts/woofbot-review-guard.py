@@ -143,7 +143,9 @@ def guard(
             or any(c in clean for c in "\r\n<>")
             or "woofbot-" in clean.lower()
         ):
-            raise ReviewGuardError("supersession requires a safe, specific owner reason")
+            raise ReviewGuardError(
+                "supersession requires a safe, specific owner reason"
+            )
         body = payload.get("body")
         if not isinstance(body, str) or "woofbot-review:v1 key=" not in body:
             raise ReviewGuardError("missing trusted Woofbot review marker")
