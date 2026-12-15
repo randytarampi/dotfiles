@@ -119,7 +119,10 @@ def parse_model_result(raw: str) -> dict[str, Any]:
         not isinstance(facets, list)
         or not facets
         or len(set(str(f) for f in facets)) != len(facets)
-        or any(f not in ("engineering", "facilitation", "mentoring", "claims-audit") for f in facets)
+        or any(
+            f not in ("engineering", "facilitation", "mentoring", "claims-audit")
+            for f in facets
+        )
     ):
         raise EnvelopeError("invalid review facets")
 
@@ -137,7 +140,10 @@ def parse_model_result(raw: str) -> dict[str, Any]:
     body = _text(result["body"], "review body", minimum=30, limit=MAX_BODY_BYTES)
     if MARKER.search(body):
         raise EnvelopeError("model body contains a reserved publisher marker")
-    if any(not re.search(r"^" + re.escape(header) + r"$", body, re.M) for header in REQUIRED_BODY_HEADINGS):
+    if any(
+        not re.search(r"^" + re.escape(header) + r"$", body, re.M)
+        for header in REQUIRED_BODY_HEADINGS
+    ):
         raise EnvelopeError("model body lacks mandatory evidence sections")
 
     findings = result["findings"]
@@ -207,11 +213,19 @@ def parse_model_result(raw: str) -> dict[str, Any]:
 def _snapshot(trusted: dict[str, Any]) -> None:
     if not isinstance(trusted, dict):
         raise EnvelopeError("trusted snapshot is missing")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(trusted.get("repository"))):
+    if not re.fullmatch(
+        r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(trusted.get("repository"))
+    ):
         raise EnvelopeError("invalid trusted repository")
     if type(trusted.get("pr_number")) is not int or trusted["pr_number"] < 1:
         raise EnvelopeError("invalid trusted PR number")
-    for key in ("head_sha", "base_sha", "current_head_sha", "current_base_sha", "policy_sha"):
+    for key in (
+        "head_sha",
+        "base_sha",
+        "current_head_sha",
+        "current_base_sha",
+        "policy_sha",
+    ):
         if not isinstance(trusted.get(key), str) or not HEX40.fullmatch(trusted[key]):
             raise EnvelopeError("invalid trusted " + key)
     if not isinstance(trusted.get("diff_sha256"), str) or not HEX64.fullmatch(
@@ -232,7 +246,10 @@ def _snapshot(trusted: dict[str, Any]) -> None:
     checks = trusted.get("required_checks")
     if not isinstance(checks, dict) or not REQUIRED_CHECKS <= set(checks):
         raise EnvelopeError("trusted required checks are missing")
-    if any(state not in ("success", "pending", "failure", "unknown") for state in checks.values()):
+    if any(
+        state not in ("success", "pending", "failure", "unknown")
+        for state in checks.values()
+    ):
         raise EnvelopeError("unknown trusted check state")
 
 
@@ -279,17 +296,41 @@ def admit(
 
     blockers = [f for f in result["findings"] if f["severity"] == "blocker"]
     if result["verdict"] == "not_ready" and blockers:
-        return {"event": "REQUEST_CHANGES", "reason": "material blockers", "result": result}
+        return {
+            "event": "REQUEST_CHANGES",
+            "reason": "material blockers",
+            "result": result,
+        }
     if result["verdict"] != "ready":
-        return {"event": "COMMENT", "reason": "not a complete ready verdict", "result": result}
+        return {
+            "event": "COMMENT",
+            "reason": "not a complete ready verdict",
+            "result": result,
+        }
     if trusted["protected_paths"]:
-        return {"event": "COMMENT", "reason": "protected control plane", "result": result}
+        return {
+            "event": "COMMENT",
+            "reason": "protected control plane",
+            "result": result,
+        }
 
     checks = set(trusted["required_checks"].values())
     if "failure" in checks or "unknown" in checks:
-        return {"event": "COMMENT", "reason": "required checks failed or unknown", "result": result}
+        return {
+            "event": "COMMENT",
+            "reason": "required checks failed or unknown",
+            "result": result,
+        }
     if "pending" in checks and not (
         trusted["early_code_approval"] and trusted["ci_enforced"]
     ):
-        return {"event": "COMMENT", "reason": "pending check policy unqualified", "result": result}
-    return {"event": "APPROVE", "reason": "qualified code-review ready", "result": result}
+        return {
+            "event": "COMMENT",
+            "reason": "pending check policy unqualified",
+            "result": result,
+        }
+    return {
+        "event": "APPROVE",
+        "reason": "qualified code-review ready",
+        "result": result,
+    }

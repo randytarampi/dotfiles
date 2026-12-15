@@ -85,12 +85,16 @@ def test_qualified_current_green_review_approves():
 def test_pending_ci_can_approve_only_with_verified_independent_enforcement():
     checks = {"ci/required": "pending", "security/required": "pending"}
     assert decide(trusted=snapshot(required_checks=checks))["event"] == "APPROVE"
-    assert decide(
-        trusted=snapshot(required_checks=checks, ci_enforced=False)
-    )["event"] == "COMMENT"
-    assert decide(
-        trusted=snapshot(required_checks=checks, early_code_approval=False)
-    )["event"] == "COMMENT"
+    assert (
+        decide(trusted=snapshot(required_checks=checks, ci_enforced=False))["event"]
+        == "COMMENT"
+    )
+    assert (
+        decide(trusted=snapshot(required_checks=checks, early_code_approval=False))[
+            "event"
+        ]
+        == "COMMENT"
+    )
 
 
 @pytest.mark.parametrize("state", ["unknown", "failure"])
@@ -107,9 +111,10 @@ def test_unavailable_inference_never_produces_a_vote(status):
 def test_concrete_blocker_requests_changes_even_with_pending_checks():
     checks = {"ci/required": "pending", "security/required": "pending"}
     proposal = result(verdict="not_ready", findings=[blocker()])
-    assert decide(output=proposal, trusted=snapshot(required_checks=checks))[
-        "event"
-    ] == "REQUEST_CHANGES"
+    assert (
+        decide(output=proposal, trusted=snapshot(required_checks=checks))["event"]
+        == "REQUEST_CHANGES"
+    )
 
 
 def test_incomplete_blocker_does_not_become_a_veto():
@@ -120,9 +125,10 @@ def test_incomplete_blocker_does_not_become_a_veto():
 def test_protected_control_plane_cannot_be_approved():
     assert decide(trusted=snapshot(protected_paths=True))["event"] == "COMMENT"
     proposal = result(verdict="not_ready", findings=[blocker()])
-    assert decide(
-        output=proposal, trusted=snapshot(protected_paths=True)
-    )["event"] == "REQUEST_CHANGES"
+    assert (
+        decide(output=proposal, trusted=snapshot(protected_paths=True))["event"]
+        == "REQUEST_CHANGES"
+    )
 
 
 @pytest.mark.parametrize(
@@ -138,12 +144,8 @@ def test_advisory_or_partial_review_is_nonvoting(change):
 
 
 def test_stale_head_or_base_is_never_posted():
-    assert decide(
-        trusted=snapshot(current_head_sha="f" * 40)
-    )["event"] == "NONE"
-    assert decide(
-        trusted=snapshot(current_base_sha="e" * 40)
-    )["event"] == "NONE"
+    assert decide(trusted=snapshot(current_head_sha="f" * 40))["event"] == "NONE"
+    assert decide(trusted=snapshot(current_base_sha="e" * 40))["event"] == "NONE"
 
 
 def test_unqualified_author_or_lane_is_nonvoting():
@@ -186,7 +188,9 @@ def test_model_cannot_select_an_actor_event_or_snapshot():
 
 def test_generic_lgtm_without_evidence_sections_is_refused():
     with pytest.raises(envelope.EnvelopeError, match="mandatory evidence sections"):
-        decide(output=result(body="Looks good to me; no concrete problems were visible."))
+        decide(
+            output=result(body="Looks good to me; no concrete problems were visible.")
+        )
 
 
 def test_ready_with_blocker_is_a_conflicting_verdict():
