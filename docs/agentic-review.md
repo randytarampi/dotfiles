@@ -4,6 +4,10 @@ Agentic PR review for this repo and downstream repos (`me`, `pwa`, `pseudoimage`
 
 The shared review prompt lives in `configs/review/code-review-prompt.md` and is used by both the GitHub Actions and local review lanes.
 
+## Woofbot same-signer blocker protection
+
+The owner-dispatched Woofbot App is a single GitHub reviewer identity even when multiple local agents provide analyses. The preparatory [same-signer blocker guard](woofbot-review-guard.md) requires owner-bound review IDs and a concrete reason before a later Woofbot approval can supersede an earlier local change request; it does not confer independence or authorize production activation.
+
 ## Reviewer lineup
 
 | Reviewer | Action | Trigger | Secret | Job |
