@@ -1311,3 +1311,33 @@ def test_root_model_rewrite_skips_multiple_multiline_array_elements(tmp_path):
     parsed = tomllib.loads(written)
     assert parsed["model"] == "openai/gpt-6.2-astra"
     assert parsed["notes"] == ["first\n", 'model = "fixture note"\n']
+
+
+def test_root_model_rewrite_handles_four_quote_multiline_endings(tmp_path):
+    content = (
+        'note = """Some text ending in a quote""""\n'
+        'model = """openai/gpt-6-old""""\n'
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+    )
+    written, _ = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    parsed = tomllib.loads(written)
+    assert parsed["note"] == 'Some text ending in a quote"'
+    assert parsed["model"] == "openai/gpt-6.2-astra"
+
+
+def test_root_model_rewrite_preserves_scalar_comment_spacing(tmp_path):
+    content = (
+        "model = 42  # owner note\n"
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+    )
+    written, _ = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    assert 'model = "openai/gpt-6.2-astra"  # owner note\n' in written
+    assert tomllib.loads(written)["model"] == "openai/gpt-6.2-astra"
