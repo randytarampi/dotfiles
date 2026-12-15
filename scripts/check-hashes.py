@@ -23,6 +23,7 @@ NON_TRACKED_CONFIGS = {
     "configs/opencode/ci/opencode.json",
     "configs/review/code-review-prompt.md",
     "configs/review/compact-engineering-prompt.md",  # exported for manual use, not a deploy input
+    "configs/review/native-code-review-prompt.md",  # CI-only neutral review guidance, not a deploy input
     "configs/review/method-evaluation.md",  # offline research, not an installed skill
     "configs/review/app-review-template.md",  # review-body template used by the App review workflow, not a deploy input
     "configs/review/assets-manifest.json",
