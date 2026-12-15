@@ -134,6 +134,7 @@ jobs:
           base="$(jq -r '.base.ref' <<< "$pr")"
           head="$(jq -r '.head.sha' <<< "$pr")"
           default_branch="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')"
+          echo "REVIEW_BASE_SHA=$(jq -r '.base.sha' <<< "$pr")" >> "$GITHUB_ENV"
           if [[ "$state" != "open" ]]; then
             echo "::error::pull request #${PR_NUMBER} is ${state}, not open"
             exit 1
@@ -321,8 +322,8 @@ jobs:
             echo "::error::head/state changed before review POST"
             exit 1
           fi
-          if [[ "$(jq -r '.base.ref' <<< "$pr")" != "$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')" ]]; then
-            echo "::error::base target changed before review POST"
+          if [[ "$(jq -r '.base.ref' <<< "$pr")" != "$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')" || "$(jq -r '.base.sha' <<< "$pr")" != "$REVIEW_BASE_SHA" ]]; then
+            echo "::error::base target or base SHA changed before review POST"
             exit 1
           fi
       - name: Submit review
