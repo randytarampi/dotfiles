@@ -27,6 +27,9 @@ def test_generated_profiles_include_canonical_method_and_all_references(generato
         generator.GITHUB,
         generator.OPENCODE,
         generator.COMPACT,
+        generator.EXPLICIT_GITHUB,
+        generator.EXPLICIT_OPENCODE,
+        generator.NATIVE,
     }
     assert len(outputs[generator.COMPACT]) <= generator.COMPACT_LIMIT
     assert "Engineering review" in outputs[generator.COMPACT]
@@ -34,8 +37,19 @@ def test_generated_profiles_include_canonical_method_and_all_references(generato
     assert "Claims audit" not in outputs[generator.COMPACT]
     for name in generator.FACETS:
         reference = (generator.REFERENCES / f"{name}.md").read_text().strip()
-        for target in (generator.PROMPT, generator.GITHUB, generator.OPENCODE):
+        for target in (
+            generator.PROMPT,
+            generator.EXPLICIT_GITHUB,
+            generator.EXPLICIT_OPENCODE,
+        ):
             assert reference in outputs[target]
+    for target in (generator.GITHUB, generator.OPENCODE, generator.NATIVE):
+        assert "## Engineering review (facet: engineering)" not in outputs[target]
+        assert (
+            "Distribute Randy's transferable engineering judgment"
+            not in outputs[target]
+        )
+        assert "reviewer's native or vendor-specific criteria" in outputs[target]
 
 
 def test_code_ready_and_final_merge_ready_are_distinct(generator):
@@ -43,8 +57,8 @@ def test_code_ready_and_final_merge_ready_are_distinct(generator):
     for key in (
         generator.COMPACT,
         generator.PROMPT,
-        generator.GITHUB,
-        generator.OPENCODE,
+        generator.EXPLICIT_GITHUB,
+        generator.EXPLICIT_OPENCODE,
     ):
         review = outputs[key]
         assert "code-review verdict" in review.lower()
