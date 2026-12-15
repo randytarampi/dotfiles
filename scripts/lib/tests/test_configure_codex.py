@@ -1218,7 +1218,7 @@ def test_root_model_rewrite_replaces_literal_and_indented_root_model(tmp_path):
     written, _ = configure_codex.reconcile_root_model(
         tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
     )
-    assert '  model = "openai/gpt-6.2-astra"  # owner note\n' in written
+    assert '  model   = "openai/gpt-6.2-astra"  # owner note\n' in written
     assert tomllib.loads(written)["model"] == "openai/gpt-6.2-astra"
 
 
@@ -1242,3 +1242,34 @@ def test_ollama_cloud_resolution_failure_uses_glm54(monkeypatch):
     model, note = configure_codex.resolve_ollama_cloud_model()
     assert model == "glm-5.4"
     assert "fixture registry unavailable" in note
+
+
+def test_root_model_rewrite_handles_a_quoted_root_key(tmp_path):
+    content = (
+        '"model" = "openai/gpt-6-old"\n'
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+    )
+    written, _ = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    assert tomllib.loads(written)["model"] == "openai/gpt-6.2-astra"
+    assert written.count('"model" =') == 0
+
+
+def test_root_model_rewrite_ignores_model_like_lines_in_multiline_strings(tmp_path):
+    content = (
+        'note = """\n'
+        'model = "fake"\n'
+        '"""\n'
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+    )
+    written, _ = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    parsed = tomllib.loads(written)
+    assert parsed["model"] == "openai/gpt-6.2-astra"
+    assert parsed["note"] == 'model = "fake"\n'

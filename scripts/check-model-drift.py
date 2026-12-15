@@ -780,12 +780,24 @@ def audit_codex_config():
             )
             complete = False
             continue
+        provider = profile.get("model_provider")
         model = profile.get("model")
         if (
-            profile.get("model_provider") == "litellm"
-            and isinstance(model, str)
-            and model
+            not isinstance(provider, str)
+            or not provider
+            or not isinstance(model, str)
+            or not model
         ):
+            results.append(
+                _codex_report(
+                    sidecar,
+                    f"{name} profile",
+                    "managed sidecar has a missing or malformed model/provider",
+                )
+            )
+            complete = False
+            continue
+        if provider == "litellm":
             references.append((sidecar, f"{name} profile model", model))
 
     if references:
@@ -799,7 +811,7 @@ def audit_codex_config():
     else:
         catalogue = None
 
-    if not references:
+    if not references and not results:
         results.append(
             _codex_report(
                 config_path,
@@ -859,6 +871,7 @@ def audit_codex_config():
         else:
             try:
                 installed = json.loads(path.read_text(encoding="utf-8"))
+                parsed = True
             except (OSError, ValueError):
                 results.append(
                     _codex_report(
@@ -866,14 +879,17 @@ def audit_codex_config():
                     )
                 )
                 complete = False
+                parsed = False
                 installed = None
-            if installed is not None:
-                if not _is_managed_codex_catalogue(installed):
+            if parsed:
+                if not isinstance(installed, dict) or not _is_managed_codex_catalogue(
+                    installed
+                ):
                     results.append(
                         _codex_report(
                             path,
                             "model_catalog_json",
-                            "catalogue is not dotfiles-managed",
+                            "catalogue is not a dotfiles-managed object",
                         )
                     )
                     complete = False
