@@ -35,7 +35,7 @@ from cli_helpers import add_common_args
 from file_utils import backup_file, write_text_file
 from model_catalogues import (  # noqa: E402
     _configured_litellm_port,
-    get_models,
+    fetch_loopback_models,
     read_private_client_key,
 )
 import tier_registry
@@ -418,8 +418,44 @@ def managed_litellm_profile(content):
     return ""
 
 
+def _trusted_litellm_sidecar_model(config_dir):
+    """Return the v2 litellm sidecar model only when ownership is verified."""
+    if os.environ.get("DOTFILES_CODEX_PROFILES_V2", "0") != "1":
+        return ""
+    try:
+        profiles = _read_v2_manifest(config_dir)
+    except (OSError, ValueError):
+        return ""
+    digest = profiles.get("litellm")
+    if not digest:
+        return ""
+    sidecar = Path(config_dir) / "litellm.config.toml"
+    try:
+        if sidecar.is_symlink():
+            return ""
+        info = sidecar.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_nlink != 1
+            or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            return ""
+        raw = sidecar.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            return ""
+        parsed = tomllib.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return ""
+    if parsed.get("model_provider") == "litellm" and isinstance(
+        parsed.get("model"), str
+    ):
+        return parsed["model"]
+    return ""
+
+
 def _installed_litellm_profile_model(config_dir, content):
-    """Resolve the gateway profile's declared model from root or v2 sidecar."""
+    """Resolve the gateway profile's declared model from trusted managed state."""
     selected = selected_litellm_profile_model()
     if selected:
         return selected
@@ -429,16 +465,7 @@ def _installed_litellm_profile_model(config_dir, content):
         model = parsed.get("profiles", {}).get("litellm", {}).get("model")
         if isinstance(model, str) and model:
             return model
-    sidecar = Path(config_dir) / "litellm.config.toml"
-    try:
-        parsed = tomllib.loads(sidecar.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return ""
-    if parsed.get("model_provider") == "litellm" and isinstance(
-        parsed.get("model"), str
-    ):
-        return parsed["model"]
-    return ""
+    return _trusted_litellm_sidecar_model(config_dir)
 
 
 def root_uses_gateway(content):
@@ -460,13 +487,55 @@ def served_gateway_models():
         logger.warning("Codex root-model check skipped: %s", exc)
         return None
     port = _configured_litellm_port() or 4000
-    models = get_models(f"http://127.0.0.1:{port}/v1/models", key)
+    try:
+        payload = fetch_loopback_models(port, key)
+    except ValueError as exc:
+        logger.warning("Codex root-model check skipped: %s", exc)
+        return None
+    models = set()
+    for row in payload["data"]:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("id"), str)
+            or not row["id"]
+        ):
+            logger.warning(
+                "Codex root-model check skipped: live gateway catalogue is malformed"
+            )
+            return None
+        models.add(row["id"])
     if not models:
         logger.warning(
             "Codex root-model check skipped: live gateway catalogue unavailable"
         )
         return None
     return models
+
+
+ROOT_MODEL_LINE = re.compile(r'^(\s*)model\s*=\s*(?:"[^"]*"|\'[^\']*\')(\s*(?:#.*)?)$')
+
+
+def _rewrite_root_model(content, target):
+    """Replace only the root-table model key; never a nested table's value."""
+    lines = content.splitlines(keepends=True)
+    root_end = len(lines)
+    for index, line in enumerate(lines):
+        if line.lstrip().startswith("["):
+            root_end = index
+            break
+    for index in range(root_end):
+        raw = lines[index].rstrip("\r\n")
+        match = ROOT_MODEL_LINE.match(raw)
+        if match:
+            eol = "\n" if lines[index].endswith("\n") else ""
+            lines[index] = f'{match.group(1)}model = "{target}"{match.group(2)}{eol}'
+            break
+    else:
+        lines.insert(0, f'model = "{target}"\n')
+    rewritten = "".join(lines)
+    if tomllib.loads(rewritten).get("model") != target:
+        raise ValueError("root model rewrite did not produce the target")
+    return rewritten
 
 
 def reconcile_root_model(config_dir, content, served_models, override=""):
@@ -488,8 +557,8 @@ def reconcile_root_model(config_dir, content, served_models, override=""):
         if not target:
             return (
                 content,
-                "root model is not served and no gateway profile target exists; "
-                f"set {ROOT_MODEL_ENV} to an exact served alias",
+                "root model is not served and no verified gateway profile target "
+                f"exists; set {ROOT_MODEL_ENV} to an exact served alias",
             )
         if target not in served_models:
             raise ValueError(
@@ -499,14 +568,10 @@ def reconcile_root_model(config_dir, content, served_models, override=""):
         reason = "repairing an unserved gateway root"
     if target == current:
         return content, f"root model {current} already matches {reason}; unchanged"
-    lines = content.splitlines(keepends=True)
-    for index, line in enumerate(lines):
-        if re.match(r'^model\s*=\s*"', line):
-            lines[index] = f'model = "{target}"\n'
-            break
-    else:
-        lines.insert(0, f'model = "{target}"\n')
-    return "".join(lines), f"root model {current!r} -> {target!r} ({reason})"
+    return (
+        _rewrite_root_model(content, target),
+        f"root model {current!r} -> {target!r} ({reason})",
+    )
 
 
 def strip_owned_block(content, start, end, table):

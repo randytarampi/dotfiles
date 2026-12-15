@@ -1082,6 +1082,41 @@ def _gateway_config(model, provider="litellm"):
     )
 
 
+def _managed_litellm_profile(model="ollama-cloud/deepseek-v4.1-flash"):
+    return (
+        "# BEGIN DOTFILES MANAGED PROFILES\n"
+        "[profiles.litellm]\n"
+        f'model = "{model}"\n'
+        'model_provider = "litellm"\n'
+        "# END DOTFILES MANAGED PROFILES\n"
+    )
+
+
+def _trusted_sidecar(tmp_path, model="ollama-cloud/deepseek-v4.1-flash"):
+    import hashlib
+    import json
+
+    sidecar = tmp_path / "litellm.config.toml"
+    sidecar.write_text(
+        f'model = "{model}"\nmodel_provider = "litellm"\n', encoding="utf-8"
+    )
+    sidecar.chmod(0o600)
+    manifest = tmp_path / ".dotfiles-codex-profiles.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "schema": 1,
+                "profiles": {
+                    "litellm": hashlib.sha256(sidecar.read_bytes()).hexdigest()
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    manifest.chmod(0o600)
+    return sidecar
+
+
 @pytest.mark.parametrize(
     ("current", "served", "override", "expected", "note_fragment"),
     [
@@ -1111,16 +1146,80 @@ def _gateway_config(model, provider="litellm"):
 def test_root_model_reconciles_only_a_gateway_binding(
     tmp_path, current, served, override, expected, note_fragment
 ):
-    sidecar = tmp_path / "litellm.config.toml"
-    sidecar.write_text(
-        'model = "ollama-cloud/deepseek-v4.1-flash"\n' 'model_provider = "litellm"\n',
-        encoding="utf-8",
-    )
     written, note = configure_codex.reconcile_root_model(
-        tmp_path, _gateway_config(current), served, override
+        tmp_path,
+        _gateway_config(current) + _managed_litellm_profile(),
+        served,
+        override,
     )
     assert tomllib.loads(written)["model"] == expected
     assert note_fragment in note
+
+
+def test_root_model_uses_only_a_digest_verified_v2_sidecar(tmp_path, monkeypatch):
+    sidecar = _trusted_sidecar(tmp_path)
+    monkeypatch.setenv("DOTFILES_CODEX_PROFILES_V2", "1")
+    written, note = configure_codex.reconcile_root_model(
+        tmp_path,
+        _gateway_config("openai/gpt-6-astra"),
+        {"ollama-cloud/deepseek-v4.1-flash"},
+    )
+    assert tomllib.loads(written)["model"] == "ollama-cloud/deepseek-v4.1-flash"
+    assert "repairing an unserved gateway root" in note
+    sidecar.write_text('model = "tampered"\nmodel_provider = "litellm"\n')
+    sidecar.chmod(0o600)
+    unchanged, note = configure_codex.reconcile_root_model(
+        tmp_path,
+        _gateway_config("openai/gpt-6-astra"),
+        {"ollama-cloud/deepseek-v4.1-flash"},
+    )
+    assert tomllib.loads(unchanged)["model"] == "openai/gpt-6-astra"
+    assert "no verified gateway profile target" in note
+
+
+def test_root_model_ignores_an_unmanaged_sidecar_without_the_v2_gate(tmp_path):
+    _trusted_sidecar(tmp_path)
+    unchanged, note = configure_codex.reconcile_root_model(
+        tmp_path,
+        _gateway_config("openai/gpt-6-astra"),
+        {"ollama-cloud/deepseek-v4.1-flash"},
+    )
+    assert tomllib.loads(unchanged)["model"] == "openai/gpt-6-astra"
+    assert "no verified gateway profile target" in note
+
+
+def test_root_model_rewrite_never_edits_a_nested_model(tmp_path):
+    content = (
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+        'base_url = "http://127.0.0.1:4000/v1"\n'
+        'env_key = "LITELLM_CODEX_KEY"\n'
+        'wire_api = "responses"\n'
+        "[profiles.other]\n"
+        'model = "nested-model"\n'
+    )
+    written, note = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    parsed = tomllib.loads(written)
+    assert parsed["model"] == "openai/gpt-6.2-astra"
+    assert parsed["profiles"]["other"]["model"] == "nested-model"
+    assert "DOTFILES_CODEX_ROOT_MODEL" in note
+
+
+def test_root_model_rewrite_replaces_literal_and_indented_root_model(tmp_path):
+    content = (
+        "  model   = 'openai/gpt-6-old'  # owner note\n"
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+    )
+    written, _ = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    assert '  model = "openai/gpt-6.2-astra"  # owner note\n' in written
+    assert tomllib.loads(written)["model"] == "openai/gpt-6.2-astra"
 
 
 def test_root_model_ignores_native_provider_and_unsafe_override(tmp_path):

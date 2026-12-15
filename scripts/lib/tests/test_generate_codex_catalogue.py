@@ -483,3 +483,38 @@ def test_verify_accepts_an_exactly_served_catalogue(tmp_path):
     assert result["hosted"] == []
     assert result["requested_absent"] == []
     assert result["digest_matches"] is True
+
+
+def test_repeat_publish_preserves_timestamp_and_bytes(tmp_path):
+    path = tmp_path / "codex" / "dotfiles-litellm-models.json"
+    first = catalogue.generate_catalogue(
+        SERVED,
+        ["gemma4:12b-mxfp8"],
+        65536,
+        generated_at="2026-01-01T00:00:00Z",
+    )
+    first_text = json.dumps(first, indent=2) + "\n"
+    assert catalogue.save_catalogue(path, first_text, replace=False)
+
+    later = catalogue.generate_catalogue(
+        SERVED,
+        ["gemma4:12b-mxfp8"],
+        65536,
+        generated_at="2026-02-02T02:02:02Z",
+    )
+    later = catalogue.preserve_generated_at(later, path)
+    later_text = json.dumps(later, indent=2) + "\n"
+    assert later_text == first_text
+    assert catalogue.save_catalogue(path, later_text, replace=False) is False
+    assert path.read_text(encoding="utf-8") == first_text
+
+
+def test_verify_rejects_a_malformed_served_inventory(tmp_path):
+    path = tmp_path / "dotfiles-litellm-models.json"
+    generated = catalogue.generate_catalogue(
+        SERVED, ["ollama/glm-5.3-flash:cloud"], 65536
+    )
+    path.write_text(json.dumps(generated), encoding="utf-8")
+    path.chmod(0o600)
+    with pytest.raises(ValueError, match="malformed"):
+        catalogue.verify_installed_catalogue(path, [])
