@@ -15,6 +15,8 @@ from pathlib import Path
 
 MARKER = re.compile(r"<!-- woofbot-supersedes:v1 ids=([0-9]+(?:,[0-9]+)*) -->")
 MAX_REVIEWS = 3000
+MAX_BODY_BYTES = 60_000
+MAX_TOTAL_BYTES = 60_000
 
 
 class ReviewGuardError(ValueError):
@@ -162,6 +164,11 @@ def guard(
         )
     elif reason.strip():
         raise ReviewGuardError("supersession reason provided without an active blocker")
+    body = payload.get("body")
+    if not isinstance(body, str) or len(body.encode("utf-8")) > MAX_BODY_BYTES:
+        raise ReviewGuardError("supersession makes review body exceed payload limit")
+    if len(json.dumps(payload).encode("utf-8")) > MAX_TOTAL_BYTES:
+        raise ReviewGuardError("supersession makes review payload exceed size limit")
     return payload
 
 
