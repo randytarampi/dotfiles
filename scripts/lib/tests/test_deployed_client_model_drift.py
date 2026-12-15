@@ -625,3 +625,115 @@ def test_opencode_provider_non_dict_models_still_distinctly_reported(
         for item in report["results"]
     )
     assert report["complete"] is False
+
+
+def codex_home(tmp_path, monkeypatch, root_model, provider="litellm", catalogue=None):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "1")
+    monkeypatch.setenv("DOTFILES_RUN_CODEX_SETUP", "1")
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
+    monkeypatch.setattr(drift, "_configured_litellm_port", lambda: 4000)
+    monkeypatch.setattr(drift, "_client_key", lambda client: "fake-" + client)
+    config_dir = tmp_path / ".codex"
+    config_dir.mkdir(parents=True)
+    lines = [f'model = "{root_model}"', f'model_provider = "{provider}"']
+    if catalogue is not None:
+        lines.append(f'model_catalog_json = "{catalogue}"')
+    if provider == "litellm":
+        lines.append(
+            '[model_providers.litellm]\nname = "LiteLLM Proxy"\n'
+            'base_url = "http://127.0.0.1:4000/v1"\n'
+            'env_key = "LITELLM_CODEX_KEY"\nwire_api = "responses"'
+        )
+    (config_dir / "config.toml").write_text("\n".join(lines) + "\n")
+    return config_dir
+
+
+def test_codex_root_model_absent_from_served_catalogue_is_a_violation(
+    tmp_path, monkeypatch
+):
+    codex_home(tmp_path, monkeypatch, "openai/gpt-6-astra")
+    monkeypatch.setattr(
+        drift,
+        "_fetch_client_catalogue",
+        lambda key: drift.Catalogue(True, frozenset({"openai/gpt-6.2-astra"})),
+    )
+    audit = drift.audit_codex_config()
+    assert audit["complete"] is True
+    assert any("openai/gpt-6-astra" in item for item in audit["violations"])
+    assert any(item["outcome"] == "MISSING" for item in audit["results"])
+
+
+def test_codex_served_root_and_clean_catalogue_pass(tmp_path, monkeypatch):
+    codex_home(tmp_path, monkeypatch, "ollama-cloud/deepseek-v4.1-flash")
+    monkeypatch.setattr(
+        drift,
+        "_fetch_client_catalogue",
+        lambda key: drift.Catalogue(
+            True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
+        ),
+    )
+    audit = drift.audit_codex_config()
+    assert audit["violations"] == []
+    assert audit["complete"] is True
+    assert all(item["outcome"] != "MISSING" for item in audit["results"])
+
+
+def test_codex_managed_catalogue_with_stale_and_hosted_rows_fails(
+    tmp_path, monkeypatch
+):
+    config_dir = codex_home(
+        tmp_path,
+        monkeypatch,
+        "ollama-cloud/deepseek-v4.1-flash",
+        catalogue=str(tmp_path / ".codex/dotfiles-litellm-models.json"),
+    )
+    catalogue = config_dir / "dotfiles-litellm-models.json"
+    catalogue.write_text(
+        json.dumps(
+            {
+                "_dotfiles_managed": {"schema": drift.CODEX_MANAGED},
+                "models": [
+                    {
+                        "slug": "ollama-cloud/deepseek-v4.1-flash",
+                        "supported_in_api": True,
+                    },
+                    {"slug": "openai/gpt-6-astra", "supported_in_api": True},
+                    {"slug": "gpt-6-astra", "supported_in_api": False},
+                ],
+            }
+        )
+    )
+    monkeypatch.setattr(
+        drift,
+        "_fetch_client_catalogue",
+        lambda key: drift.Catalogue(
+            True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
+        ),
+    )
+    audit = drift.audit_codex_config()
+    assert any("openai/gpt-6-astra" in item for item in audit["violations"])
+    assert any("hosted-only rows" in item for item in audit["violations"])
+    assert audit["complete"] is True
+
+
+def test_codex_gate_off_is_explicitly_inactive(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("DOTFILES_RUN_CODEX_SETUP", raising=False)
+    audit = drift.audit_codex_config()
+    assert audit["violations"] == []
+    assert audit["complete"] is True
+    assert audit["results"][0]["outcome"] == "SKIPPED_INACTIVE"
+
+
+def test_codex_native_provider_has_no_gateway_reference(tmp_path, monkeypatch):
+    codex_home(tmp_path, monkeypatch, "gpt-6-astra", provider="openai")
+    monkeypatch.setattr(
+        drift,
+        "_fetch_client_catalogue",
+        lambda key: drift.Catalogue(True, frozenset({"openai/gpt-6.2-astra"})),
+    )
+    audit = drift.audit_codex_config()
+    assert audit["violations"] == []
+    assert audit["complete"] is True
+    assert audit["results"][0]["outcome"] == "SKIPPED_INACTIVE"

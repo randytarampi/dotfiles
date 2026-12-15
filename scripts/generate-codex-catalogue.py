@@ -8,6 +8,7 @@ private API keys. A served model is only a *candidate*, not Responses-qualified.
 import argparse
 import http.client
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,8 +18,17 @@ import sys
 import tempfile
 from urllib.parse import urlsplit
 
+try:
+    import tomllib
+except ImportError:  # Python 3.10 compatibility
+    import tomli as tomllib
+
 MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:+/-]{0,199}\Z")
 MANAGED = "dotfiles-litellm-codex-catalogue-v1"
+
+
+def catalogue_path() -> Path:
+    return Path.home() / ".codex/dotfiles-litellm-models.json"
 
 
 def validate_url(url):
@@ -84,7 +94,7 @@ def fetch_served(url, token):
         raise ValueError("LiteLLM model inventory is not valid JSON") from None
 
 
-def generate_catalogue(payload, model_ids, context_window):
+def generate_catalogue(payload, model_ids, context_window, *, generated_at=None):
     """Use exact served IDs; never derive slugs from a local Ollama name."""
     if (
         not isinstance(payload, dict)
@@ -112,8 +122,16 @@ def generate_catalogue(payload, model_ids, context_window):
             raise ValueError("unsafe model ID")
         if model_id not in served:
             raise ValueError("requested model ID is not in the served catalogue")
+    metadata = {
+        "schema": MANAGED,
+        "generated_at": generated_at
+        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "served_digest": served_digest(served),
+        "served_count": len(served),
+        "model_count": len(model_ids),
+    }
     return {
-        "_dotfiles_managed": MANAGED,
+        "_dotfiles_managed": metadata,
         "models": [
             {
                 "slug": model_id,
@@ -161,6 +179,82 @@ def generate_catalogue(payload, model_ids, context_window):
     }
 
 
+def served_digest(served):
+    """Stable fingerprint of the served set a catalogue was generated against."""
+    return hashlib.sha256("\n".join(sorted(served)).encode("utf-8")).hexdigest()
+
+
+def is_managed_catalogue(payload):
+    """Accept the legacy string marker and the current metadata mapping."""
+    managed = payload.get("_dotfiles_managed") if isinstance(payload, dict) else None
+    if managed == MANAGED:
+        return True
+    return isinstance(managed, dict) and managed.get("schema") == MANAGED
+
+
+def root_uses_managed_gateway(config_path=None):
+    """True when the owner's root Codex provider is the managed LiteLLM block."""
+    path = config_path or (Path.home() / ".codex/config.toml")
+    try:
+        parsed = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    providers = parsed.get("model_providers")
+    return (
+        parsed.get("model_provider") == "litellm"
+        and isinstance(providers, dict)
+        and isinstance(providers.get("litellm"), dict)
+    )
+
+
+def verify_installed_catalogue(path, payload, model_ids=None):
+    """Compare an installed catalogue with the live served set; never write."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("installed Codex catalogue missing or unsafe")
+    info = path.stat()
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != os.getuid()
+        or stat.S_IMODE(info.st_mode) != 0o600
+    ):
+        raise ValueError(
+            "installed Codex catalogue must be private, owner-owned mode 0600"
+        )
+    try:
+        installed = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        raise ValueError("installed Codex catalogue is not valid JSON") from None
+    if not is_managed_catalogue(installed):
+        raise ValueError("installed Codex catalogue is not dotfiles-managed")
+    rows = installed.get("models")
+    if not isinstance(rows, list):
+        raise ValueError("installed Codex catalogue has no model list")
+    served = set()
+    for row in payload.get("data", []):
+        if isinstance(row, dict) and isinstance(row.get("id"), str):
+            served.add(row["id"])
+    gateway, hosted = [], []
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("slug"), str)
+            or not isinstance(row.get("supported_in_api"), bool)
+        ):
+            raise ValueError("installed Codex catalogue has a malformed model row")
+        (gateway if row["supported_in_api"] else hosted).append(row["slug"])
+    metadata = installed["_dotfiles_managed"]
+    recorded = metadata if isinstance(metadata, dict) else {}
+    return {
+        "stale_gateway": [slug for slug in gateway if slug not in served],
+        "hosted": hosted,
+        "requested_absent": [
+            model for model in (model_ids or []) if model not in served
+        ],
+        "digest_matches": recorded.get("served_digest") == served_digest(served),
+        "generated_at": recorded.get("generated_at"),
+    }
+
+
 def _create_catalogue_without_clobber(path, text):
     """Publish complete bytes atomically and never expose a partial new file."""
     fd, temporary = tempfile.mkstemp(dir=str(path.parent), prefix=".dotfiles-codex-")
@@ -198,8 +292,8 @@ def save_catalogue(path, text, *, replace):
         if old == text.encode("utf-8"):
             return False
         try:
-            managed = json.loads(old).get("_dotfiles_managed") == MANAGED
-        except (ValueError, AttributeError):
+            managed = is_managed_catalogue(json.loads(old))
+        except (ValueError, AttributeError, TypeError):
             managed = False
         if not managed or not replace:
             raise ValueError(
@@ -343,12 +437,17 @@ def append_launch_hosted_rows(result, hosted):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", action="append", required=True, dest="models")
-    parser.add_argument("--context-window", type=int, required=True)
+    parser.add_argument("--model", action="append", dest="models")
+    parser.add_argument("--context-window", type=int)
     parser.add_argument("--endpoint", default="http://127.0.0.1:4000/v1/models")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
+    mode.add_argument(
+        "--verify",
+        action="store_true",
+        help="Compare the installed catalogue with the live served set; no writes.",
+    )
     parser.add_argument("--replace", action="store_true")
     parser.add_argument(
         "--include-launch-hosted",
@@ -363,8 +462,21 @@ def main(argv=None):
         url = validate_url(args.endpoint)
         key_path = Path.home() / ".local/share/litellm/clients/codex.key"
         data = fetch_served(url, read_key(key_path))
+        if args.verify:
+            result = verify_installed_catalogue(catalogue_path(), data, args.models)
+            _print_verification(result)
+            return 1 if _verification_failed(result) else 0
+        if not args.models:
+            raise ValueError("specify one to forty exact model IDs")
+        if args.context_window is None:
+            raise ValueError("set an explicit qualified context-window budget")
         result = generate_catalogue(data, args.models, args.context_window)
         if args.include_launch_hosted:
+            if root_uses_managed_gateway():
+                raise ValueError(
+                    "refusing hosted-only rows for a gateway-routed Codex root; "
+                    "hosted rows cannot route through LiteLLM"
+                )
             host_rows = load_launch_hosted_rows(Path(args.include_launch_hosted))
             result = append_launch_hosted_rows(result, host_rows)
             print("Included launch-managed hosted rows: %d" % len(host_rows))
@@ -374,7 +486,7 @@ def main(argv=None):
                 or os.environ.get("DOTFILES_USE_LITELLM_PROXY") != "1"
             ):
                 raise ValueError("Codex and LiteLLM setup gates must both be enabled")
-            output = Path.home() / ".codex/dotfiles-litellm-models.json"
+            output = catalogue_path()
             serialized = json.dumps(result, indent=2) + "\n"
             changed = save_catalogue(output, serialized, replace=args.replace)
             print("Managed Codex catalogue " + ("updated" if changed else "unchanged"))
@@ -385,6 +497,48 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         print("Codex catalogue generation refused: " + str(exc), file=sys.stderr)
         return 1
+
+
+def _print_verification(result):
+    if result["stale_gateway"]:
+        print(
+            "Stale gateway rows: " + ", ".join(sorted(result["stale_gateway"])),
+            file=sys.stderr,
+        )
+    if result["requested_absent"]:
+        print(
+            "Requested models absent from the served set: "
+            + ", ".join(result["requested_absent"]),
+            file=sys.stderr,
+        )
+    root_gateway = root_uses_managed_gateway()
+    if result["hosted"]:
+        target = "gateway-routed root" if root_gateway else "current root"
+        print(
+            "Hosted-only rows in a catalogue used by a %s: %s"
+            % (target, ", ".join(sorted(result["hosted"]))),
+            file=sys.stderr,
+        )
+    if not result["digest_matches"]:
+        print(
+            "Catalogue was generated against a different served set"
+            + (f" ({result['generated_at']})" if result["generated_at"] else ""),
+            file=sys.stderr,
+        )
+    print(
+        "Codex catalogue verification %s"
+        % ("failed" if _verification_failed(result) else "complete")
+    )
+
+
+def _verification_failed(result):
+    if result["stale_gateway"] or result["requested_absent"]:
+        return True
+    # Hosted-only rows are only a violation while the root routes through the
+    # gateway; with a native root they are legitimate picker entries.
+    if result["hosted"] and root_uses_managed_gateway():
+        return True
+    return False
 
 
 if __name__ == "__main__":

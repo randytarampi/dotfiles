@@ -13,6 +13,11 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 import stat
 
+try:
+    import tomllib
+except ImportError:  # Python 3.10 compatibility
+    import tomli as tomllib
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR / "lib"))
 
@@ -592,6 +597,266 @@ def _client_paths():
     }
 
 
+CODEX_MANAGED = "dotfiles-litellm-codex-catalogue-v1"
+
+
+def _codex_config_path():
+    return Path.home() / ".codex/config.toml"
+
+
+def _codex_report(path, field, reason, outcome=Outcome.UNKNOWN, wire_model_id=None):
+    return {
+        "outcome": outcome.value,
+        "client": "codex",
+        "reference_path": str(path),
+        "field": field,
+        "wire_model_id": wire_model_id,
+        "reason": reason,
+    }
+
+
+def _is_managed_codex_catalogue(payload):
+    marker = payload.get("_dotfiles_managed") if isinstance(payload, dict) else None
+    if marker == CODEX_MANAGED:
+        return True
+    return isinstance(marker, dict) and marker.get("schema") == CODEX_MANAGED
+
+
+def audit_codex_config():
+    """Audit Codex root, sidecars and its managed catalogue against served IDs."""
+    config_path = _codex_config_path()
+    port = _configured_litellm_port()
+    if os.environ.get("DOTFILES_RUN_CODEX_SETUP", "0") != "1" or not _client_is_active(
+        "codex", port
+    ):
+        return {
+            "results": [
+                _codex_report(
+                    config_path,
+                    "gate",
+                    "Codex LiteLLM routing is inactive",
+                    Outcome.SKIPPED_INACTIVE,
+                )
+            ],
+            "violations": [],
+            "complete": True,
+        }
+    if not config_path.is_file():
+        return {
+            "results": [
+                _codex_report(
+                    config_path, "<config>", "enabled Codex config is missing"
+                )
+            ],
+            "violations": [],
+            "complete": False,
+        }
+    try:
+        config = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {
+            "results": [
+                _codex_report(config_path, "<config>", "malformed Codex config")
+            ],
+            "violations": [],
+            "complete": False,
+        }
+
+    providers = config.get("model_providers", {})
+    gateway = (
+        config.get("model_provider") == "litellm"
+        and isinstance(providers, dict)
+        and isinstance(providers.get("litellm"), dict)
+    )
+    references = []
+    if gateway:
+        root_model = config.get("model")
+        references.append(
+            (
+                config_path,
+                "root model",
+                root_model if isinstance(root_model, str) and root_model else None,
+            )
+        )
+    for sidecar in sorted(config_path.parent.glob("*.config.toml")):
+        try:
+            profile = tomllib.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        model = profile.get("model")
+        if (
+            profile.get("model_provider") == "litellm"
+            and isinstance(model, str)
+            and model
+        ):
+            references.append((sidecar, "profile model", model))
+
+    results = []
+    violations = []
+    complete = True
+    catalogue = None
+    if references:
+        key = _client_key("codex")
+        if key is None:
+            complete = False
+        else:
+            catalogue = _fetch_client_catalogue(key)
+            if not catalogue.successful:
+                complete = False
+
+    if not references:
+        results.append(
+            _codex_report(
+                config_path,
+                "root",
+                "no gateway-routed Codex model to audit",
+                Outcome.SKIPPED_INACTIVE,
+            )
+        )
+    for path, field, model in references:
+        if model is None:
+            violations.append(f"Codex {field} is unset while routed through LiteLLM")
+            results.append(
+                _codex_report(
+                    path,
+                    field,
+                    "gateway-routed model is unset",
+                    Outcome.MISSING,
+                )
+            )
+        elif catalogue is None or not catalogue.successful:
+            results.append(
+                _codex_report(
+                    path,
+                    field,
+                    (catalogue.reason if catalogue else "Codex key unavailable")
+                    or CATALOGUE_UNAVAILABLE_REASON,
+                    Outcome.UNKNOWN,
+                    model,
+                )
+            )
+        elif model in catalogue.model_ids:
+            results.append(_codex_report(path, field, "served", Outcome.MATCH, model))
+        else:
+            violations.append(
+                f"Codex {field} selects {model}, absent from the served LiteLLM catalogue"
+            )
+            results.append(
+                _codex_report(
+                    path,
+                    field,
+                    "selection absent from the served LiteLLM catalogue",
+                    Outcome.MISSING,
+                    model,
+                )
+            )
+
+    catalogue_path = config.get("model_catalog_json")
+    if gateway and isinstance(catalogue_path, str) and catalogue_path:
+        path = Path(catalogue_path).expanduser()
+        if not path.is_file():
+            results.append(
+                _codex_report(
+                    path, "model_catalog_json", "managed catalogue is missing"
+                )
+            )
+            complete = False
+        else:
+            try:
+                installed = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                results.append(
+                    _codex_report(
+                        path, "model_catalog_json", "catalogue is not valid JSON"
+                    )
+                )
+                complete = False
+                installed = None
+            if installed is not None:
+                if not _is_managed_codex_catalogue(installed):
+                    results.append(
+                        _codex_report(
+                            path,
+                            "model_catalog_json",
+                            "catalogue is not dotfiles-managed",
+                        )
+                    )
+                    complete = False
+                else:
+                    rows = installed.get("models")
+                    if not isinstance(rows, list):
+                        results.append(
+                            _codex_report(
+                                path,
+                                "model_catalog_json",
+                                "catalogue has no model list",
+                            )
+                        )
+                        complete = False
+                        rows = []
+                    gateway_rows = [
+                        row.get("slug")
+                        for row in rows
+                        if isinstance(row, dict) and row.get("supported_in_api") is True
+                    ]
+                    hosted_rows = [
+                        row.get("slug")
+                        for row in rows
+                        if isinstance(row, dict)
+                        and row.get("supported_in_api") is False
+                    ]
+                    served = (
+                        catalogue.model_ids
+                        if catalogue and catalogue.successful
+                        else None
+                    )
+                    if served is None:
+                        results.append(
+                            _codex_report(
+                                path,
+                                "model_catalog_json",
+                                "served catalogue unavailable for row comparison",
+                            )
+                        )
+                        complete = False
+                    else:
+                        stale = [
+                            slug
+                            for slug in gateway_rows
+                            if isinstance(slug, str) and slug not in served
+                        ]
+                        if stale:
+                            violations.append(
+                                "Codex catalogue contains unserved gateway rows: "
+                                + ", ".join(sorted(stale))
+                            )
+                            results.append(
+                                _codex_report(
+                                    path,
+                                    "model_catalog_json",
+                                    "unserved gateway rows: "
+                                    + ", ".join(sorted(stale)),
+                                    Outcome.MISSING,
+                                )
+                            )
+                    if hosted_rows:
+                        violations.append(
+                            "Codex catalogue mixes hosted-only rows into a "
+                            "gateway-routed root: " + ", ".join(sorted(hosted_rows))
+                        )
+                        results.append(
+                            _codex_report(
+                                path,
+                                "model_catalog_json",
+                                "hosted-only rows cannot route through LiteLLM: "
+                                + ", ".join(sorted(hosted_rows)),
+                                Outcome.MISSING,
+                            )
+                        )
+
+    return {"results": results, "violations": violations, "complete": complete}
+
+
 def _client_is_active(client, port):
     return bool(
         port
@@ -1158,9 +1423,17 @@ def main() -> int:
         logger.info("Auditing client providers...")
     client_audit, client_violations = audit_client_providers()
     results["violations"].extend(client_violations)
+    if args.json:
+        print("Auditing Codex configuration...", file=sys.stderr)
+    else:
+        logger.info("Auditing Codex configuration...")
+    codex_audit = audit_codex_config()
+    results["violations"].extend(codex_audit["violations"])
     _record_stale_model_warning(results)
-    _display_model_drift_results(args, results, junie_audit, client_audit)
-    return _model_drift_exit_status(args, results, junie_audit, client_audit)
+    _display_model_drift_results(args, results, junie_audit, client_audit, codex_audit)
+    return _model_drift_exit_status(
+        args, results, junie_audit, client_audit, codex_audit
+    )
 
 
 def _model_assignment_violations():
@@ -1188,11 +1461,16 @@ def _record_stale_model_warning(results):
         logger.warning(results["warnings"][-1])
 
 
-def _display_model_drift_results(args, results, junie_audit, client_audit):
+def _display_model_drift_results(args, results, junie_audit, client_audit, codex_audit):
     if args.json:
         results["junie_audit"] = junie_audit
         results["client_audit"] = client_audit
-        results["complete"] = junie_audit["complete"] and client_audit["complete"]
+        results["codex_audit"] = codex_audit
+        results["complete"] = (
+            junie_audit["complete"]
+            and client_audit["complete"]
+            and codex_audit["complete"]
+        )
         print(json.dumps(results, indent=2))
     else:
         for violation in results["violations"]:
@@ -1214,11 +1492,21 @@ def _display_model_drift_results(args, results, junie_audit, client_audit):
                     item.get("credential_label", "unavailable"),
                     item.get("reason") or CATALOGUE_UNAVAILABLE_REASON,
                 )
+        for item in codex_audit["results"]:
+            if item["outcome"] == Outcome.UNKNOWN.value:
+                logger.warning(
+                    "Codex model audit UNKNOWN at %s (%s): %s",
+                    item.get("reference_path", "unknown"),
+                    item.get("field", "unknown"),
+                    item.get("reason") or CATALOGUE_UNAVAILABLE_REASON,
+                )
         logger.info(
             "Model drift check %s: %d violation(s); checked %d provider endpoint(s), skipped %d",
             (
                 "complete"
-                if junie_audit["complete"] and client_audit["complete"]
+                if junie_audit["complete"]
+                and client_audit["complete"]
+                and codex_audit["complete"]
                 else "incomplete"
             ),
             len(results["violations"]),
@@ -1227,11 +1515,11 @@ def _display_model_drift_results(args, results, junie_audit, client_audit):
         )
 
 
-def _model_drift_exit_status(args, results, junie_audit, client_audit):
+def _model_drift_exit_status(args, results, junie_audit, client_audit, codex_audit):
     if results["violations"]:
         return 1
     if args.require_complete and not (
-        junie_audit["complete"] and client_audit["complete"]
+        junie_audit["complete"] and client_audit["complete"] and codex_audit["complete"]
     ):
         return 1
     return 0

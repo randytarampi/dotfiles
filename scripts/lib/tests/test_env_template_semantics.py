@@ -29,8 +29,10 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # 2026-12-12: added the opt-in retired MCP cleanup gate.
 # 2026-12-13: added the commented, default-off DOTFILES_USE_DIRECT_MEDIA_FALLBACK
 # gate for the gated direct-local speech route when the gateway serves none (#451).
+# 2026-12-15: added the commented, empty DOTFILES_CODEX_ROOT_MODEL override for
+# the gateway-routed Codex root; empty preserves repair-only behaviour (#216).
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "12aa55e813a460629bf7fbe848eda380a6cb8abd44d24e8128d203393406f561"
+    "956d6841a67eb2455dbe8baf11f959de5bd22e0e178347273d3bad6fe2e7b858"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 

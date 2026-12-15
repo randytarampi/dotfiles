@@ -33,6 +33,11 @@ import logger
 import ai_models
 from cli_helpers import add_common_args
 from file_utils import backup_file, write_text_file
+from model_catalogues import (
+    _configured_litellm_port,
+    get_models,
+    read_private_client_key,
+)
 import tier_registry
 from discover_models import list_local_ollama_models
 from env import load_env
@@ -47,6 +52,7 @@ PROFILES_START = "# BEGIN DOTFILES MANAGED PROFILES"
 PROFILES_END = "# END DOTFILES MANAGED PROFILES"
 DEFAULT_OLLAMA_CLOUD_MODEL = "glm-5.4"
 V2_MANIFEST = ".dotfiles-codex-profiles.json"
+ROOT_MODEL_ENV = "DOTFILES_CODEX_ROOT_MODEL"
 
 BASE_PROVIDER_CONFIG = """[model_providers.meridian]
 name = "Meridian"
@@ -412,6 +418,97 @@ def managed_litellm_profile(content):
     return ""
 
 
+def _installed_litellm_profile_model(config_dir, content):
+    """Resolve the gateway profile's declared model from root or v2 sidecar."""
+    selected = selected_litellm_profile_model()
+    if selected:
+        return selected
+    section = managed_litellm_profile(content)
+    if section:
+        parsed = tomllib.loads(section)
+        model = parsed.get("profiles", {}).get("litellm", {}).get("model")
+        if isinstance(model, str) and model:
+            return model
+    sidecar = Path(config_dir) / "litellm.config.toml"
+    try:
+        parsed = tomllib.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if parsed.get("model_provider") == "litellm" and isinstance(
+        parsed.get("model"), str
+    ):
+        return parsed["model"]
+    return ""
+
+
+def root_uses_gateway(content):
+    """True when the root default is the managed LiteLLM provider block."""
+    parsed = tomllib.loads(content)
+    providers = parsed.get("model_providers", {})
+    return (
+        parsed.get("model_provider") == "litellm"
+        and isinstance(providers, dict)
+        and isinstance(providers.get("litellm"), dict)
+    )
+
+
+def served_gateway_models():
+    """Live served IDs, or None when the gateway or key is unavailable."""
+    try:
+        key = read_private_client_key("codex")
+    except ValueError as exc:
+        logger.warning("Codex root-model check skipped: %s", exc)
+        return None
+    port = _configured_litellm_port() or 4000
+    models = get_models(f"http://127.0.0.1:{port}/v1/models", key)
+    if not models:
+        logger.warning(
+            "Codex root-model check skipped: live gateway catalogue unavailable"
+        )
+        return None
+    return models
+
+
+def reconcile_root_model(config_dir, content, served_models, override=""):
+    """Preserve a valid owner choice; repair only an unserved gateway root."""
+    parsed = tomllib.loads(content)
+    current = parsed.get("model")
+    if not root_uses_gateway(content):
+        return content, "root provider is not the managed gateway; model unchanged"
+    if override:
+        if override not in served_models:
+            raise ValueError(
+                f"{ROOT_MODEL_ENV} is not in the live served LiteLLM catalogue"
+            )
+        target, reason = override, ROOT_MODEL_ENV
+    elif isinstance(current, str) and current in served_models:
+        return content, f"root model {current} is served; unchanged"
+    else:
+        target = _installed_litellm_profile_model(config_dir, content)
+        if not target:
+            return (
+                content,
+                "root model is not served and no gateway profile target exists; "
+                f"set {ROOT_MODEL_ENV} to an exact served alias",
+            )
+        if target not in served_models:
+            raise ValueError(
+                "managed litellm profile model is not in the live served "
+                "catalogue; refusing an unverified root repair"
+            )
+        reason = "repairing an unserved gateway root"
+    if target == current:
+        return content, f"root model {current} already matches {reason}; unchanged"
+    lines = content.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if re.match(r'^model\s*=\s*"', line):
+            lines[index] = f'model = "{target}"\n'
+            break
+    else:
+        lines.insert(0, f'model = "{target}"\n')
+    return "".join(lines), f"root model {current!r} -> {target!r} ({reason})"
+
+
 def strip_owned_block(content, start, end, table):
     lines = content.splitlines(keepends=True)
     starts = [i for i, line in enumerate(lines) if line.strip() == start]
@@ -456,7 +553,9 @@ def reconcile_litellm_provider(content, enabled):
     return content.rstrip() + ("\n\n" if content.strip() else "") + block + "\n"
 
 
-def build_summary_lines(config, config_path, ollama_cloud_model, note, local_model):
+def build_summary_lines(
+    config, config_path, ollama_cloud_model, note, local_model, root_note=""
+):
     """Summarize the provider/profile configuration that was actually written."""
     lines = ["Codex providers configured!", "", f"Configuration: {config_path}"]
     for match in re.finditer(
@@ -474,6 +573,8 @@ def build_summary_lines(config, config_path, ollama_cloud_model, note, local_mod
     parsed = tomllib.loads(config)
     root_provider = parsed.get("model_provider")
     lines.append(f"  • root provider: {root_provider or 'unset (Codex default)'}")
+    if root_note:
+        lines.append(f"  • root model: {parsed.get('model') or 'unset'} — {root_note}")
     profiles = parsed.get("profiles", {})
     if "litellm" in profiles:
         lines.append("  • opt-in profile: litellm")
@@ -601,6 +702,22 @@ def main():
             new_content += "\n\n" + generated_profiles.rstrip()
         tomllib.loads(new_content)
 
+        root_note = "root provider is not the managed gateway; model unchanged"
+        if root_uses_gateway(new_content):
+            served = served_gateway_models()
+            if served is None:
+                root_note = (
+                    "root model left unchanged: live served catalogue unavailable"
+                )
+            else:
+                new_content, root_note = reconcile_root_model(
+                    config_dir,
+                    new_content,
+                    served,
+                    os.environ.get(ROOT_MODEL_ENV, ""),
+                )
+                tomllib.loads(new_content)
+
         sidecars = {}
         if profiles_v2:
             sidecars = build_v2_profiles(ollama_cloud_model, local_model)
@@ -662,6 +779,7 @@ def main():
         ollama_cloud_model,
         ollama_cloud_model_note,
         local_model,
+        root_note,
     )
     logger.info("\n".join(summary_lines))
 

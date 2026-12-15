@@ -27,7 +27,9 @@ def test_slugs_match_registered_gateway_ids_exactly_not_ollama_shorthand():
         ["ollama/glm-5.3-flash:cloud", "Qwen3.8-27B-4bit"],
         65536,
     )
-    assert result["_dotfiles_managed"] == catalogue.MANAGED
+    assert result["_dotfiles_managed"]["schema"] == catalogue.MANAGED
+    assert result["_dotfiles_managed"]["model_count"] == 2
+    assert result["_dotfiles_managed"]["served_digest"]
     assert [row["slug"] for row in result["models"]] == [
         "ollama/glm-5.3-flash:cloud",
         "Qwen3.8-27B-4bit",
@@ -427,3 +429,57 @@ def test_combined_catalogue_prevents_gateway_spoof_and_overflow():
                 for index in range(40)
             ],
         )
+
+
+def test_verify_installed_catalogue_reports_stale_and_hosted_rows(tmp_path):
+    path = tmp_path / "dotfiles-litellm-models.json"
+    served = {"ollama-cloud/deepseek-v4.1-flash", "openai/gpt-6.2-astra"}
+    generated_from = served | {"openai/gpt-6-astra"}
+    installed = catalogue.generate_catalogue(
+        {"data": [{"id": model} for model in generated_from]},
+        sorted(generated_from),
+        65536,
+    )
+    installed["models"].append(
+        {
+            "slug": "gpt-6-astra",
+            "supported_in_api": False,
+            "display_name": "GPT-6-Astra",
+        }
+    )
+    path.write_text(json.dumps(installed), encoding="utf-8")
+    path.chmod(0o600)
+    result = catalogue.verify_installed_catalogue(
+        path, {"data": [{"id": model} for model in served]}
+    )
+    assert result["stale_gateway"] == ["openai/gpt-6-astra"]
+    assert result["hosted"] == ["gpt-6-astra"]
+    assert result["requested_absent"] == []
+    assert result["digest_matches"] is False
+
+
+def test_verify_refuses_unmanaged_or_insecure_catalogue(tmp_path):
+    path = tmp_path / "dotfiles-litellm-models.json"
+    path.write_text('{"models": []}', encoding="utf-8")
+    path.chmod(0o600)
+    with pytest.raises(ValueError, match="not dotfiles-managed"):
+        catalogue.verify_installed_catalogue(path, SERVED)
+    path.chmod(0o644)
+    with pytest.raises(ValueError, match="mode 0600"):
+        catalogue.verify_installed_catalogue(path, SERVED)
+
+
+def test_verify_accepts_an_exactly_served_catalogue(tmp_path):
+    path = tmp_path / "dotfiles-litellm-models.json"
+    generated = catalogue.generate_catalogue(
+        SERVED, ["ollama/glm-5.3-flash:cloud"], 65536
+    )
+    path.write_text(json.dumps(generated), encoding="utf-8")
+    path.chmod(0o600)
+    result = catalogue.verify_installed_catalogue(
+        path, SERVED, ["ollama/glm-5.3-flash:cloud"]
+    )
+    assert result["stale_gateway"] == []
+    assert result["hosted"] == []
+    assert result["requested_absent"] == []
+    assert result["digest_matches"] is True
