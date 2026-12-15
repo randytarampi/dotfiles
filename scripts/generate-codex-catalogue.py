@@ -192,45 +192,26 @@ def is_managed_catalogue(payload):
     return isinstance(managed, dict) and managed.get("schema") == MANAGED
 
 
-def _read_managed_catalogue(path):
-    """Read a dotfiles catalogue only after the same safety checks as writes."""
-    path = Path(path)
-    if path.is_symlink():
-        return None
+def _preserve_generated_at(old, text):
+    """Keep the prior timestamp when rows and served digest are unchanged."""
     try:
-        info = path.lstat()
-    except OSError:
-        return None
-    if (
-        not stat.S_ISREG(info.st_mode)
-        or info.st_uid != os.getuid()
-        or info.st_nlink != 1
-        or stat.S_IMODE(info.st_mode) != 0o600
-        or info.st_size > 1048576
-    ):
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
-def preserve_generated_at(result, path):
-    """Keep identical catalogue bytes when rows and inventory are unchanged."""
-    existing = _read_managed_catalogue(path)
-    if existing is None or not is_managed_catalogue(existing):
-        return result
-    if existing.get("models") != result["models"]:
-        return result
-    previous = existing.get("_dotfiles_managed")
-    current = result["_dotfiles_managed"]
-    if not isinstance(previous, dict):
-        return result
-    if previous.get("served_digest") != current.get("served_digest"):
-        return result
-    if isinstance(previous.get("generated_at"), str):
-        current["generated_at"] = previous["generated_at"]
-    return result
+        previous = json.loads(old)
+        current = json.loads(text)
+    except (ValueError, TypeError):
+        return text
+    if not is_managed_catalogue(previous) or not is_managed_catalogue(current):
+        return text
+    if previous.get("models") != current.get("models"):
+        return text
+    previous_meta = previous.get("_dotfiles_managed")
+    current_meta = current.get("_dotfiles_managed")
+    if not isinstance(previous_meta, dict) or not isinstance(current_meta, dict):
+        return text
+    if previous_meta.get("served_digest") != current_meta.get("served_digest"):
+        return text
+    if isinstance(previous_meta.get("generated_at"), str):
+        current_meta["generated_at"] = previous_meta["generated_at"]
+    return json.dumps(current, indent=2) + "\n"
 
 
 def root_uses_managed_gateway(config_path=None):
@@ -320,7 +301,7 @@ def _create_catalogue_without_clobber(path, text):
             os.unlink(temporary)
 
 
-def save_catalogue(path, text, *, replace):
+def save_catalogue(path, text, *, replace, preserve_generated_at=False):
     if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
         raise ValueError("refusing symlinked Codex catalogue path")
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -339,6 +320,10 @@ def save_catalogue(path, text, *, replace):
         old = path.read_bytes()
         if old == text.encode("utf-8"):
             return False
+        if preserve_generated_at:
+            text = _preserve_generated_at(old, text)
+            if old == text.encode("utf-8"):
+                return False
         try:
             managed = is_managed_catalogue(json.loads(old))
         except (ValueError, AttributeError, TypeError):
@@ -535,9 +520,13 @@ def main(argv=None):
             ):
                 raise ValueError("Codex and LiteLLM setup gates must both be enabled")
             output = catalogue_path()
-            result = preserve_generated_at(result, output)
             serialized = json.dumps(result, indent=2) + "\n"
-            changed = save_catalogue(output, serialized, replace=args.replace)
+            changed = save_catalogue(
+                output,
+                serialized,
+                replace=args.replace,
+                preserve_generated_at=True,
+            )
             print("Managed Codex catalogue " + ("updated" if changed else "unchanged"))
         else:
             print("Read-only catalogue preview: " + ", ".join(args.models))

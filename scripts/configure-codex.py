@@ -512,95 +512,150 @@ def served_gateway_models():
     return models
 
 
-ROOT_MODEL_ASSIGNMENT = re.compile(
-    r'^(\s*)(?:"model"|\'model\'|model)(\s*=\s*)'
-    r'(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')'
-    r"(\s*(?:#.*)?)$"
-)
-
-
-def _multiline_opener(line):
-    """Return the triple-quote delimiter still open at end of line, if any."""
-    quote = None
-    escaped = False
-    index = 0
-    while index < len(line):
-        char = line[index]
-        if quote:
-            if escaped:
-                escaped = False
-                index += 1
-                continue
-            if char == "\\" and quote == '"':
-                escaped = True
-                index += 1
-                continue
-            if line.startswith(quote, index):
-                quote = None
-                index += 3
-                continue
-            index += 1
-            continue
-        if char == "#":
-            break
-        if line.startswith('"""', index):
-            quote = '"""'
-            index += 3
-            continue
-        if line.startswith("'''", index):
-            quote = "'''"
-            index += 3
-            continue
-        if char in ('"', "'"):
-            quote = char
-            index += 1
-            continue
+def _skip_ws_only(text, index):
+    while index < len(text) and text[index] in " \t\r":
         index += 1
-    return quote if quote in ('"""', "'''") else None
+    return index
 
 
-def _root_key_lines(lines):
-    """Yield root-table lines, skipping comments and multiline string bodies."""
-    in_multiline = None
-    for index, line in enumerate(lines):
-        if in_multiline is not None:
-            if in_multiline in line:
-                in_multiline = None
+def _skip_ws_comments(text, index):
+    while index < len(text):
+        if text[index] in " \t\r\n":
+            index += 1
+        elif text[index] == "#":
+            newline = text.find("\n", index)
+            index = len(text) if newline < 0 else newline + 1
+        else:
+            break
+    return index
+
+
+def _string_end(text, index):
+    if text.startswith('"""', index):
+        cursor = index + 3
+        while cursor < len(text):
+            if text[cursor] == "\\":
+                cursor += 2
+                continue
+            if text.startswith('"""', cursor):
+                return cursor + 3
+            cursor += 1
+        raise ValueError("unterminated multiline string")
+    if text.startswith("'''", index):
+        end = text.find("'''", index + 3)
+        if end < 0:
+            raise ValueError("unterminated multiline literal string")
+        return end + 3
+    quote = text[index]
+    cursor = index + 1
+    while cursor < len(text):
+        if quote == '"' and text[cursor] == "\\":
+            cursor += 2
             continue
-        opener = _multiline_opener(line)
-        if opener is not None:
-            in_multiline = opener
+        if text[cursor] == quote:
+            return cursor + 1
+        if text[cursor] == "\n":
+            raise ValueError("unterminated string")
+        cursor += 1
+    raise ValueError("unterminated string")
+
+
+def _key_end(text, index):
+    parts = []
+    while True:
+        index = _skip_ws_only(text, index)
+        if index >= len(text):
+            raise ValueError("missing root key")
+        if text[index] in ('"', "'"):
+            end = _string_end(text, index)
+            parts.append(text[index + 1 : end - 1])
+            index = end
+        else:
+            start = index
+            while index < len(text) and (text[index].isalnum() or text[index] in "_-"):
+                index += 1
+            if index == start:
+                raise ValueError("invalid root key")
+            parts.append(text[start:index])
+        index = _skip_ws_only(text, index)
+        if index < len(text) and text[index] == ".":
+            index += 1
             continue
-        if line.lstrip().startswith("["):
-            return
-        yield index, line
+        return ".".join(parts), index
+
+
+def _value_end(text, index):
+    index = _skip_ws_only(text, index)
+    if index >= len(text):
+        raise ValueError("missing root value")
+    if text[index] in ('"', "'"):
+        return _string_end(text, index)
+    if text[index] in "[{":
+        depth = 0
+        cursor = index
+        while cursor < len(text):
+            char = text[cursor]
+            if char in ('"', "'"):
+                cursor = _string_end(text, cursor)
+                continue
+            if char == "#":
+                newline = text.find("\n", cursor)
+                cursor = len(text) if newline < 0 else newline + 1
+                continue
+            if char in "[{":
+                depth += 1
+                cursor += 1
+                continue
+            if char in "]}":
+                depth -= 1
+                cursor += 1
+                if depth == 0:
+                    return cursor
+                continue
+            cursor += 1
+        raise ValueError("unterminated root array or inline table")
+    while index < len(text) and text[index] not in "\r\n#":
+        index += 1
+    return index
+
+
+def _root_model_span(text):
+    """Return the value span of the root-table model key, if present."""
+    index = 0
+    while True:
+        index = _skip_ws_comments(text, index)
+        if index >= len(text):
+            return None
+        if text[index] == "[":
+            return None
+        key, index = _key_end(text, index)
+        index = _skip_ws_only(text, index)
+        if index >= len(text) or text[index] != "=":
+            raise ValueError("invalid root key assignment")
+        value_start = _skip_ws_only(text, index + 1)
+        value_end = _value_end(text, value_start)
+        if key == "model":
+            return value_start, value_end
+        index = value_end
 
 
 def _rewrite_root_model(content, target):
-    """Replace only the root-table model key; never a nested table's value."""
-    lines = content.splitlines(keepends=True)
-    found = False
-    for index, line in _root_key_lines(lines):
-        match = ROOT_MODEL_ASSIGNMENT.match(line.rstrip("\r\n"))
-        if match:
-            eol = "\n" if line.endswith("\n") else ""
-            lines[index] = (
-                f'{match.group(1)}model{match.group(2)}"{target}"{match.group(3)}{eol}'
-            )
-            found = True
-            break
+    """Replace only the root-table model value, preserving key formatting."""
     parsed = tomllib.loads(content)
-    if not found and "model" in parsed:
-        return content, (
-            "root model is present but could not be safely rewritten; "
-            f"set {ROOT_MODEL_ENV} or edit it manually"
-        )
-    if not found:
-        lines.insert(0, f'model = "{target}"\n')
-    rewritten = "".join(lines)
-    if tomllib.loads(rewritten).get("model") != target:
+    span = _root_model_span(content)
+    if span is None:
+        if "model" in parsed:
+            return content, (
+                "root model is present but could not be safely rewritten; "
+                f"set {ROOT_MODEL_ENV} or edit it manually"
+            )
+        content = f'model = "{target}"\n' + content
+    else:
+        start, end = span
+        content = content[:start] + f'"{target}"' + content[end:]
+    if tomllib.loads(content).get("model") != target:
         raise ValueError("root model rewrite did not produce the target")
-    return rewritten, ""
+    return content, ""
 
 
 def reconcile_root_model(config_dir, content, served_models, override=""):

@@ -502,10 +502,13 @@ def test_repeat_publish_preserves_timestamp_and_bytes(tmp_path):
         65536,
         generated_at="2026-02-02T02:02:02Z",
     )
-    later = catalogue.preserve_generated_at(later, path)
     later_text = json.dumps(later, indent=2) + "\n"
-    assert later_text == first_text
-    assert catalogue.save_catalogue(path, later_text, replace=False) is False
+    assert (
+        catalogue.save_catalogue(
+            path, later_text, replace=False, preserve_generated_at=True
+        )
+        is False
+    )
     assert path.read_text(encoding="utf-8") == first_text
 
 
@@ -536,10 +539,14 @@ def test_preserve_generated_at_requires_a_matching_served_digest(tmp_path):
         65536,
         generated_at="2026-02-02T02:02:02Z",
     )
-    preserved = catalogue.preserve_generated_at(second, path)
-    assert preserved["_dotfiles_managed"]["generated_at"] == "2026-02-02T02:02:02Z"
+    second_text = json.dumps(second) + "\n"
+    assert catalogue.save_catalogue(
+        path, second_text, replace=True, preserve_generated_at=True
+    )
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["_dotfiles_managed"]["generated_at"] == "2026-02-02T02:02:02Z"
     assert (
-        preserved["_dotfiles_managed"]["served_digest"]
+        saved["_dotfiles_managed"]["served_digest"]
         != first["_dotfiles_managed"]["served_digest"]
     )
 
@@ -561,6 +568,11 @@ def test_preserve_generated_at_never_reads_a_symlinked_output(tmp_path):
         65536,
         generated_at="2026-02-02T02:02:02Z",
     )
-    preserved = catalogue.preserve_generated_at(fresh, link)
-    assert preserved["_dotfiles_managed"]["generated_at"] == "2026-02-02T02:02:02Z"
+    with pytest.raises(ValueError, match="symlink"):
+        catalogue.save_catalogue(
+            link,
+            json.dumps(fresh) + "\n",
+            replace=True,
+            preserve_generated_at=True,
+        )
     assert target.read_text(encoding="utf-8") == json.dumps(generated)

@@ -1255,7 +1255,7 @@ def test_root_model_rewrite_handles_a_quoted_root_key(tmp_path):
         tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
     )
     assert tomllib.loads(written)["model"] == "openai/gpt-6.2-astra"
-    assert written.count('"model" =') == 0
+    assert '"model" = "openai/gpt-6.2-astra"' in written
 
 
 def test_root_model_rewrite_ignores_model_like_lines_in_multiline_strings(tmp_path):
@@ -1273,3 +1273,41 @@ def test_root_model_rewrite_ignores_model_like_lines_in_multiline_strings(tmp_pa
     parsed = tomllib.loads(written)
     assert parsed["model"] == "openai/gpt-6.2-astra"
     assert parsed["note"] == 'model = "fake"\n'
+
+
+def test_root_model_rewrite_handles_an_escaped_triple_quote(tmp_path):
+    content = (
+        'note = """open \\""" close\n'
+        'model = "fixture note"\n'
+        '"""\n'
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+    )
+    written, _ = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    parsed = tomllib.loads(written)
+    assert parsed["model"] == "openai/gpt-6.2-astra"
+    assert parsed["note"] == 'open """ close\nmodel = "fixture note"\n'
+
+
+def test_root_model_rewrite_skips_multiple_multiline_array_elements(tmp_path):
+    content = (
+        "notes = [\n"
+        '  """first\n'
+        '""",\n'
+        '  """\n'
+        'model = "fixture note"\n'
+        '""",\n'
+        "]\n"
+        'model_provider = "litellm"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+    )
+    written, _ = configure_codex.reconcile_root_model(
+        tmp_path, content, {"openai/gpt-6.2-astra"}, "openai/gpt-6.2-astra"
+    )
+    parsed = tomllib.loads(written)
+    assert parsed["model"] == "openai/gpt-6.2-astra"
+    assert parsed["notes"] == ["first\n", 'model = "fixture note"\n']
