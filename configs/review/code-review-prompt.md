@@ -47,7 +47,7 @@ Use Canadian English in formal reports; adopt the surrounding register in conver
 - `references/claims-audit.md` — optional standalone or combined claims audit.
 - `configs/review/method-evaluation.md` — **offline evaluation only**, never injected into runtime review prompts.
 
-The generated `configs/review/code-review-prompt.md` and GitHub/OpenCode skill copies below are self-contained because some vendor CI lanes consume prompt text without adjacent reference files. They are derived from this entry point and its five references; retain exact shared method content. `make update-ci-assets` and `make check-ci-assets` maintain manifest hashes, but this PR also requires explicit source-to-bundle parity verification.
+The legacy `configs/review/code-review-prompt.md` and explicitly named `.github/skills/randy-review/SKILL.md` and `.opencode/skills/randy-review/SKILL.md` are self-contained canonical projections for explicit Randy-method use. Generic `code-review` skills and `configs/review/native-code-review-prompt.md` instead contain only a neutral trust/output contract and do not prescribe Randy's methodology. The legacy shared prompt remains for old pinned callers until their separately qualified cutover. `make update-ci-assets`, `make check-ci-assets` and source-to-bundle parity checks must agree.
 
 
 <!-- START BUNDLED FACET REFERENCES: generated from configs/skills/randy-review/references/ -->
