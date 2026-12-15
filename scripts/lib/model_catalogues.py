@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import stat
 import urllib.error
 import urllib.request
 import os
@@ -176,6 +177,39 @@ def _validate_catalogue_url(url: str, *, strict: bool = False) -> None:
     )
     if not (strict_valid if strict else audited_cloud_valid or loopback_valid):
         raise ValueError(f"Unsupported model catalogue URL: {url!r}")
+
+
+def read_private_client_key(client: str, *, home: Path | None = None) -> str:
+    """Read an owner-private LiteLLM client key without exposing its value.
+
+    Refuses symlinked, foreign-owned, group-readable or non-regular files so a
+    catalogue audit never forwards a scoped credential from an unsafe path.
+    """
+    root = (home or Path.home()) / ".local/share/litellm/clients"
+    target = root / f"{client}.key"
+    current = home or Path.home()
+    for component in (".local", "share", "litellm", "clients"):
+        current = current / component
+        if (
+            current.is_symlink()
+            or not current.is_dir()
+            or current.stat().st_uid != os.getuid()
+        ):
+            raise ValueError("client key directory is missing or unsafe")
+    if target.is_symlink() or not target.is_file():
+        raise ValueError("client key file is missing or unsafe")
+    info = target.stat()
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_nlink != 1
+        or stat.S_IMODE(info.st_mode) != 0o600
+    ):
+        raise ValueError("client key must be private, owner-owned mode 0600")
+    value = target.read_text(encoding="utf-8").strip()
+    if not value or any(char.isspace() for char in value):
+        raise ValueError("client key is malformed")
+    return value
 
 
 def get_catalogue(url: str, api_key: str = "", *, strict: bool = False):

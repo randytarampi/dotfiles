@@ -1071,6 +1071,70 @@ def test_ollama_cloud_model_resolution_and_responses_profiles(
     )
 
 
+def _gateway_config(model, provider="litellm"):
+    return (
+        f'model = "{model}"\nmodel_provider = "{provider}"\n'
+        "[model_providers.litellm]\n"
+        'name = "LiteLLM Proxy"\n'
+        'base_url = "http://127.0.0.1:4000/v1"\n'
+        'env_key = "LITELLM_CODEX_KEY"\n'
+        'wire_api = "responses"\n'
+    )
+
+
+@pytest.mark.parametrize(
+    ("current", "served", "override", "expected", "note_fragment"),
+    [
+        (
+            "openai/gpt-6.2-astra",
+            {"openai/gpt-6.2-astra"},
+            "",
+            "openai/gpt-6.2-astra",
+            "is served",
+        ),
+        (
+            "openai/gpt-6-astra",
+            {"ollama-cloud/deepseek-v4.1-flash"},
+            "",
+            "ollama-cloud/deepseek-v4.1-flash",
+            "repairing an unserved gateway root",
+        ),
+        (
+            "openai/gpt-6-astra",
+            {"openai/gpt-6.2-astra"},
+            "openai/gpt-6.2-astra",
+            "openai/gpt-6.2-astra",
+            "DOTFILES_CODEX_ROOT_MODEL",
+        ),
+    ],
+)
+def test_root_model_reconciles_only_a_gateway_binding(
+    tmp_path, current, served, override, expected, note_fragment
+):
+    sidecar = tmp_path / "litellm.config.toml"
+    sidecar.write_text(
+        'model = "ollama-cloud/deepseek-v4.1-flash"\n' 'model_provider = "litellm"\n',
+        encoding="utf-8",
+    )
+    written, note = configure_codex.reconcile_root_model(
+        tmp_path, _gateway_config(current), served, override
+    )
+    assert tomllib.loads(written)["model"] == expected
+    assert note_fragment in note
+
+
+def test_root_model_ignores_native_provider_and_unsafe_override(tmp_path):
+    native = configure_codex.reconcile_root_model(
+        tmp_path, _gateway_config("gpt-6-astra", provider="openai"), set()
+    )
+    assert native[0] == _gateway_config("gpt-6-astra", provider="openai")
+    assert "not the managed gateway" in native[1]
+    with pytest.raises(ValueError, match="not in the live served"):
+        configure_codex.reconcile_root_model(
+            tmp_path, _gateway_config("gpt-6-astra"), {"other"}, "gpt-6-astra"
+        )
+
+
 def test_ollama_cloud_resolution_failure_uses_glm54(monkeypatch):
     def unavailable(*_args, **_kwargs):
         raise OSError("fixture registry unavailable")
