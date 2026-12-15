@@ -120,7 +120,14 @@ pro'
 }
 
 check_table "$ROOT/docs/tiers.md"
-awk 'NR == 399 { gsub(/pro-plus/, "TEMP-TIER"); gsub(/pro-plus-anthropic/, "pro-plus"); gsub(/TEMP-TIER/, "pro-plus-anthropic") } { print }' "$ROOT/docs/tiers.md" >"$TMP/tiers-mutated.md"
+{ printf 'Shifted prose before the table.\n'; cat "$ROOT/docs/tiers.md"; } >"$TMP/tiers-shifted.md"
+check_table "$TMP/tiers-shifted.md"
+# shellcheck disable=SC2016
+sed 's/^| Ollama Cloud + OpenAI | `pro-plus` |$/| Ollama Cloud + OpenAI | `pro-plus-anthropic` |/' "$ROOT/docs/tiers.md" >"$TMP/tiers-mutated.md"
+if cmp -s "$ROOT/docs/tiers.md" "$TMP/tiers-mutated.md"; then
+  printf 'FAIL table mutation did not change the labelled row\n' >&2
+  exit 1
+fi
 if check_table "$TMP/tiers-mutated.md" >"$TMP/mutation.out" 2>&1; then
   printf 'FAIL table mutation was not detected\n' >&2
   exit 1
