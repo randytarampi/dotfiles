@@ -20,6 +20,7 @@ MAX_BODY_BYTES = 30_000
 MAX_FINDINGS = 50
 MAX_COMMENTS = 100
 REQUIRED_CHECKS = frozenset({"ci/required", "security/required"})
+REQUIRED_BODY_HEADINGS = ("## Scope and head", "## Verified", "## Limits")
 RESULT_KEYS = frozenset(
     {
         "schema_version",
@@ -66,7 +67,11 @@ def _constant(value: str) -> None:
 def _text(value: object, field: str, *, minimum: int = 1, limit: int = 2000) -> str:
     if not isinstance(value, str):
         raise EnvelopeError(field + " must be a string")
-    if len(value.encode("utf-8")) > limit or len(value.strip()) < minimum:
+    try:
+        size = len(value.encode("utf-8"))
+    except UnicodeError as exc:
+        raise EnvelopeError(field + " contains invalid Unicode") from exc
+    if size > limit or len(value.strip()) < minimum:
         raise EnvelopeError(field + " length is invalid")
     if any(ord(char) < 32 and char not in "\r\n\t" for char in value):
         raise EnvelopeError(field + " contains control characters")
@@ -81,8 +86,14 @@ def _path(value: object) -> str:
 
 
 def parse_model_result(raw: str) -> dict[str, Any]:
-    if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_INPUT_BYTES:
-        raise EnvelopeError("model result is absent or exceeds size limit")
+    if not isinstance(raw, str):
+        raise EnvelopeError("model result is absent")
+    try:
+        size = len(raw.encode("utf-8"))
+    except UnicodeError as exc:
+        raise EnvelopeError("model result contains invalid Unicode") from exc
+    if size > MAX_INPUT_BYTES:
+        raise EnvelopeError("model result exceeds size limit")
     try:
         result = json.loads(
             raw,
@@ -126,6 +137,8 @@ def parse_model_result(raw: str) -> dict[str, Any]:
     body = _text(result["body"], "review body", minimum=30, limit=MAX_BODY_BYTES)
     if MARKER.search(body):
         raise EnvelopeError("model body contains a reserved publisher marker")
+    if any(not re.search(r"^" + re.escape(header) + r"$", body, re.M) for header in REQUIRED_BODY_HEADINGS):
+        raise EnvelopeError("model body lacks mandatory evidence sections")
 
     findings = result["findings"]
     if not isinstance(findings, list) or len(findings) > MAX_FINDINGS:
@@ -135,6 +148,8 @@ def parse_model_result(raw: str) -> dict[str, Any]:
         if not isinstance(finding, dict) or set(finding) != FINDING_KEYS:
             raise EnvelopeError("finding has missing or unknown properties")
         key = _text(finding["id"], "finding id", limit=100)
+        if not re.fullmatch(r"[A-Za-z0-9._:-]+", key):
+            raise EnvelopeError("finding ID must be stable and machine-readable")
         if key in ids:
             raise EnvelopeError("duplicate finding ID")
         ids.add(key)
@@ -170,7 +185,16 @@ def parse_model_result(raw: str) -> dict[str, Any]:
             raise EnvelopeError("invalid review comment line")
         if comment["side"] not in ("LEFT", "RIGHT"):
             raise EnvelopeError("invalid review comment side")
-        _text(comment["body"], "review comment", limit=8000)
+        text = _text(comment["body"], "review comment", limit=8000)
+        if MARKER.search(text):
+            raise EnvelopeError("comment contains a reserved publisher marker")
+        if "start_line" in comment:
+            if type(comment["start_line"]) is not int or comment["start_line"] < 1:
+                raise EnvelopeError("invalid review comment start line")
+            if comment.get("start_side") not in ("LEFT", "RIGHT"):
+                raise EnvelopeError("invalid review comment start side")
+        elif "start_side" in comment:
+            raise EnvelopeError("start_side requires start_line")
         # Diff-hunk and multiline-side verification is delegated to the
         # existing app-review-payload.py anchor validator.
     if result["verdict"] == "ready" and any(
@@ -196,6 +220,7 @@ def _snapshot(trusted: dict[str, Any]) -> None:
         raise EnvelopeError("invalid trusted diff digest")
     for key in (
         "complete_inventory",
+        "review_scope_complete",
         "protected_paths",
         "author_eligible",
         "lane_qualified",
@@ -241,7 +266,11 @@ def admit(
         or trusted["base_sha"] != trusted["current_base_sha"]
     ):
         return {"event": "NONE", "reason": "stale snapshot", "result": result}
-    if not trusted["complete_inventory"] or not result["coverage"]["complete"]:
+    if (
+        not trusted["complete_inventory"]
+        or not trusted["review_scope_complete"]
+        or not result["coverage"]["complete"]
+    ):
         return {"event": "COMMENT", "reason": "partial review", "result": result}
     if not trusted["lane_qualified"] or not trusted["author_eligible"]:
         return {"event": "COMMENT", "reason": "reviewer not eligible", "result": result}

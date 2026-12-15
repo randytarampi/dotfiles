@@ -26,6 +26,7 @@ def snapshot(**overrides):
         "policy_sha": "c" * 40,
         "diff_sha256": "d" * 64,
         "complete_inventory": True,
+        "review_scope_complete": True,
         "protected_paths": False,
         "author_eligible": True,
         "lane_qualified": True,
@@ -44,7 +45,11 @@ def result(**overrides):
         "facets": ["engineering"],
         "findings": [],
         "coverage": {"complete": True, "limits": []},
-        "body": "## Scope and head\n\nReviewed exact diff.\n\n## Verified\n\nNo blocker.",
+        "body": (
+            "## Scope and head\n\nReviewed exact diff.\n\n"
+            "## Verified\n\nNo blocker.\n\n"
+            "## Limits\n\nNo runtime integration was run."
+        ),
         "comments": [],
         "limits": ["Runtime integration not executed"],
     }
@@ -142,7 +147,12 @@ def test_stale_head_or_base_is_never_posted():
 
 
 def test_unqualified_author_or_lane_is_nonvoting():
-    for key in ("author_eligible", "lane_qualified", "complete_inventory"):
+    for key in (
+        "author_eligible",
+        "lane_qualified",
+        "complete_inventory",
+        "review_scope_complete",
+    ):
         assert decide(trusted=snapshot(**{key: False}))["event"] == "COMMENT"
 
 
@@ -172,6 +182,11 @@ def test_model_cannot_select_an_actor_event_or_snapshot():
         candidate[key] = value
         with pytest.raises(envelope.EnvelopeError):
             decide(output=json.dumps(candidate))
+
+
+def test_generic_lgtm_without_evidence_sections_is_refused():
+    with pytest.raises(envelope.EnvelopeError, match="mandatory evidence sections"):
+        decide(output=result(body="Looks good to me; no concrete problems were visible."))
 
 
 def test_ready_with_blocker_is_a_conflicting_verdict():
