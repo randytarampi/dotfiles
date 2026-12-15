@@ -115,6 +115,11 @@ def test_approve_allows_unprotected_paths():
     assert payload["event"] == "APPROVE"
 
 
+def test_approval_refuses_changes_to_woofbot_guard():
+    with pytest.raises(PAYLOAD.PayloadError, match="protected"):
+        build(event="APPROVE", changed_files=["scripts/woofbot-review-guard.py"])
+
+
 def test_request_changes_allows_protected_paths():
     payload = build(
         event="REQUEST_CHANGES", changed_files=[".github/workflows/app-review.yml"]
