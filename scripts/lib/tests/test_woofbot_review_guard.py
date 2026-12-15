@@ -37,8 +37,10 @@ def test_empty_review_list_is_safe_for_first_approval():
 
 
 def test_paginated_history_accepts_multiple_arrays():
-    raw = json.dumps([review(1, "COMMENTED")]) + "\n" + json.dumps(
-        [review(2, "CHANGES_REQUESTED")]
+    raw = (
+        json.dumps([review(1, "COMMENTED")])
+        + "\n"
+        + json.dumps([review(2, "CHANGES_REQUESTED")])
     )
     assert len(guard.parse_pages(raw)) == 2
 
@@ -78,9 +80,12 @@ def test_authenticated_receipt_clears_only_the_named_prior_blockers():
     ) == [12]
     with pytest.raises(guard.ReviewGuardError):
         check(past)
-    assert "ids=12" in check(
-        past, ids="[12]", reason="Verified correction with a bounded test."
-    )["body"]
+    assert (
+        "ids=12"
+        in check(past, ids="[12]", reason="Verified correction with a bounded test.")[
+            "body"
+        ]
+    )
 
 
 def test_dismissed_reviews_are_not_active_blockers():
@@ -120,8 +125,11 @@ def test_owner_reason_is_required_and_cannot_inject_marker():
 def test_override_is_not_accepted_for_comment():
     with pytest.raises(guard.ReviewGuardError, match="only an APPROVE"):
         guard.guard(
-            reviews=[], event="COMMENT", ids_json="[10]",
+            reviews=[],
+            event="COMMENT",
+            ids_json="[10]",
             reason="This would evade owner review.",
-            expected_login=LOGIN, expected_id=USER["id"],
+            expected_login=LOGIN,
+            expected_id=USER["id"],
             payload={"event": "COMMENT", "body": "Hello"},
         )
