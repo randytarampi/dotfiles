@@ -1,8 +1,8 @@
 {
   "assets": {
-    "configs/review/compact-engineering-prompt.md": "9630c44402b87673afbcf71e8e179177a2bf44def864067e9b35f10727669419",
-    "configs/review/code-review-prompt.md": "954ec608de5b01f03e34fa21f6850060922492f3f5afb9e97c86f453f79f0610",
-    ".github/skills/code-review/SKILL.md": "40e80bcd0d6e597fe7b0b6498aaea7c448be19c1624c30134dce9d9e948758ce",
+    "configs/review/compact-engineering-prompt.md": "e1a7e7b3860c4db2e3412db6f09344570b526038acc5b9dd6d7370dc79ebff00",
+    "configs/review/code-review-prompt.md": "d82145732176ea33f342e627ddc3071563bfcb14c8f5630252f1ff73aa2983d5",
+    ".github/skills/code-review/SKILL.md": "a9e632b7a0e402ccbfc45294489209636a5a186ee7de6634bce006936ac78c98",
     "scripts/run-local-review.sh": "f9e0d4cfc36ceabfc06766d3faf835f8b674cc4124596260de3381b749174cb0",
     "scripts/ci-codegraph.sh": "9b5dde7b5da5d5f695668f2f0c70089467fa1dabe7559ae12f58b0992c73c175",
     "scripts/verify-ci-assets.py": "cb7d903fe640802b97a820409f0718eb422172f07aff9d82ecabc8fd7164bb22",
