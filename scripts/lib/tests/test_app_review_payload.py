@@ -121,6 +121,8 @@ def test_approve_allows_unprotected_paths():
         "scripts/woofbot-review-guard.py",
         "scripts/generate-review-bundles.py",
         "scripts/lib/tests/test_woofbot_review_guard.py",
+        "scripts/lib/review_envelope.py",
+        "scripts/lib/tests/test_review_envelope.py",
         "scripts/check-hashes.py",
         "scripts/anchor-review-ref.py",
         "scripts/onboard-agentic-review.py",
@@ -132,6 +134,10 @@ def test_approve_allows_unprotected_paths():
         "configs/skills/randy-review/SKILL.md",
         ".github/skills/code-review/SKILL.md",
         ".opencode/skills/code-review/SKILL.md",
+        ".github/skills/randy-review/SKILL.md",
+        ".opencode/skills/randy-review/SKILL.md",
+        "docs/agentic-review.md",
+        "docs/agentic-review-qualification.md",
     ],
 )
 def test_approval_refuses_changes_to_review_control_plane(protected_path):
