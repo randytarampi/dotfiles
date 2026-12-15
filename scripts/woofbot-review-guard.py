@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Fail closed when Woofbot's shared local signer has uncleared blockers.
+
+Called only from the owner-authenticated, trusted app-review workflow. This
+script checks signed review history and does not authenticate the owner itself.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+MARKER = re.compile(r"<!-- woofbot-supersedes:v1 ids=([0-9]+(?:,[0-9]+)*) -->")
+MAX_REVIEWS = 3000
+MAX_BODY_BYTES = 60_000
+MAX_TOTAL_BYTES = 60_000
+
+
+class ReviewGuardError(ValueError):
+    """Review history or the proposed supersession cannot be trusted."""
+
+
+def parse_pages(raw: str) -> list[dict]:
+    """Accept the concatenated JSON arrays emitted by gh api --paginate."""
+    decoder = json.JSONDecoder()
+    pos = 0
+    reviews: list[dict] = []
+    while pos < len(raw):
+        while pos < len(raw) and raw[pos].isspace():
+            pos += 1
+        if pos == len(raw):
+            break
+        try:
+            page, pos = decoder.raw_decode(raw, pos)
+        except json.JSONDecodeError as exc:
+            raise ReviewGuardError("invalid or truncated review history") from exc
+        if not isinstance(page, list) or not all(isinstance(r, dict) for r in page):
+            raise ReviewGuardError("review history must contain JSON arrays of objects")
+        reviews.extend(page)
+        if len(reviews) >= MAX_REVIEWS:
+            raise ReviewGuardError("review history reached the safe pagination limit")
+    if not raw.strip():
+        raise ReviewGuardError("review history is empty or unavailable")
+    return reviews
+
+
+def outstanding_blockers(
+    reviews: list[dict], *, expected_login: str, expected_id: int
+) -> list[int]:
+    """Collect all non-dismissed, not explicitly superseded signer blockers.
+
+    Deliberately more conservative than GitHub's last-opinionated-review gate:
+    another local model sharing Woofbot may have cleared a blocker without
+    independently addressing it. Only a later authenticated App approval with
+    a structured supersession receipt removes that blocker from this ledger.
+    """
+    signer = []
+    seen = set()
+    for review in reviews:
+        user = review.get("user")
+        if not isinstance(user, dict):
+            raise ReviewGuardError("review history contains a missing actor")
+        login, numeric = user.get("login"), user.get("id")
+        if login != expected_login and numeric != expected_id:
+            continue
+        if login != expected_login or numeric != expected_id:
+            raise ReviewGuardError("Woofbot slug and numeric actor ID disagree")
+        rid = review.get("id")
+        if type(rid) is not int or rid <= 0 or rid in seen:
+            raise ReviewGuardError("invalid or duplicated Woofbot review ID")
+        seen.add(rid)
+        state = review.get("state")
+        if state not in {"APPROVED", "COMMENTED", "CHANGES_REQUESTED", "DISMISSED"}:
+            raise ReviewGuardError("unexpected Woofbot review state")
+        signer.append(review)
+
+    pending: set[int] = set()
+    for review in sorted(signer, key=lambda x: x["id"]):
+        rid = review["id"]
+        state = review["state"]
+        if state == "CHANGES_REQUESTED":
+            pending.add(rid)
+        if state == "APPROVED":
+            body = review.get("body")
+            if not isinstance(body, str):
+                raise ReviewGuardError("Woofbot approval has invalid body")
+            for marker in MARKER.finditer(body):
+                for raw_id in marker.group(1).split(","):
+                    blocked = int(raw_id)
+                    if blocked >= rid:
+                        raise ReviewGuardError("supersession points to a future review")
+                    pending.discard(blocked)
+    return sorted(pending)
+
+
+def parse_ids(raw: str) -> list[int]:
+    try:
+        values = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ReviewGuardError("supersede_review_ids must be JSON") from exc
+    if not isinstance(values, list) or any(
+        type(item) is not int or item <= 0 for item in values
+    ):
+        raise ReviewGuardError("supersede_review_ids must be positive review IDs")
+    if len(set(values)) != len(values) or len(values) > 50:
+        raise ReviewGuardError("duplicated or excessive supersession IDs")
+    return sorted(values)
+
+
+def guard(
+    *,
+    reviews: list[dict],
+    event: str,
+    ids_json: str,
+    reason: str,
+    expected_login: str,
+    expected_id: int,
+    payload: dict,
+) -> dict:
+    requested = parse_ids(ids_json)
+    if event not in {"APPROVE", "COMMENT", "REQUEST_CHANGES"}:
+        raise ReviewGuardError("unrecognized review event")
+    if event != "APPROVE" and (requested or reason.strip()):
+        raise ReviewGuardError("only an APPROVE can supersede prior blocking reviews")
+    if event != "APPROVE":
+        return payload
+
+    pending = outstanding_blockers(
+        reviews, expected_login=expected_login, expected_id=expected_id
+    )
+    if requested != pending:
+        raise ReviewGuardError(
+            "uncleared Woofbot blockers: "
+            + repr(pending)
+            + "; explicit owner-bound IDs must match every outstanding blocker"
+        )
+    if pending:
+        clean = reason.strip()
+        if (
+            len(clean) < 10
+            or len(clean) > 400
+            or any(c in clean for c in "\r\n<>")
+            or "woofbot-" in clean.lower()
+        ):
+            raise ReviewGuardError(
+                "supersession requires a safe, specific owner reason"
+            )
+        body = payload.get("body")
+        if not isinstance(body, str) or "woofbot-review:v1 key=" not in body:
+            raise ReviewGuardError("missing trusted Woofbot review marker")
+        if payload.get("event") != "APPROVE":
+            raise ReviewGuardError("payload event does not match approval request")
+        receipt = ",".join(str(item) for item in pending)
+        payload["body"] = (
+            body
+            + "\n\n**Owner-authorized blocker supersession:** "
+            + ", ".join(f"#{item}" for item in pending)
+            + "\n\n**Reason:** "
+            + clean
+            + f"\n\n<!-- woofbot-supersedes:v1 ids={receipt} -->"
+        )
+    elif reason.strip():
+        raise ReviewGuardError("supersession reason provided without an active blocker")
+    body = payload.get("body")
+    if not isinstance(body, str) or len(body.encode("utf-8")) > MAX_BODY_BYTES:
+        raise ReviewGuardError("supersession makes review body exceed payload limit")
+    if len(json.dumps(payload).encode("utf-8")) > MAX_TOTAL_BYTES:
+        raise ReviewGuardError("supersession makes review payload exceed size limit")
+    return payload
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--reviews-pages-file", type=Path, required=True)
+    parser.add_argument("--payload-file", type=Path, required=True)
+    parser.add_argument("--event", required=True)
+    parser.add_argument("--supersede-review-ids", default="[]")
+    parser.add_argument("--supersede-reason", default="")
+    parser.add_argument("--expected-login", required=True)
+    parser.add_argument("--expected-id", type=int, required=True)
+    args = parser.parse_args()
+    try:
+        reviews = parse_pages(args.reviews_pages_file.read_text(encoding="utf-8"))
+        payload = json.loads(args.payload_file.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict) or payload.get("event") != args.event:
+            raise ReviewGuardError("review payload is invalid or event mismatched")
+        updated = guard(
+            reviews=reviews,
+            event=args.event,
+            ids_json=args.supersede_review_ids,
+            reason=args.supersede_reason,
+            expected_login=args.expected_login,
+            expected_id=args.expected_id,
+            payload=payload,
+        )
+        args.payload_file.write_text(
+            json.dumps(updated, indent=2) + "\n", encoding="utf-8"
+        )
+    except (ReviewGuardError, OSError, UnicodeError, json.JSONDecodeError) as exc:
+        parser.exit(2, f"woofbot-review-guard: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

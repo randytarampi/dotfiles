@@ -115,6 +115,36 @@ def test_approve_allows_unprotected_paths():
     assert payload["event"] == "APPROVE"
 
 
+@pytest.mark.parametrize(
+    "protected_path",
+    [
+        "scripts/woofbot-review-guard.py",
+        "scripts/generate-review-bundles.py",
+        "scripts/lib/tests/test_woofbot_review_guard.py",
+        "scripts/lib/review_envelope.py",
+        "scripts/lib/tests/test_review_envelope.py",
+        "scripts/check-hashes.py",
+        "scripts/anchor-review-ref.py",
+        "scripts/onboard-agentic-review.py",
+        "scripts/verify-ci-assets.py",
+        "scripts/lib/cli-contract.json",
+        "AGENTS.md",
+        "configs/agents/repo-agents-shared.md",
+        ".github/copilot-instructions.md",
+        "configs/skills/randy-review/SKILL.md",
+        ".github/skills/code-review/SKILL.md",
+        ".opencode/skills/code-review/SKILL.md",
+        ".github/skills/randy-review/SKILL.md",
+        ".opencode/skills/randy-review/SKILL.md",
+        "docs/agentic-review.md",
+        "docs/agentic-review-qualification.md",
+    ],
+)
+def test_approval_refuses_changes_to_review_control_plane(protected_path):
+    with pytest.raises(PAYLOAD.PayloadError, match="protected"):
+        build(event="APPROVE", changed_files=[protected_path])
+
+
 def test_request_changes_allows_protected_paths():
     payload = build(
         event="REQUEST_CHANGES", changed_files=[".github/workflows/app-review.yml"]

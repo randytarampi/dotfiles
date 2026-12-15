@@ -69,6 +69,17 @@ on:
         description: Optional key; defaults to <pr>:<head>:<reviewer>:<event>
         required: false
         type: string
+      supersede_review_ids:
+        description: >-
+          Optional JSON array of outstanding Woofbot blocking review IDs;
+          valid only for owner-dispatched APPROVE after evidenced repair
+        required: false
+        default: "[]"
+        type: string
+      supersede_reason:
+        description: Owner's concrete reason for superseding those blocking review IDs
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -123,6 +134,7 @@ jobs:
           base="$(jq -r '.base.ref' <<< "$pr")"
           head="$(jq -r '.head.sha' <<< "$pr")"
           default_branch="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')"
+          echo "REVIEW_BASE_SHA=$(jq -r '.base.sha' <<< "$pr")" >> "$GITHUB_ENV"
           if [[ "$state" != "open" ]]; then
             echo "::error::pull request #${PR_NUMBER} is ${state}, not open"
             exit 1
@@ -285,6 +297,35 @@ jobs:
             exit 1
           fi
 
+      - name: Guard same-signer blockers and verify fresh head/base
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          EVENT: ${{ inputs.event }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          SUPERSEDE_REVIEW_IDS: ${{ inputs.supersede_review_ids }}
+          SUPERSEDE_REASON: ${{ inputs.supersede_reason }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews?per_page=100" > current-review-pages.json
+          python3 scripts/woofbot-review-guard.py \
+            --reviews-pages-file current-review-pages.json \
+            --payload-file review-payload.json \
+            --event "$EVENT" \
+            --supersede-review-ids "$SUPERSEDE_REVIEW_IDS" \
+            --supersede-reason "$SUPERSEDE_REASON" \
+            --expected-login "${APP_SLUG}[bot]" \
+            --expected-id 353209076
+          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          if [[ "$(jq -r '.state' <<< "$pr")" != "open" || "$(jq -r '.head.sha' <<< "$pr")" != "$HEAD_SHA" ]]; then
+            echo "::error::head/state changed before review POST"
+            exit 1
+          fi
+          if [[ "$(jq -r '.base.ref' <<< "$pr")" != "$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')" || "$(jq -r '.base.sha' <<< "$pr")" != "$REVIEW_BASE_SHA" ]]; then
+            echo "::error::base target or base SHA changed before review POST"
+            exit 1
+          fi
       - name: Submit review
         id: submit
         env:
