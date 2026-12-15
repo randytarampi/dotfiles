@@ -26,6 +26,7 @@ PROTECTED_PREFIXES = (
     ".github/workflows/",
     ".github/actions/",
     "scripts/app-review-payload.py",
+    "scripts/woofbot-review-guard.py",
     "scripts/submit-app-review.sh",
     "configs/review/",
     "configs/skills/woofbot-review/",
