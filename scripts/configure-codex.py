@@ -512,30 +512,95 @@ def served_gateway_models():
     return models
 
 
-ROOT_MODEL_LINE = re.compile(r'^(\s*)model\s*=\s*(?:"[^"]*"|\'[^\']*\')(\s*(?:#.*)?)$')
+ROOT_MODEL_ASSIGNMENT = re.compile(
+    r'^(\s*)(?:"model"|\'model\'|model)(\s*=\s*)'
+    r'(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')'
+    r"(\s*(?:#.*)?)$"
+)
+
+
+def _multiline_opener(line):
+    """Return the triple-quote delimiter still open at end of line, if any."""
+    quote = None
+    escaped = False
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if quote:
+            if escaped:
+                escaped = False
+                index += 1
+                continue
+            if char == "\\" and quote == '"':
+                escaped = True
+                index += 1
+                continue
+            if line.startswith(quote, index):
+                quote = None
+                index += 3
+                continue
+            index += 1
+            continue
+        if char == "#":
+            break
+        if line.startswith('"""', index):
+            quote = '"""'
+            index += 3
+            continue
+        if line.startswith("'''", index):
+            quote = "'''"
+            index += 3
+            continue
+        if char in ('"', "'"):
+            quote = char
+            index += 1
+            continue
+        index += 1
+    return quote if quote in ('"""', "'''") else None
+
+
+def _root_key_lines(lines):
+    """Yield root-table lines, skipping comments and multiline string bodies."""
+    in_multiline = None
+    for index, line in enumerate(lines):
+        if in_multiline is not None:
+            if in_multiline in line:
+                in_multiline = None
+            continue
+        opener = _multiline_opener(line)
+        if opener is not None:
+            in_multiline = opener
+            continue
+        if line.lstrip().startswith("["):
+            return
+        yield index, line
 
 
 def _rewrite_root_model(content, target):
     """Replace only the root-table model key; never a nested table's value."""
     lines = content.splitlines(keepends=True)
-    root_end = len(lines)
-    for index, line in enumerate(lines):
-        if line.lstrip().startswith("["):
-            root_end = index
-            break
-    for index in range(root_end):
-        raw = lines[index].rstrip("\r\n")
-        match = ROOT_MODEL_LINE.match(raw)
+    found = False
+    for index, line in _root_key_lines(lines):
+        match = ROOT_MODEL_ASSIGNMENT.match(line.rstrip("\r\n"))
         if match:
-            eol = "\n" if lines[index].endswith("\n") else ""
-            lines[index] = f'{match.group(1)}model = "{target}"{match.group(2)}{eol}'
+            eol = "\n" if line.endswith("\n") else ""
+            lines[index] = (
+                f'{match.group(1)}model{match.group(2)}"{target}"{match.group(3)}{eol}'
+            )
+            found = True
             break
-    else:
+    parsed = tomllib.loads(content)
+    if not found and "model" in parsed:
+        return content, (
+            "root model is present but could not be safely rewritten; "
+            f"set {ROOT_MODEL_ENV} or edit it manually"
+        )
+    if not found:
         lines.insert(0, f'model = "{target}"\n')
     rewritten = "".join(lines)
     if tomllib.loads(rewritten).get("model") != target:
         raise ValueError("root model rewrite did not produce the target")
-    return rewritten
+    return rewritten, ""
 
 
 def reconcile_root_model(config_dir, content, served_models, override=""):
@@ -568,10 +633,10 @@ def reconcile_root_model(config_dir, content, served_models, override=""):
         reason = "repairing an unserved gateway root"
     if target == current:
         return content, f"root model {current} already matches {reason}; unchanged"
-    return (
-        _rewrite_root_model(content, target),
-        f"root model {current!r} -> {target!r} ({reason})",
-    )
+    rewritten, failure = _rewrite_root_model(content, target)
+    if failure:
+        return content, failure
+    return rewritten, f"root model {current!r} -> {target!r} ({reason})"
 
 
 def strip_owned_block(content, start, end, table):

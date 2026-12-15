@@ -854,5 +854,48 @@ def test_codex_catalogue_fetch_ignores_environment_proxies(monkeypatch):
     monkeypatch.setattr(drift, "_configured_litellm_port", lambda: 4000)
     payload = drift.fetch_loopback_models(4000, "fake-key")
     assert payload["data"] == [{"id": "served-model"}]
-    assert calls[0][0] == "127.0.0.1"
+    assert calls[0] == ("127.0.0.1", 4000, 45)
     assert all("proxy.invalid" not in repr(call) for call in calls)
+
+
+def test_codex_null_catalogue_is_incomplete(tmp_path, monkeypatch):
+    config_dir = codex_home(
+        tmp_path,
+        monkeypatch,
+        "ollama-cloud/deepseek-v4.1-flash",
+        catalogue=str(tmp_path / ".codex/dotfiles-litellm-models.json"),
+    )
+    (config_dir / "dotfiles-litellm-models.json").write_text("null")
+    monkeypatch.setattr(
+        drift,
+        "_fetch_codex_catalogue",
+        lambda key: drift.Catalogue(
+            True, frozenset({"ollama-cloud/deepseek-v4.1-flash"})
+        ),
+    )
+    audit = drift.audit_codex_config()
+    assert audit["complete"] is False
+    assert any(
+        "not a dotfiles-managed object" in (item.get("reason") or "")
+        for item in audit["results"]
+    )
+
+
+def test_codex_managed_sidecar_with_a_non_string_model_is_incomplete(
+    tmp_path, monkeypatch
+):
+    import hashlib
+
+    config_dir = codex_home(tmp_path, monkeypatch, "gpt-6-astra", provider="openai")
+    sidecar = config_dir / "litellm.config.toml"
+    sidecar.write_text('model = 42\nmodel_provider = "litellm"\n')
+    sidecar.chmod(0o600)
+    write_codex_manifest(
+        config_dir, {"litellm": hashlib.sha256(sidecar.read_bytes()).hexdigest()}
+    )
+    audit = drift.audit_codex_config()
+    assert audit["complete"] is False
+    assert any(
+        "missing or malformed model/provider" in (item.get("reason") or "")
+        for item in audit["results"]
+    )

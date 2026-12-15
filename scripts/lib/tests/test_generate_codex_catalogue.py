@@ -518,3 +518,49 @@ def test_verify_rejects_a_malformed_served_inventory(tmp_path):
     path.chmod(0o600)
     with pytest.raises(ValueError, match="malformed"):
         catalogue.verify_installed_catalogue(path, [])
+
+
+def test_preserve_generated_at_requires_a_matching_served_digest(tmp_path):
+    path = tmp_path / "codex" / "dotfiles-litellm-models.json"
+    first = catalogue.generate_catalogue(
+        SERVED,
+        ["gemma4:12b-mxfp8"],
+        65536,
+        generated_at="2026-01-01T00:00:00Z",
+    )
+    assert catalogue.save_catalogue(path, json.dumps(first) + "\n", replace=False)
+    wider = {"data": SERVED["data"] + [{"id": "newly-served"}]}
+    second = catalogue.generate_catalogue(
+        wider,
+        ["gemma4:12b-mxfp8"],
+        65536,
+        generated_at="2026-02-02T02:02:02Z",
+    )
+    preserved = catalogue.preserve_generated_at(second, path)
+    assert preserved["_dotfiles_managed"]["generated_at"] == "2026-02-02T02:02:02Z"
+    assert (
+        preserved["_dotfiles_managed"]["served_digest"]
+        != first["_dotfiles_managed"]["served_digest"]
+    )
+
+
+def test_preserve_generated_at_never_reads_a_symlinked_output(tmp_path):
+    target = tmp_path / "target.json"
+    generated = catalogue.generate_catalogue(
+        SERVED,
+        ["gemma4:12b-mxfp8"],
+        65536,
+        generated_at="2026-01-01T00:00:00Z",
+    )
+    target.write_text(json.dumps(generated), encoding="utf-8")
+    link = tmp_path / "dotfiles-litellm-models.json"
+    link.symlink_to(target)
+    fresh = catalogue.generate_catalogue(
+        SERVED,
+        ["gemma4:12b-mxfp8"],
+        65536,
+        generated_at="2026-02-02T02:02:02Z",
+    )
+    preserved = catalogue.preserve_generated_at(fresh, link)
+    assert preserved["_dotfiles_managed"]["generated_at"] == "2026-02-02T02:02:02Z"
+    assert target.read_text(encoding="utf-8") == json.dumps(generated)

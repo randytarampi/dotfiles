@@ -213,7 +213,7 @@ def read_private_client_key(client: str, *, home: Path | None = None) -> str:
     return value
 
 
-def fetch_loopback_models(port: int, token: str, *, timeout: float = 8) -> dict:
+def fetch_loopback_models(port: int, token: str, *, timeout: float = 45) -> dict:
     """GET /v1/models from literal 127.0.0.1 without proxies or redirects.
 
     Environment proxy settings must never receive a scoped client key, and a

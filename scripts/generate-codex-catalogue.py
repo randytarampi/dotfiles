@@ -192,17 +192,44 @@ def is_managed_catalogue(payload):
     return isinstance(managed, dict) and managed.get("schema") == MANAGED
 
 
-def preserve_generated_at(result, path):
-    """Keep identical catalogue bytes when the rows and inventory are unchanged."""
+def _read_managed_catalogue(path):
+    """Read a dotfiles catalogue only after the same safety checks as writes."""
+    path = Path(path)
+    if path.is_symlink():
+        return None
     try:
-        existing = json.loads(path.read_text(encoding="utf-8"))
+        info = path.lstat()
+    except OSError:
+        return None
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_nlink != 1
+        or stat.S_IMODE(info.st_mode) != 0o600
+        or info.st_size > 1048576
+    ):
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None
+
+
+def preserve_generated_at(result, path):
+    """Keep identical catalogue bytes when rows and inventory are unchanged."""
+    existing = _read_managed_catalogue(path)
+    if existing is None or not is_managed_catalogue(existing):
         return result
-    if not is_managed_catalogue(existing) or existing.get("models") != result["models"]:
+    if existing.get("models") != result["models"]:
         return result
     previous = existing.get("_dotfiles_managed")
-    if isinstance(previous, dict) and isinstance(previous.get("generated_at"), str):
-        result["_dotfiles_managed"]["generated_at"] = previous["generated_at"]
+    current = result["_dotfiles_managed"]
+    if not isinstance(previous, dict):
+        return result
+    if previous.get("served_digest") != current.get("served_digest"):
+        return result
+    if isinstance(previous.get("generated_at"), str):
+        current["generated_at"] = previous["generated_at"]
     return result
 
 
