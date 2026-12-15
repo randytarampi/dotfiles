@@ -45,7 +45,10 @@ def test_generated_profiles_include_canonical_method_and_all_references(generato
             assert reference in outputs[target]
     for target in (generator.GITHUB, generator.OPENCODE, generator.NATIVE):
         assert "## Engineering review (facet: engineering)" not in outputs[target]
-        assert "Distribute Randy's transferable engineering judgment" not in outputs[target]
+        assert (
+            "Distribute Randy's transferable engineering judgment"
+            not in outputs[target]
+        )
         assert "reviewer's native or vendor-specific criteria" in outputs[target]
 
 
