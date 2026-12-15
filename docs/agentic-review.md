@@ -4,6 +4,10 @@ Agentic PR review for this repo and downstream repos (`me`, `pwa`, `pseudoimage`
 
 The shared review prompt lives in `configs/review/code-review-prompt.md` and is used by both the GitHub Actions and local review lanes.
 
+## Phase A qualification
+
+The owner-ratified [sandbox review and ruleset qualification runbook](agentic-review-qualification.md) defines the A1/A2/A3 App-permission experiments, layered-ruleset checks and evidence needed before enabling formal reviewer approvals. This is a preparatory runbook; the current production workflows and rulesets remain unchanged until separately authorized.
+
 ## Reviewer lineup
 
 | Reviewer | Action | Trigger | Secret | Job |
