@@ -122,6 +122,22 @@ def test_owner_reason_is_required_and_cannot_inject_marker():
             check(past, ids="[10]", reason=reason)
 
 
+def test_supersession_cannot_bypass_original_payload_limits():
+    past = [review(10, "CHANGES_REQUESTED")]
+    oversized = PAYLOAD.copy()
+    oversized["body"] = PAYLOAD["body"] + "x" * 59_999
+    with pytest.raises(guard.ReviewGuardError, match="payload limit"):
+        guard.guard(
+            reviews=past,
+            event="APPROVE",
+            ids_json="[10]",
+            reason="Verified correction with a bounded test.",
+            expected_login=LOGIN,
+            expected_id=USER["id"],
+            payload=oversized,
+        )
+
+
 def test_override_is_not_accepted_for_comment():
     with pytest.raises(guard.ReviewGuardError, match="only an APPROVE"):
         guard.guard(
