@@ -538,14 +538,20 @@ def _string_end(text, index):
                 cursor += 2
                 continue
             if text.startswith('"""', cursor):
-                return cursor + 3
+                run_end = cursor + 3
+                while run_end < len(text) and text[run_end] == '"':
+                    run_end += 1
+                return run_end
             cursor += 1
         raise ValueError("unterminated multiline string")
     if text.startswith("'''", index):
         end = text.find("'''", index + 3)
         if end < 0:
             raise ValueError("unterminated multiline literal string")
-        return end + 3
+        run_end = end + 3
+        while run_end < len(text) and text[run_end] == "'":
+            run_end += 1
+        return run_end
     quote = text[index]
     cursor = index + 1
     while cursor < len(text):
@@ -614,8 +620,11 @@ def _value_end(text, index):
                 continue
             cursor += 1
         raise ValueError("unterminated root array or inline table")
+    start = index
     while index < len(text) and text[index] not in "\r\n#":
         index += 1
+    while index > start and text[index - 1] in " \t":
+        index -= 1
     return index
 
 
