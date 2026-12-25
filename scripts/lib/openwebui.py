@@ -2979,14 +2979,37 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         return {"status": "refused", "applied": False, "verified": False}
     if recorded_engine == "openai":
         route_record = (projection or {}).get("route") or {}
-        if (
+        route_mismatch = (
             recorded.get("RAG_EMBEDDING_MODEL") != alias
             or route_record.get("url") != route_url
             or identity != {"engine": "openai", "model": alias}
             or (prewrite.get("openai_config") or {}).get("url") != route_url
-        ):
-            logger.error("Refusing Open WebUI embedding write after concurrent edit")
-            return {"status": "refused", "applied": False, "verified": False}
+        )
+        if route_mismatch:
+            # An already-managed OpenAI route may move to a new alias (or a
+            # gateway/direct URL change) only through an explicit
+            # acknowledgement covering the OLD and NEW identities. This keeps
+            # unrelated concurrent edits refused while allowing a deliberate
+            # managed-route migration.
+            if not _embedding_acknowledges(
+                state.get("acknowledgement"),
+                identity,
+                recorded_dims,
+                {"engine": "openai", "model": alias},
+                EMBEDDING_OUTPUT_DIMS,
+            ):
+                logger.error(
+                    "Refusing Open WebUI embedding route migration from %s to %s "
+                    "without an acknowledgement matching the old and new route",
+                    identity.get("model"),
+                    alias,
+                )
+                return {"status": "refused", "applied": False, "verified": False}
+            logger.warning(
+                "Applying acknowledged Open WebUI embedding route migration: %s -> %s",
+                identity.get("model"),
+                alias,
+            )
     else:
         old_dims = (
             recorded_dims
@@ -3033,13 +3056,15 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         return {"status": "refused", "applied": False, "verified": False}
     if (
         recorded_engine == "openai"
+        and prewrite.get("RAG_EMBEDDING_MODEL") == alias
+        and (prewrite.get("openai_config") or {}).get("url") == route_url
         and (prewrite.get("openai_config") or {}).get("key") == key_value
     ):
         # Already-managed route with a matching effective configuration: no-op.
         # The comparison uses the resolved credential, so a keyless direct
         # oMLX route compares against the same ``none`` placeholder it wrote.
-        # Repeated applies and key refreshes must never rewrite the original
-        # restoration baseline.
+        # Model and URL are part of the identity: a key-only comparison would
+        # silently no-op an acknowledged alias migration.
         return {"status": "noop", "applied": False, "verified": False}
     candidate = {
         key: prewrite[key]

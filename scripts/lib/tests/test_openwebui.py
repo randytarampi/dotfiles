@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import logging
 import os
 import shlex
 import shutil
@@ -2468,6 +2469,102 @@ def test_embedding_migration_refusal_is_reported(monkeypatch, tmp_path):
     assert report["applied"] == []
     assert report["verified"] == []
     assert report["failed"] == ["embedding"]
+    assert client.writes == 0
+
+
+def test_acknowledged_gateway_route_migration_is_allowed(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        openwebui,
+        "_embedding_state_path",
+        lambda: str(tmp_path / "managed-embedding.json"),
+    )
+    old = "ollama/embeddinggemma-2:740m-mxfp8"
+    new = "omlx/embeddinggemma-2"
+    route = "http://127.0.0.1:4000/v1"
+    current = _embedding_config("openai", old)
+    current["openai_config"] = {"url": route, "key": "none"}
+    client = _EmbeddingClient(current)
+    state = {
+        "projection": {
+            "owned": {"RAG_EMBEDDING_ENGINE": "openai", "RAG_EMBEDDING_MODEL": old},
+            "previous": {
+                "engine": "ollama",
+                "model": "embeddinggemma-2:740m-mxfp8",
+            },
+            "previous_output_dims": None,
+            "output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "route": {"engine": "openai", "url": route},
+            "ollama_config": {"url": openwebui.EMBEDDING_OLLAMA_URL},
+        },
+        "acknowledgement": {
+            "previous_engine": "openai",
+            "previous_model": old,
+            "previous_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "new_engine": "openai",
+            "new_model": new,
+            "new_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "acknowledged_at": "operator-confirmed-route-migration",
+        },
+    }
+    wanted = {
+        "RAG_EMBEDDING_ENGINE": "openai",
+        "RAG_EMBEDDING_MODEL": new,
+        "openai_config": {"url": route},
+        "_key_reference": "OMLX_API_KEY",
+        "_credential_required": False,
+        "_served_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+    }
+    result = openwebui._reconcile_embedding_gateway(
+        client, state, current, wanted, logging.getLogger("test")
+    )
+    assert result["status"] == "verified"
+    assert client.writes == 1
+    assert client.config["RAG_EMBEDDING_MODEL"] == new
+
+
+def test_gateway_route_migration_without_acknowledgement_is_refused(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        openwebui,
+        "_embedding_state_path",
+        lambda: str(tmp_path / "managed-embedding.json"),
+    )
+    old = "ollama/embeddinggemma-2:740m-mxfp8"
+    new = "omlx/embeddinggemma-2"
+    route = "http://127.0.0.1:4000/v1"
+    current = _embedding_config("openai", old)
+    current["openai_config"] = {"url": route, "key": "key"}
+    client = _EmbeddingClient(current)
+    state = {
+        "projection": {
+            "owned": {"RAG_EMBEDDING_ENGINE": "openai", "RAG_EMBEDDING_MODEL": old},
+            "previous_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "route": {"engine": "openai", "url": route},
+        },
+        "acknowledgement": {
+            "previous_engine": "openai",
+            "previous_model": old,
+            "previous_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "new_engine": "openai",
+            "new_model": "some-other-model",
+            "new_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "acknowledged_at": "stale",
+        },
+    }
+    wanted = {
+        "RAG_EMBEDDING_ENGINE": "openai",
+        "RAG_EMBEDDING_MODEL": new,
+        "openai_config": {"url": route},
+        "_key_reference": "OMLX_API_KEY",
+        "_credential_required": False,
+        "_served_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+    }
+    result = openwebui._reconcile_embedding_gateway(
+        client, state, current, wanted, logging.getLogger("test")
+    )
+    assert result["status"] == "refused"
     assert client.writes == 0
 
 
