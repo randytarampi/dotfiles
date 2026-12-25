@@ -50,7 +50,7 @@ def test_profile_policy_decisive_fleet_selections():
     balanced = resolve(FLEET, "balanced")
     loud = resolve(FLEET, "loud")
     assert quiet["code-gen"] == "ollama/mellum:6b"
-    assert quiet["reasoning"] == "ollama/gemma4:12b"
+    assert quiet["reasoning"] == "ollama/mellum:6b"
     assert balanced["code-gen"] == resolve(FLEET)["code-gen"]
     assert loud["code-gen"] == "ollama/ornith:35b"
     assert loud["reasoning"] == "ollama/qwen3:32b"
@@ -540,37 +540,30 @@ def test_quiet_keeps_reasoning_candidate_when_gemma_embedding_is_too_small():
     assert resolved["reasoning"] == "ollama/mellum:6b"
 
 
-def test_quiet_substitutes_qualified_gemma_reasoning_candidate():
+def test_quiet_picks_the_smallest_qualified_reasoning_candidate():
     resolved = resolve_reasoning_admission(["thinking", "tools"], 4096)
 
-    assert resolved["reasoning"] == "ollama/gemma4:12b"
+    assert resolved["reasoning"] == "ollama/mellum:6b"
 
 
-def test_quiet_gemma_substitution_searches_all_qualified_candidates():
+def test_quiet_reasoning_searches_all_qualified_candidates_for_the_smallest():
     models = [
-        {"name": "mellum:6b", "provider": "ollama", "param_count": 6},
         {"name": "gemma4:31b", "provider": "ollama", "param_count": 31},
         {"name": "gemma4:12b", "provider": "ollama", "param_count": 12},
+        {"name": "gemma4:8b", "provider": "ollama", "param_count": 8},
     ]
     details = {
-        "mellum:6b": {
-            "param_count": 6,
-            "capabilities": ["thinking", "completion", "tools"],
-            "embedding_length": 4096,
-            "is_moe": False,
-        },
-        "gemma4:31b": {
-            "param_count": 31,
-            "capabilities": ["completion", "vision", "tools"],
-            "embedding_length": 4096,
-            "is_moe": False,
-        },
-        "gemma4:12b": {
-            "param_count": 12,
+        name: {
+            "param_count": params,
             "capabilities": ["thinking", "completion", "tools", "vision"],
             "embedding_length": 4096,
             "is_moe": False,
-        },
+        }
+        for name, params in (
+            ("gemma4:31b", 31),
+            ("gemma4:12b", 12),
+            ("gemma4:8b", 8),
+        )
     }
     with patch.object(
         tier_resolve,
@@ -581,7 +574,7 @@ def test_quiet_gemma_substitution_searches_all_qualified_candidates():
             models, min_reasoning_embedding=4096, profile="quiet"
         )
 
-    assert resolved["reasoning"] == "ollama/gemma4:12b"
+    assert resolved["reasoning"] == "ollama/gemma4:8b"
 
 
 def test_omlx_status_moe_metadata_beats_name_pattern():
@@ -663,18 +656,13 @@ def test_promoted_reasoning_entry_carries_source_moe_metadata():
     assert resolved["reasoning"] == "omlx/dense-coder:30b"
 
 
-def test_quiet_gemma_selection_sizes_by_name_when_details_omit_counts():
+def test_quiet_sizes_by_name_when_details_omit_counts():
     models = [
-        {"name": "mellum:6b", "provider": "ollama", "param_count": 6},
         {"name": "gemma4-14b-noshow", "provider": "ollama", "param_count": None},
         {"name": "gemma4:8b", "provider": "ollama", "param_count": 8},
+        {"name": "gemma4:31b", "provider": "ollama", "param_count": 31},
     ]
     details = {
-        "mellum:6b": {
-            "param_count": 6,
-            "capabilities": ["thinking", "completion", "tools"],
-            "is_moe": False,
-        },
         "gemma4-14b-noshow": {
             "param_count": None,
             "capabilities": ["thinking", "completion", "tools"],
@@ -682,6 +670,11 @@ def test_quiet_gemma_selection_sizes_by_name_when_details_omit_counts():
         },
         "gemma4:8b": {
             "param_count": 8,
+            "capabilities": ["thinking", "completion", "tools"],
+            "is_moe": False,
+        },
+        "gemma4:31b": {
+            "param_count": 31,
             "capabilities": ["thinking", "completion", "tools"],
             "is_moe": False,
         },
@@ -696,7 +689,7 @@ def test_quiet_gemma_selection_sizes_by_name_when_details_omit_counts():
         )
 
     # Size must come from the name tag when the detail lookup omits the
-    # count — an unknown-size Gemma must not outrank a known smaller one.
+    # count - an unknown-size Gemma must not outrank a known smaller one.
     assert resolved["reasoning"] == "ollama/gemma4:8b"
 
 
@@ -735,7 +728,7 @@ def test_solo_only_model_keeps_its_engine_route(duplicate_position):
     with patch.object(tier_resolve, "get_model_details", side_effect=metadata):
         resolved = tier_resolve.resolve_roles_from_list(fleet, profile="quiet")
     assert resolved["code-gen"] == "ollama/mellum:6b"
-    assert resolved["reasoning"] == "ollama/gemma4:12b"
+    assert resolved["reasoning"] == "ollama/mellum:6b"
     assert resolved["vision"] == "ollama/gemma4:12b"
     assert resolved["lightweight"] == "ollama/gemma4:12b"
     assert resolved["solo"] == f"omlx/{qwen}"
