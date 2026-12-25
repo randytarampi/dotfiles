@@ -462,6 +462,29 @@ def test_merge_omlx_settings_uses_nested_schema_and_preserves_unmanaged_keys():
     assert settings["custom"] == {"keep": True}
 
 
+def test_merge_omlx_settings_preserves_custom_model_directories():
+    existing = {
+        "model": {
+            "model_dirs": [
+                "/Users/example/.omlx/models",
+                "/Volumes/dock/.omlx/models",
+                "/Volumes/bag/.omlx/models",
+            ]
+        }
+    }
+    unchanged = local_engines.merge_omlx_settings(
+        existing, {"OMLX_MODEL_DIR": "/Users/example/.omlx/models"}
+    )
+    assert unchanged["model"]["model_dirs"] == existing["model"]["model_dirs"]
+    appended = local_engines.merge_omlx_settings(
+        existing, {"OMLX_MODEL_DIR": "/Users/example/other-models"}
+    )
+    assert appended["model"]["model_dirs"] == [
+        *existing["model"]["model_dirs"],
+        "/Users/example/other-models",
+    ]
+
+
 def test_merge_omlx_settings_off_disables_prefill_guard():
     settings = local_engines.merge_omlx_settings(
         {"memory": {"memory_guard_tier": "safe", "custom": True}},
