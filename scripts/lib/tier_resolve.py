@@ -917,6 +917,20 @@ def resolve_roles_from_list(
     )
     classified["audio"].sort(key=_size_sort_key, reverse=True)
 
+    # Direct category qualifications for explicit override anchoring. This is
+    # captured before the code-gen fallback and profile truncation, so a local
+    # override can be recognized for every category it genuinely qualifies for
+    # without re-deriving the capability rules in the generators.
+    qualified_categories = {}
+    for category in ("reasoning", "code-gen", "lightweight", "vision", "audio"):
+        for model in classified.get(category, []):
+            qualified_categories.setdefault(route(model), set()).add(category)
+    for model in classified["reasoning"] + classified["code-gen"]:
+        if model.get("code_family") is not None and "completion" in set(
+            model.get("capabilities") or ()
+        ):
+            qualified_categories.setdefault(route(model), set()).add("code-gen")
+
     if not classified["vision"]:
         logger.warning(
             "No vision-capable local models found; observer role will not have a local model"
@@ -943,6 +957,33 @@ def resolve_roles_from_list(
                 if required_solo_caps.issubset(caps):
                     solo_candidates.append(model)
     classified["solo"] = sorted(solo_candidates, key=_density_sort_key, reverse=True)
+    for model in classified["solo"]:
+        qualified_categories.setdefault(route(model), set()).add("solo")
+
+    # Broaden the map for explicit override anchoring: an override is a
+    # loaded-set choice, so a tools-capable code-gen model can also serve the
+    # lightweight/vision roles even when the profile's size ranking would not
+    # normally select it. This map is never used for ordinary role ranking.
+    anchor_models = {}
+    for category in ("reasoning", "code-gen", "lightweight", "vision", "audio"):
+        for model in classified.get(category, []):
+            anchor_models.setdefault(route(model), model)
+    for model_route, model in anchor_models.items():
+        details = get_cached_model_details(
+            model["name"], model.get("provider", "ollama")
+        )
+        caps = set(details.get("capabilities") or model.get("capabilities") or ())
+        categories = qualified_categories.setdefault(model_route, set())
+        if "tools" in caps:
+            categories.add("lightweight")
+        if {"thinking", "tools"}.issubset(caps):
+            categories.add("reasoning")
+        if {"tools", "vision"}.issubset(caps):
+            categories.add("vision")
+        if {"completion", "thinking", "tools", "vision"}.issubset(caps):
+            categories.add("solo")
+        if model.get("code_family") is not None and "completion" in caps:
+            categories.add("code-gen")
 
     _apply_profile_policy(
         classified, models, profile, min_reasoning_embedding=min_reasoning_embedding
@@ -1188,6 +1229,10 @@ def resolve_roles_from_list(
                         "audio",
                         "solo",
                     )
+                },
+                "qualified_categories": {
+                    route_name: sorted(categories)
+                    for route_name, categories in qualified_categories.items()
                 },
                 "speech_services": speech_service_routes(models),
             }

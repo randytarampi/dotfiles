@@ -343,6 +343,77 @@ def test_chains_are_ordered_bounded_and_best_first():
     assert chains["librarian"] == "omlx/inkling-2-mini"
 
 
+def test_local_override_anchors_every_qualified_category():
+    registry = {
+        "presets": {
+            "local": {
+                "orchestrator": {"model": "_local:code-gen"},
+                "oracle": {"model": "_local:reasoning"},
+                "designer": {"model": "_local:code-gen"},
+                "observer": {"model": "_local:vision"},
+            }
+        }
+    }
+    categories = {
+        "code-gen": "omlx/mellum-2-instruct",
+        "reasoning": "omlx/mellum-2-thinking",
+        "vision": "omlx/lfm3-omni",
+    }
+    roles = tier_registry.materialize_role_models(
+        registry,
+        "local",
+        categories,
+        ["observer=omlx/qwen4"],
+        servable_routes={
+            "omlx/qwen4",
+            "omlx/mellum-2-instruct",
+            "omlx/mellum-2-thinking",
+            "omlx/lfm3-omni",
+        },
+        qualified_categories={"omlx/qwen4": ["code-gen", "reasoning", "vision"]},
+        reuse_local_overrides=True,
+    )
+    assert roles == {
+        "orchestrator": "omlx/qwen4",
+        "oracle": "omlx/qwen4",
+        "designer": "omlx/qwen4",
+        "observer": "omlx/qwen4",
+    }
+    protected = tier_registry.materialize_role_models(
+        registry,
+        "local",
+        categories,
+        ["observer=omlx/qwen4"],
+        servable_routes={
+            "omlx/qwen4",
+            "omlx/mellum-2-instruct",
+            "omlx/mellum-2-thinking",
+            "omlx/lfm3-omni",
+        },
+        qualified_categories={"omlx/qwen4": ["code-gen", "reasoning", "vision"]},
+        protected_categories={"reasoning"},
+        reuse_local_overrides=True,
+    )
+    assert protected["oracle"] == "omlx/mellum-2-thinking"
+    assert protected["orchestrator"] == "omlx/qwen4"
+    unanchored = tier_registry.materialize_role_models(
+        registry,
+        "local",
+        categories,
+        ["observer=omlx/qwen4"],
+        servable_routes={
+            "omlx/qwen4",
+            "omlx/mellum-2-instruct",
+            "omlx/mellum-2-thinking",
+            "omlx/lfm3-omni",
+        },
+        qualified_categories={"omlx/qwen4": ["code-gen", "reasoning", "vision"]},
+        reuse_local_overrides=False,
+    )
+    assert unanchored["orchestrator"] == "omlx/mellum-2-instruct"
+    assert unanchored["observer"] == "omlx/qwen4"
+
+
 def test_unservable_local_override_degrades_to_the_ranked_winner():
     chains = tier_registry.build_role_model_chains(
         REGISTRY,

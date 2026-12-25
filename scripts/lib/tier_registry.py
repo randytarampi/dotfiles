@@ -159,6 +159,9 @@ def materialize_role_models(
     category_models: Dict[str, str],
     role_overrides: Optional[List[str]] = None,
     servable_routes: Optional[set] = None,
+    qualified_categories: Optional[Dict[str, List[str]]] = None,
+    protected_categories: Optional[set] = None,
+    reuse_local_overrides: bool = False,
 ) -> Dict[str, str]:
     """Resolve every role of one preset to a model reference.
 
@@ -177,6 +180,44 @@ def materialize_role_models(
     """
     from local_engines import is_local_provider_ref
     from tier_resolve import resolve_local_hint
+
+    if (
+        reuse_local_overrides
+        and qualified_categories
+        and servable_routes
+        and uses_local_placeholders(registry, tier)
+    ):
+        expanded = dict(category_models)
+        protected = set(protected_categories or ())
+        preset_categories = {
+            category
+            for role_config in get_preset(registry, tier).values()
+            if isinstance(role_config, dict)
+            for category in [collect_placeholder_categories(role_config.get("model"))]
+            if category
+        }
+        for override in filter_role_overrides(role_overrides or [], tier):
+            _, _, model = _parse_role_override(override)
+            if not is_local_provider_ref(model):
+                continue
+            resolved = resolve_local_hint(model, servable_routes)
+            if not resolved:
+                continue
+            categories = [
+                category
+                for category in qualified_categories.get(resolved, ())
+                if category in preset_categories and category not in protected
+            ]
+            if not categories:
+                continue
+            for category in categories:
+                expanded[category] = resolved
+            logger.info(
+                "Local override %s anchors categories: %s",
+                resolved,
+                ", ".join(sorted(categories)),
+            )
+        category_models = expanded
 
     role_models = {}
     preset_roles = {}
@@ -230,6 +271,9 @@ def build_role_model_chains(
     category_models: Dict[str, str],
     role_overrides: Optional[List[str]] = None,
     servable_routes: Optional[set] = None,
+    qualified_categories: Optional[Dict[str, List[str]]] = None,
+    protected_categories: Optional[set] = None,
+    reuse_local_overrides: bool = False,
 ) -> Dict[str, Any]:
     """Return ``{role: model-or-chain}`` for one local preset.
 
@@ -247,6 +291,9 @@ def build_role_model_chains(
         category_models,
         role_overrides,
         servable_routes=servable_routes,
+        qualified_categories=qualified_categories,
+        protected_categories=protected_categories,
+        reuse_local_overrides=reuse_local_overrides,
     )
     preset = get_preset(registry, tier)
     chains = {}

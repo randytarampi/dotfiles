@@ -31,8 +31,10 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # gate for the gated direct-local speech route when the gateway serves none (#451).
 # 2026-12-15: added the commented, empty DOTFILES_CODEX_ROOT_MODEL override for
 # the gateway-routed Codex root; empty preserves repair-only behaviour (#216).
+# 2026-12-25: added the commented, default-on DOTFILES_REUSE_LOCAL_OVERRIDES
+# gate for local override anchor expansion.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "956d6841a67eb2455dbe8baf11f959de5bd22e0e178347273d3bad6fe2e7b858"
+    "8b87a2599ab2cc34db58bfad00f1ee5b65f27c74b50b1d79d4523fd59acc806b"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 
