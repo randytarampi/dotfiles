@@ -76,6 +76,7 @@ from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap
 )
 from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
     get_model_details,
+    servable_local_routes,
 )
 from local_engines import (  # noqa: E402 -- local import follows bootstrap.
     LOCAL_ENGINES,
@@ -1001,6 +1002,7 @@ def main():
         resolution_preset if local_preset else preset,
         category_models,
         effective_overrides,
+        servable_routes=servable_local_routes(local_models) if local_models else None,
     )
     if preset in DYNAMIC_FREE_PRESETS and dynamic_audit:
         role_models = {

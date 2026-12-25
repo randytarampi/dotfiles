@@ -462,6 +462,102 @@ def _model_identity(model_name):
     return family, params, markers
 
 
+def _record_dedupe_keys(model):
+    """Return the served/canonical alias keys that identify one record.
+
+    oMLX serves aliases only, while ``/v1/models/status`` also reports the
+    canonical checkpoint id. A pool must never carry both an alias and its
+    canonical form, so the merge compares these keys in addition to
+    :func:`_model_identity` (which cannot match an alias: ``qwen4`` has no size
+    token and no ``a3b`` marker, while ``Qwen4-35B-A3B-4bit`` has both).
+    """
+    keys = set()
+    for field, prefix in (
+        ("name", "name"),
+        ("canonical_model", "canonical"),
+        ("model_alias", "alias"),
+    ):
+        value = model.get(field)
+        if isinstance(value, str) and value:
+            keys.add((prefix, value.lower()))
+    return keys
+
+
+def _record_equivalence_identities(model):
+    """Return the comparable identities of one engine record.
+
+    Equivalence follows the checkpoint, not the served spelling. An alias such
+    as ``lfm3-omni`` carries no size token, so its own identity is
+    ``("lfm3", 0, {"omni"})`` and can never match ``lfm3-omni:2b-mxfp8`` or the
+    canonical ``LFM3-Omni-2B-MLX-8bit`` — both of which normalize to
+    ``("lfm3", 2, {"omni"})``. The record's ``canonical_model`` (and
+    ``model_alias``, when the engine reports one distinct from the served
+    name) therefore participates too.
+
+    Only identities with a size token are returned: a nameless-size identity
+    is not evidence of checkpoint equivalence, and matching on it would merge
+    distinct models.
+    """
+    identities = set()
+    for field in ("name", "canonical_model", "model_alias"):
+        value = model.get(field)
+        if not isinstance(value, str) or not value:
+            continue
+        identity = _model_identity(value)
+        if identity[1]:
+            identities.add(identity)
+    return identities
+
+
+def engine_equivalent_names(provider_pools):
+    """Return lower-priority model names that a higher-priority engine replaces.
+
+    The returned names are the ``equivalent_ollama_names`` recorded by
+    :func:`merge_local_pools`. Consumers that enumerate engines independently
+    (the LiteLLM catalogue) use this to publish the oMLX checkpoint only, so
+    removing the local Ollama copy leaves no dead gateway alias behind.
+    """
+
+    # Copy the records: merge_local_pools annotates candidates with
+    # ``equivalent_ollama_names``, and a caller must not receive that mutation
+    # (nor should a stale annotation from an earlier merge influence this one).
+    def _record(model, provider):
+        if isinstance(model, dict):
+            return {
+                key: value
+                for key, value in model.items()
+                if key != "equivalent_ollama_names"
+            }
+        if isinstance(model, str):
+            return {"name": model, "provider": provider}
+        return None
+
+    pools = [
+        (
+            provider,
+            [
+                record
+                for model in models
+                if (record := _record(model, provider)) is not None
+            ],
+        )
+        for provider, models in provider_pools
+    ]
+    ollama_models = next(
+        (models for provider, models in pools if provider == "ollama"), []
+    )
+    other_pools = [
+        (provider, models) for provider, models in pools if provider != "ollama"
+    ]
+    merged = merge_local_pools(ollama_models, other_pools)
+    return {
+        name
+        for model in merged
+        for name in (model.get("equivalent_ollama_names") or [])
+        if isinstance(name, str) and name
+    }
+
+
 def merge_local_pools(ollama_models, provider_pools):
     """Merge already-captured engine pools with oMLX-first equivalence.
 
@@ -469,39 +565,70 @@ def merge_local_pools(ollama_models, provider_pools):
     default discovery path lives in :func:`merged_local_pool`; onboarding
     captures typed discovery once and reuses this identical merge so the
     observed pool and the production pool cannot diverge.
+
+    A record is engine-equivalent to an Ollama entry when an exact served name
+    collides **or** any of its checkpoint identities matches (see
+    :func:`_record_equivalence_identities`). The oMLX entry replaces the Ollama
+    one and records the dropped Ollama name in ``equivalent_ollama_names`` so
+    capability enrichment can still consult Ollama-only metadata.
     """
     models = list(ollama_models)
     ollama_identities = {
         _model_identity(model["name"]): model["name"] for model in models
     }
+    ollama_names = set(ollama_identities.values())
+    seen_keys = set()
     for provider, engine_models in provider_pools:
         for model in engine_models:
-            identity = _model_identity(model.get("name", ""))
-            if model.get("name") in ollama_identities.values() or (
-                identity[1] and identity in ollama_identities
-            ):
+            # Only alias/canonical keys dedupe here: an exact name collision
+            # with an Ollama entry is the engine-equivalence case handled
+            # below, where the oMLX entry deliberately replaces it.
+            record_keys = {
+                key for key in _record_dedupe_keys(model) if key[0] != "name"
+            }
+            if record_keys & seen_keys:
+                logger.info(
+                    "Local model duplicate for %s; keeping the earlier %s entry",
+                    model.get("name"),
+                    provider,
+                )
+                continue
+            identities = _record_equivalence_identities(model)
+            matched = identities & set(ollama_identities)
+            name_collides = model.get("name") in ollama_names
+            if name_collides or matched:
                 ollama_match = next(
                     (
                         item
                         for item in models
-                        if item.get("name") in ollama_identities.values()
+                        if item.get("name") in ollama_names
                         and (
                             item.get("name") == model.get("name")
-                            or _model_identity(item.get("name", "")) == identity
+                            or _model_identity(item.get("name", "")) in matched
                         )
                     ),
                     None,
                 )
                 if ollama_match is not None:
                     equivalent_name = ollama_match["name"]
-                elif model.get("name") in ollama_identities.values():
+                elif name_collides:
                     equivalent_name = model["name"]
                 else:
-                    equivalent_name = ollama_identities.get(identity)
+                    equivalent_name = next(
+                        (
+                            ollama_identities[identity]
+                            for identity in sorted(matched, key=str)
+                        ),
+                        None,
+                    )
+                # Drop every Ollama entry this record replaces: the exact
+                # served name, plus each matched checkpoint identity.
+                replaced = set(matched) | {_model_identity(model.get("name", ""))}
                 models[:] = [
                     item
                     for item in models
-                    if _model_identity(item.get("name", "")) != identity
+                    if _model_identity(item.get("name", "")) not in replaced
+                    and item.get("name") != model.get("name")
                 ]
                 if equivalent_name:
                     equivalents = model.setdefault("equivalent_ollama_names", [])
@@ -516,6 +643,7 @@ def merge_local_pools(ollama_models, provider_pools):
                 )
             else:
                 models.append(model)
+            seen_keys |= record_keys
     return models
 
 
@@ -573,6 +701,19 @@ def resolve_engine(provider):
     that probe mixed provider namespaces stay log-clean.
     """
     return LOCAL_ENGINES.get(provider)
+
+
+def is_local_provider_ref(model_ref):
+    """True when a model reference names a configured local engine.
+
+    Used to decide whether an explicit operator override is subject to local
+    alias resolution: ``omlx/qwen4`` and ``ollama/gemma4:12b`` are local,
+    ``openai/gpt-6-luna`` is not.
+    """
+    if not isinstance(model_ref, str) or "/" not in model_ref:
+        return False
+    provider = model_ref.split("/", 1)[0].strip().lower()
+    return resolve_engine(provider) is not None
 
 
 def local_endpoint_for(provider, protocol):

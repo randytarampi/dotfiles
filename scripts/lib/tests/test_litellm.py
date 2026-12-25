@@ -1765,7 +1765,10 @@ def test_service_lane_rates_and_gate_off_render(monkeypatch):
     assert unset == head_fixture
 
 
-def test_bare_alias_ambiguity_is_removed_in_either_provider_order(monkeypatch):
+def test_engine_equivalent_ollama_alias_leaves_omlx_bare_alias(monkeypatch):
+    # oMLX's exact-name collision replaces the Ollama copy. The bare alias is
+    # then unambiguous: it resolves to the oMLX wire, and no dead
+    # ``ollama/same`` alias is published.
     monkeypatch.setattr(litellm_config, "iter_engine_models", lambda provider: ["same"])
     monkeypatch.setattr(litellm_config, "list_cloud_ollama_models", lambda: [])
     monkeypatch.setattr(
@@ -1781,8 +1784,8 @@ def test_bare_alias_ambiguity_is_removed_in_either_provider_order(monkeypatch):
         monkeypatch.setattr(litellm_config, "active_engines", lambda order=order: order)
         entries = litellm_config.compute_model_list({"UNRELATED": ""})
         aliases = {entry["model_name"] for entry in entries}
-        assert {"ollama/same", "omlx/same"} <= aliases
-        assert "same" not in aliases
+        assert {"omlx/same", "same"} <= aliases
+        assert "ollama/same" not in aliases
         generated.append(entries)
     assert generated[0] == generated[1]
 

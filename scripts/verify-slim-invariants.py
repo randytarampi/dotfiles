@@ -109,6 +109,20 @@ def _model(cfg):
     return cfg.get("model") if isinstance(cfg, dict) else None
 
 
+def _model_head(value):
+    """Return the primary of an ordered OMO-Slim model array.
+
+    A local preset may carry ``model`` as an ordered array so the runtime can
+    advance on failure; the *primary* is its first entry. Strings pass through
+    unchanged, and ``{id, variant}`` entries resolve to their id.
+    """
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if isinstance(value, dict):
+        return value.get("id")
+    return value
+
+
 def _variant(cfg):
     return cfg.get("variant") if isinstance(cfg, dict) else None
 
@@ -120,8 +134,8 @@ def _role_primary(presets, council_presets, tier, role):
     (presets.<tier>.council.model). For other roles it is presets.<tier>.<role>.model.
     """
     if role == "council":
-        return _model(presets.get(tier, {}).get("council"))
-    return _model(presets.get(tier, {}).get(role))
+        return _model_head(_model(presets.get(tier, {}).get("council")))
+    return _model_head(_model(presets.get(tier, {}).get(role)))
 
 
 def _council_members(council_presets, tier):
@@ -161,6 +175,13 @@ def _iter_model_values(value, path=""):
             child_path = f"{path}.{key}" if path else key
             if key == "model" and isinstance(child, str):
                 yield child_path, child
+            elif key == "model" and isinstance(child, list):
+                # An ordered local chain is still an admission decision: every
+                # servable entry must name a known provider and model.
+                for index, entry in enumerate(child):
+                    name = _model_head(entry)
+                    if isinstance(name, str):
+                        yield f"{child_path}[{index}]", name
             else:
                 yield from _iter_model_values(child, child_path)
     elif isinstance(value, list):
@@ -585,7 +606,7 @@ def main():
             continue
 
         members = _council_members(council_presets, tier)
-        synth = _model(presets.get(tier, {}).get("council"))
+        synth = _model_head(_model(presets.get(tier, {}).get("council")))
         if synth:
             members_with_synth = members | {synth}
         else:

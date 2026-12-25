@@ -11,7 +11,7 @@ OpenCode voice support is provided by [`@renjfk/opencode-voice`](https://github.
 - **TUI-only**: The plugin only hooks into the TUI, not the desktop app or VSCode extension
 - **Configured in `cli.json`** (OpenCode v2's global TUI-client-only plugin file): written by `configure-opencode-voice.py`; the manifest-driven spec lives in `cli_plugins` in `configs/opencode/opencode-plugins.json`, and tier options are attached by the writer
 - **Tier-aware**: Voice LLM endpoint and STT backend are selected based on the active preset
-- **Gateway-first speech**: When `DOTFILES_USE_LITELLM_PROXY=1` and the gateway serves an audio model, STT uses the LiteLLM route (`omlx/Qwen3-ASR-1.7B-8bit` on this host) with the scoped client key. Direct oMLX/Ollama and OpenAI Whisper are fallbacks used only when proxying is disabled or no served audio route exists. Paseo and Open WebUI are gateway-first; when the gateway serves no speech route, complete evidence (fetched served inventory and generated-config ledger) plus `DOTFILES_USE_DIRECT_MEDIA_FALLBACK=1` selects the qualified direct oMLX route with the engine key, while the default gate of `0` refuses and names the gate. Errors, unknown inventories and unreachable engines never authorise that fallback (see [#451](https://github.com/randytarampi/dotfiles/issues/451)). OpenCode voice TTS remains local Piper because the plugin ignores HTTP TTS.
+- **Gateway-first speech**: When `DOTFILES_USE_LITELLM_PROXY=1` and the gateway serves an audio model, STT uses the LiteLLM route (`omlx/cohere-transcribe` on this host) with the scoped client key. Direct oMLX/Ollama and OpenAI Whisper are fallbacks used only when proxying is disabled or no served audio route exists. Paseo and Open WebUI are gateway-first; when the gateway serves no speech route, complete evidence (fetched served inventory and generated-config ledger) plus `DOTFILES_USE_DIRECT_MEDIA_FALLBACK=1` selects the qualified direct oMLX route with the engine key, while the default gate of `0` refuses and names the gate. Errors, unknown inventories and unreachable engines never authorise that fallback (see [#451](https://github.com/randytarampi/dotfiles/issues/451)). OpenCode voice TTS remains local Piper because the plugin ignores HTTP TTS.
 
 ---
 
@@ -30,8 +30,8 @@ Gateway-first routing applies before the backend column below: when proxy mode i
 
 | Tier | Voice LLM | STT Backend |
 |------|-----------|-------------|
-| **local** | Best local Ollama/oMLX model (auto-detected) | whisper-cli (local), oMLX audio STT when available |
-| **local-solo** | Best local Ollama/oMLX model (auto-detected) | whisper-cli (local), oMLX audio STT when available |
+| **local** | Best local Ollama/oMLX model (auto-detected) | oMLX `cohere-transcribe` when served, else `qwen3-asr`; whisper-cli (local) otherwise |
+| **local-solo** | Best local Ollama/oMLX model (auto-detected) | oMLX `cohere-transcribe` when served, else `qwen3-asr`; whisper-cli (local) otherwise |
 | **pro** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
 | **pro-plus** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
 | **pro-plus-anthropic** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
@@ -46,7 +46,7 @@ Gateway-first routing applies before the backend column below: when proxy mode i
 
 **Meridian detection**: `is_meridian_configured()` from `constants.py` controls Meridian routing for voice. If it returns true, the Anthropic tier uses Meridian as the voice LLM endpoint. Otherwise it falls back to direct Anthropic API.
 
-**Cloud STT upgrade**: In gateway mode, discovery resolves the served `audio_stt` alias through LiteLLM (for example `omlx/Qwen3-ASR-1.7B-8bit`) and writes `sttEndpoint`/`sttModel`/`sttApiKeyEnv` for that route. If no gateway audio route is available, the configurator falls back to the direct oMLX route when the scoped gateway credential is present, then to OpenAI `/v1/audio/transcriptions` or local whisper for tiers that request them.
+**Cloud STT upgrade**: In gateway mode, discovery resolves the served `audio_stt` alias through LiteLLM (for example `omlx/cohere-transcribe`, with `qwen3-asr` as the ordered fallback) and writes `sttEndpoint`/`sttModel`/`sttApiKeyEnv` for that route. If no gateway audio route is available, the configurator falls back to the direct oMLX route when the scoped gateway credential is present, then to OpenAI `/v1/audio/transcriptions` or local whisper for tiers that request them.
 
 **Local voice model selection**: Cleanup/normalization candidates come from both local Ollama and oMLX discovery, with a resident oMLX completion model preferred; speech services are never cleanup candidates. The hearing bucket and the media route report are not cleanup sources; see [media.md](media.md). Cloud tiers respect `DOTFILES_USE_LOCAL_OLLAMA` (default: true) to control whether local models replace the cloud LLM endpoint.
 
@@ -92,6 +92,12 @@ These are installed by `run_onchange_07-install-opencode-plugins.sh.tmpl` (gated
 | WebUI TTS voice | `DOTFILES_VOICE_TTS_VOICE` | `serena` | Named speaker, passed verbatim to local model |
 
 Piper voice URL is constructed from components: `en_US-lessac-high` → `en/en_US/lessac/high/en_US-lessac-high.onnx`
+
+### Local ASR and cleanup-model aliases
+
+oMLX serves speech models under aliases. STT candidates are ranked by the curated preference `cohere-transcribe` → `qwen3-asr` (`ai_models.LOCAL_MODALITY_PREFERENCES`) before route qualification, so the alias this repository standardizes on wins on merit rather than because a model happens to be pinned or discovered first. A canonical reference such as `Qwen3-ASR-1.7B-8bit` still resolves to its served alias through `scripts/lib/omlx.py`, so an older override keeps working.
+
+The voice cleanup LLM follows the same alias contract: it resolves through the local role pool, and the shared pool merge (oMLX wins engine-equivalent collisions, alias and canonical identity are deduplicated) is what moves it onto the oMLX `lfm3-omni` alias once Ollama's `lfm3-omni:2b-mxfp8` copy is gone. Nothing here selects a speech model that discovery did not return: a model on an unmounted volume cannot be configured, only recovered at runtime by the local preset's ordered `model` chains (see [oMLX](omlx.md)).
 
 ---
 

@@ -40,6 +40,7 @@ from local_engines import (
     active_engines,
     audio_models,
     iter_engine_discovery,
+    iter_engine_models,
     local_endpoint_for,
 )
 import speech_routes as _speech_routes
@@ -63,9 +64,21 @@ AUDIO_OWNED_FIELDS = {
 }
 AUDIO_STATE_PATH = "~/.local/share/openwebui/data/managed-audio.json"
 EMBEDDING_STATE_PATH = "~/.local/share/openwebui/data/managed-embedding.json"
+# Aliases are the contract. oMLX serves the embedding model under the
+# ``embeddinggemma-2`` alias on its OpenAI-compatible endpoint; the Ollama
+# copy (``embeddinggemma-2:740m-mxfp8``) stays as an explicit fallback for a
+# host where oMLX is absent, disabled or does not serve the alias.
+EMBEDDING_OMLX_MODEL = "embeddinggemma-2"
 EMBEDDING_MODEL = "embeddinggemma-2:740m-mxfp8"
+EMBEDDING_GATEWAY_ALIAS = f"omlx/{EMBEDDING_OMLX_MODEL}"
 EMBEDDING_OUTPUT_DIMS = 768
 EMBEDDING_OLLAMA_URL = constants.get_ollama_local_base_url()
+# Namespaced gateway aliases this module reconciles (alias-first order).
+EMBEDDING_ROUTE_ALIASES = (
+    EMBEDDING_GATEWAY_ALIAS,
+    f"ollama/{EMBEDDING_OMLX_MODEL}",
+    f"ollama/{EMBEDDING_MODEL}",
+)
 LITELLM_OPENWEBUI_KEY_PATH = "~/.local/share/litellm/clients/openwebui.key"
 
 
@@ -106,12 +119,12 @@ def _litellm_endpoint():
 def _gateway_embedding_alias(fetch=None, endpoint=None, key_value=None):
     """Resolve the served namespaced alias for the managed embedding model.
 
-    Reads the REAL served gateway inventory once per render; the alias must
-    exist as ``ollama/<EMBEDDING_MODEL>`` (the canonical namespaced alias every
-    modality emits). A guessed alias cannot establish qualification, so an
-    unresolvable inventory or a missing alias returns None and the caller
-    degrades to the honest unavailable/preserve record. Values are never
-    persisted; the key value is a wire-time read only.
+    Reads the REAL served gateway inventory once per render. The oMLX alias
+    ``omlx/embeddinggemma-2`` is preferred; the Ollama namespaced aliases stay
+    accepted so an older catalogue keeps working. A guessed alias cannot
+    establish qualification, so an unresolvable inventory or a missing alias
+    returns None and the caller degrades to the honest unavailable/preserve
+    record. Values are never persisted; the key value is a wire-time read only.
     """
     from route_probes import fetch_gateway_models
 
@@ -121,9 +134,9 @@ def _gateway_embedding_alias(fetch=None, endpoint=None, key_value=None):
     inventory = fetch(resolved_endpoint, resolved_key)
     if not inventory:
         return None
-    candidate = f"ollama/{EMBEDDING_MODEL}"
-    if candidate in inventory:
-        return candidate
+    for candidate in EMBEDDING_ROUTE_ALIASES:
+        if candidate in inventory:
+            return candidate
     return None
 
 
@@ -1330,6 +1343,121 @@ def _persist_embedding_selection(selection):
     _write_embedding_state(state)
 
 
+def _direct_omlx_embedding_settings(probe_routes, selection_records):
+    """Build owned embedding settings on the direct oMLX route, or None.
+
+    oMLX serves the embedding alias ``embeddinggemma-2`` on its
+    OpenAI-compatible endpoint; the WebUI payload therefore uses the ``openai``
+    engine against that endpoint instead of the Ollama native collection. The
+    route is only emitted when the alias is served AND the vector width is
+    measured (or previously measured and still fresh) at the managed 768, so a
+    representation change can never be applied on an assumption. Returning None
+    keeps the caller on the Ollama fallback.
+    """
+    if "omlx" in _disabled() or "omlx" not in active_engines():
+        return None
+    endpoint = local_endpoint_for("omlx", "openai")
+    if endpoint is None:
+        return None
+    try:
+        served = {
+            item.get("name")
+            for item in iter_engine_models("omlx")
+            if isinstance(item, dict)
+        }
+    except Exception:
+        return None
+    if EMBEDDING_OMLX_MODEL not in served:
+        return None
+    key_reference = endpoint[1] or "OMLX_API_KEY"
+    key_value = os.environ.get(key_reference, "").strip() or None
+    from route_probes import probe_embeddings
+
+    candidates, qualification_reasons = _qualify_candidates(
+        [("omlx", EMBEDDING_OMLX_MODEL, Qualification.DISCOVERED)],
+        Operation.EMBEDDING,
+        endpoint[0],
+        key_reference,
+        probe_embeddings,
+        full_probe=probe_routes,
+        key_value=key_value,
+    )
+    if not candidates:
+        return None
+    evidence = qualification_reasons.get(("omlx", EMBEDDING_OMLX_MODEL), {})
+    measured = evidence.get("output_dims")
+    if measured != EMBEDDING_OUTPUT_DIMS:
+        import logger
+
+        logger.info(
+            "oMLX embedding route not adopted: served width %s is not the "
+            "managed representation width %s (probe the route to measure it)",
+            measured,
+            EMBEDDING_OUTPUT_DIMS,
+        )
+        return None
+    qualification = candidates[0][2]
+    selection = select(
+        Operation.EMBEDDING,
+        [("omlx", EMBEDDING_OMLX_MODEL, qualification)],
+        preference=[("omlx", EMBEDDING_OMLX_MODEL)],
+    )
+    route = resolve_transport(
+        "direct",
+        selection.qualification,
+        endpoint=endpoint[0],
+        wire_model=selection.model,
+        direct=DirectRoute(
+            endpoint=endpoint[0],
+            wire_model=selection.model,
+            key_reference=key_reference,
+            credential_required=False,
+            credential_present=bool(key_value),
+        ),
+        operation=Operation.EMBEDDING,
+    )
+    locator = ServiceLocator(selection, route)
+    if selection.provider is None or route.transport == Transport.UNAVAILABLE:
+        if selection_records is not None:
+            selection_records["_unavailable"] = {
+                **_locator_provenance(locator),
+                "qualification": Qualification.UNAVAILABLE.value,
+                "reason": evidence.get("reason") or selection.reason,
+            }
+        return None
+    rendered = {
+        "provider": selection.provider,
+        "model": selection.model,
+        "transport": route.transport,
+        "endpoint": route.endpoint,
+        "wire_model": route.wire_model,
+    }
+    assert_renders_from(locator, rendered)
+    provenance = {
+        **_locator_provenance(locator),
+        "reason": evidence.get("reason") or selection.reason,
+    }
+    if evidence.get("route_evidence"):
+        provenance["route_evidence"] = evidence["route_evidence"]
+    provenance["output_dims"] = measured
+    if selection_records is not None:
+        selection_records["embedding"] = provenance
+    return {
+        "RAG_EMBEDDING_ENGINE": "openai",
+        "RAG_EMBEDDING_MODEL": rendered["wire_model"],
+        "openai_config": {"url": rendered["endpoint"]},
+        "output_dims": measured,
+        "_served_dims": measured,
+        "_key_reference": key_reference,
+        # oMLX on loopback may run with ``skip_api_key_verification=true``, a
+        # supported keyless deployment: the transport is resolved as
+        # credential-optional, so the reconciler must not refuse a host that
+        # has no engine key.
+        "_credential_required": False,
+        SELECTION_PROVENANCE_KEY: provenance,
+    }
+
+
 def _desired_embedding_settings(probe_routes=False, selection_records=None):
     selection_records = selection_records if selection_records is not None else {}
     if constants.get_litellm_proxy_mode():
@@ -1458,6 +1586,13 @@ def _desired_embedding_settings(probe_routes=False, selection_records=None):
             "_served_dims": evidence_record.get("output_dims"),
             SELECTION_PROVENANCE_KEY: provenance,
         }
+    # Alias-first: oMLX serves ``embeddinggemma-2`` on its OpenAI-compatible
+    # endpoint and wins over the Ollama native collection. Ollama remains the
+    # explicit fallback below when oMLX is absent, disabled, does not serve the
+    # alias, or cannot prove the managed vector width.
+    omlx_settings = _direct_omlx_embedding_settings(probe_routes, selection_records)
+    if omlx_settings is not None:
+        return omlx_settings
     previous_state = _read_embedding_state()
     projection = previous_state.get("projection", {})
     owned = projection.get("owned", {}) if isinstance(projection, dict) else {}
@@ -2772,29 +2907,61 @@ def _embedding_route_parity_conclusive(evidence, source_identity, client, wanted
     return True
 
 
-def _reconcile_embedding_gateway(client, state, current, wanted, logger):
-    """Reconcile the managed embedding model through a gateway route (R6.7).
+def _embedding_route_key(reference):
+    """Resolve the wire credential for a managed embedding route.
 
-    The alias and route URL arrive rendered against the SERVED gateway
-    inventory; only the canonical namespaced alias of the managed model is
-    reconciled here — any other alias is refused. The frozen acknowledgement
-    machinery applies to the engine switch (the extended schema carries the
-    new engine identity); nothing is written without it. OpenAI settings are
-    never owned: the key is resolved from the scoped reference at write time,
-    compared at readback without persisting, and only this explicit
-    engine-openai payload is written. The preserved Ollama route stays in the
-    projection for gate-off restoration, and parity is recorded honestly —
+    The gateway route reads the scoped LiteLLM WebUI key file; the direct oMLX
+    route reads its engine key from the environment. The value is a read-time
+    input and is never persisted.
+    """
+    if not reference or reference == LITELLM_OPENWEBUI_KEY_PATH:
+        return _litellm_key_value()
+    return os.environ.get(reference, "").strip() or None
+
+
+def _embedding_route_credential(reference, credential_required=True):
+    """Return ``(key_value, resolved)`` for a managed embedding route.
+
+    ``resolved`` is False only when the route *requires* a credential and none
+    could be read — the gateway route always does, so a missing scoped LiteLLM
+    key still refuses. A credential-optional route (direct oMLX on loopback,
+    which may run with ``skip_api_key_verification=true``) falls back to the
+    ``none`` placeholder the local modality catalogue already uses for keyless
+    OpenAI-compatible upstreams: Open WebUI's ``openai`` engine refuses an empty
+    key, and oMLX ignores the value when verification is off.
+    """
+    key_value = _embedding_route_key(reference)
+    if key_value:
+        return key_value, True
+    if credential_required:
+        return None, False
+    return "none", True
+
+
+def _reconcile_embedding_gateway(client, state, current, wanted, logger):
+    """Reconcile the managed embedding model over an OpenAI-compatible route.
+
+    The alias and route URL arrive rendered against the SERVED inventory; only
+    a managed embedding alias is reconciled here — any other alias is refused.
+    Two managed routes exist: the LiteLLM gateway alias and the direct oMLX
+    OpenAI-compatible endpoint, both selected alias-first. The frozen
+    acknowledgement machinery applies to the engine switch (the extended
+    schema carries the new engine identity); nothing is written without it.
+    OpenAI settings are never owned: the key is resolved from the route's
+    reference at write time, compared at readback without persisting, and only
+    this explicit engine-openai payload is written. The preserved Ollama route
+    stays in the projection for restoration, and parity is recorded honestly —
     affirmative only when the injectable machinery proves it.
     """
     alias = wanted.get("RAG_EMBEDDING_MODEL")
     route_url = (wanted.get("openai_config") or {}).get("url")
-    canonical = f"ollama/{EMBEDDING_MODEL}"
-    if alias != canonical or not route_url:
+    key_reference = wanted.get("_key_reference") or LITELLM_OPENWEBUI_KEY_PATH
+    if alias not in EMBEDDING_ROUTE_ALIASES or not route_url:
         logger.error(
-            "Refusing Open WebUI embedding gateway alias %r; only the managed "
-            "model alias %s is reconciled through the gateway route",
+            "Refusing Open WebUI embedding alias %r; only a managed embedding "
+            "alias (%s) is reconciled over an OpenAI-compatible route",
             alias,
-            canonical,
+            ", ".join(EMBEDDING_ROUTE_ALIASES),
         )
         return {"status": "refused", "applied": False, "verified": False}
     projection = state.get("projection")
@@ -2843,11 +3010,14 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
                 _embedding_state_path(),
             )
             return {"status": "refused", "applied": False, "verified": False}
-    key_value = _litellm_key_value()
-    if not key_value:
+    key_value, credential_resolved = _embedding_route_credential(
+        key_reference, wanted.get("_credential_required", True)
+    )
+    if not credential_resolved:
         logger.error(
-            "Refusing Open WebUI gateway embedding; the scoped key reference "
-            "is unresolved"
+            "Refusing Open WebUI embedding route; the required key reference "
+            "%s is unresolved",
+            key_reference,
         )
         return {"status": "refused", "applied": False, "verified": False}
     served_dims = wanted.get("_served_dims")
@@ -2865,9 +3035,11 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         recorded_engine == "openai"
         and (prewrite.get("openai_config") or {}).get("key") == key_value
     ):
-        # Already-managed gateway route with a matching effective
-        # configuration: no-op. Repeated applies and key refreshes must never
-        # rewrite the original restoration baseline.
+        # Already-managed route with a matching effective configuration: no-op.
+        # The comparison uses the resolved credential, so a keyless direct
+        # oMLX route compares against the same ``none`` placeholder it wrote.
+        # Repeated applies and key refreshes must never rewrite the original
+        # restoration baseline.
         return {"status": "noop", "applied": False, "verified": False}
     candidate = {
         key: prewrite[key]
@@ -2935,7 +3107,7 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
                 "route": {
                     "engine": "openai",
                     "url": route_url,
-                    "key_reference": LITELLM_OPENWEBUI_KEY_PATH,
+                    "key_reference": key_reference,
                 },
             },
             "embedding_fingerprint": {

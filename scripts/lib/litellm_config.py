@@ -25,9 +25,14 @@ from constants import (
     is_meridian_configured,
 )
 from discover_models import list_cloud_ollama_models
-from ai_models import is_known_unqualified_tts, is_specialized_model_name
+from ai_models import (
+    is_known_unqualified_tts,
+    is_specialized_model_name,
+    preferred_modality_replacements,
+)
 from local_engines import (
     active_engines,
+    engine_equivalent_names,
     iter_engine_models,
     local_endpoint_for,
     _ollama_metadata,
@@ -95,7 +100,12 @@ def classify_free_route(model_id, host, route_source, role):
 
 OPENAI_SERVICE_LANES_ENV = "DOTFILES_USE_OPENAI_SERVICE_LANES"
 LITELLM_SETUP_GATE = "DOTFILES_RUN_LITELLM_SETUP=1"
-OPENAI_SERVICE_LANE_MODELS = {"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna"}
+OPENAI_SERVICE_LANE_MODELS = {
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.3-astra",
+    "gpt-6-luna",
+}
 # 18 November 2026: these two new OpenAI families have authoritative prices
 # including their cache-retention and long-context variants.
 GPT62_OFFICIAL_PRICE_BASES = ("gpt-6.2-sol", "gpt-6.2-astra")
@@ -1339,6 +1349,38 @@ def _modality_endpoint_entries(provider, base_url, key_env, environ):
     return entries
 
 
+def _suppress_modality_predecessors(entries):
+    """Drop a curated predecessor once its replacement alias is served.
+
+    Alias-first publication is not additive: when oMLX serves both
+    ``cohere-transcribe`` and the older ``qwen3-asr`` checkpoint (or both
+    ``jina-reranker`` and ``jina-reranker-v3-mlx``), the catalogue must expose
+    the curated choice only, so selection cannot silently drift back to the
+    predecessor. Suppression is conditional on the replacement actually being
+    present, which keeps an outage from removing the last usable model.
+    """
+    suppressed = preferred_modality_replacements(
+        available_names=[item["model_name"] for item in entries]
+    )
+    if not suppressed:
+        return entries
+    kept, dropped = [], []
+    for item in entries:
+        bare = item["model_name"].rsplit("/", 1)[-1].lower()
+        replacement = suppressed.get(bare)
+        if replacement and bare != replacement.lower():
+            dropped.append((item["model_name"], replacement))
+            continue
+        kept.append(item)
+    for name, replacement in sorted(dropped):
+        logger.info(
+            "Modality predecessor %s suppressed; curated replacement %s is served",
+            name,
+            replacement,
+        )
+    return kept
+
+
 def _modality_entries(environ):
     """Build exact-id aliases for discovered local non-chat models."""
     entries = []
@@ -1346,6 +1388,7 @@ def _modality_entries(environ):
         endpoint = local_endpoint_for(provider, "openai")
         if endpoint is not None:
             entries.extend(_modality_endpoint_entries(provider, *endpoint, environ))
+    entries = _suppress_modality_predecessors(entries)
     names = {}
     for item in entries:
         names.setdefault(item["model_name"].split("/", 1)[1], []).append(item)
@@ -1589,13 +1632,24 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
             f"unsupported DOTFILES_LITELLM_CATALOGUE_SCOPE {scope!r}: expected 'free' or 'full'"
         )
     _include_openrouter_free_twins(environ)
-    for provider in active_engines():
-        models = [
+    providers = active_engines()
+    engine_pools = {provider: _safe_models(provider) for provider in providers}
+    # An oMLX checkpoint replaces its Ollama copy by normalized identity. The
+    # chat catalogue enumerates engines independently, so drop the Ollama
+    # spelling here as well; otherwise removing that model would leave a dead
+    # gateway alias. Modality rows keep their curated fallback semantics.
+    suppressed_ollama = engine_equivalent_names(list(engine_pools.items()))
+    for provider in providers:
+        raw_records = engine_pools.get(provider, [])
+        raw_models = [
             _model_name(model)
-            for model in _safe_models(provider)
+            for model in raw_records
             if not isinstance(model, dict)
             or model.get("model_type") in (None, "llm", "vlm")
         ]
+        models = list(raw_models)
+        if provider == "ollama":
+            models = [name for name in models if name not in suppressed_ollama]
         # Known specialized models are never published as chat candidates.
         # Typed audio/conversion records are already dropped above; this
         # name-level guard covers the untyped production Ollama discovery
@@ -1611,12 +1665,19 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
         # gap is recorded honestly. Bare twins regenerate on the next healthy
         # pass, so a degraded host keeps its namespaced family only.
         if not models:
-            retained = [
-                item
-                for item in previous_entries
-                if isinstance(item, dict)
-                and str(item.get("model_name", "")).startswith(provider + "/")
-            ]
+            # A filtered-empty pool is not a discovery outage: a host with only
+            # specialized/embedding models must not resurrect retired chat
+            # entries from the ledger.
+            retained = []
+            if not raw_records:
+                retained = [
+                    item
+                    for item in previous_entries
+                    if isinstance(item, dict)
+                    and str(item.get("model_name", "")).startswith(provider + "/")
+                    and str(item.get("model_name", "")).rsplit("/", 1)[-1]
+                    not in suppressed_ollama
+                ]
             if retained:
                 last_generation_notes.append(
                     f"{provider}: UNKNOWN local discovery unavailable; "

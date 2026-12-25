@@ -974,6 +974,21 @@ def apply_litellm_slim_gate(
 
     model_fields = {"model", "primaryModel"}
 
+    def rewrite_chain_item(item):
+        """Rewrite one entry of an ordered ``model`` array.
+
+        OMO-Slim 3.0.10 accepts an ordered array of strings (or ``{id,
+        variant}`` objects) and advances to the next entry when a model
+        fails. Local chains must pass through untouched — the local branch of
+        ``rewrite_model`` admits them — while gateway entries still require a
+        unique served alias.
+        """
+        if isinstance(item, dict):
+            if isinstance(item.get("id"), str):
+                return {**item, "id": rewrite_model(item["id"])}
+            return visit(item)
+        return rewrite_model(item)
+
     def visit(node):
         if isinstance(node, dict):
             result = {}
@@ -982,13 +997,17 @@ def apply_litellm_slim_gate(
                     result[key] = child
                     continue
                 if key in model_fields:
-                    result[key] = (
-                        child
-                        if preserve_dynamic
+                    if (
+                        preserve_dynamic
                         and key == "model"
+                        and isinstance(child, str)
                         and child in dynamic_selected_refs
-                        else rewrite_model(child)
-                    )
+                    ):
+                        result[key] = child
+                    elif isinstance(child, list):
+                        result[key] = [rewrite_chain_item(item) for item in child]
+                    else:
+                        result[key] = rewrite_model(child)
                 elif key == "fallback" and isinstance(child, dict):
                     result[key] = {
                         role: (
@@ -2056,8 +2075,16 @@ def main():
         )
     ]
     if ollama_models:
+        # Untyped Ollama discovery cannot distinguish a decision/ASR/embedding
+        # model from a legacy chat model. The name-level guard keeps specialized
+        # families out of the selectable chat provider; their gateway modality
+        # rows are published separately by LiteLLM.
         model_names = sorted(
-            m["name"] if isinstance(m, dict) else str(m) for m in ollama_models
+            name
+            for name in (
+                m["name"] if isinstance(m, dict) else str(m) for m in ollama_models
+            )
+            if name and not is_specialized_model_name(name)
         )
         # Enrich local Ollama models with context_length from `ollama show`
         # (ground truth — models.dev has no bare `ollama` provider). Local
@@ -2075,7 +2102,8 @@ def main():
                 # or ollama show; the image hook routes attachments to the observer.
                 modalities=get_ollama_modalities(name, models_dev_data),
             )
-        local_ollama = local_provider_block("ollama", models_obj)
+        if models_obj:
+            local_ollama = local_provider_block("ollama", models_obj)
 
     # include_anthropic governs the anthropic provider block in global mode.
     # Project mode derives providers from the preset instead (see below).

@@ -61,6 +61,10 @@ from local_engines import (  # noqa: E402 -- scripts/lib bootstrap.
     local_endpoint_for,
     resolve_engine,
 )
+from tier_resolve import (  # noqa: E402 -- scripts/lib bootstrap.
+    extract_param_count,
+    servable_local_routes,
+)
 from free_preset_registry import PRESETS as DYNAMIC_FREE_PRESETS  # noqa: E402
 from free_preset_runtime import prepare_dynamic_free_registry  # noqa: E402
 
@@ -508,7 +512,7 @@ def append_pool_profile_specs(specs, pools=None):
         engine = resolve_engine(provider)
         if not engine or engine.get("resolve_model"):
             continue  # legacy Ollama-name resolution pools keep group-driven specs
-        chat_models = []
+        chat_records = []
         for model in pool:
             if not isinstance(model, dict):
                 continue
@@ -529,7 +533,27 @@ def append_pool_profile_specs(specs, pools=None):
             # decision/audio/embedding/conversion models in that shape).
             if is_specialized_model_name(model.get("name", "")):
                 continue
-            chat_models.append(model["name"])
+            chat_records.append(model)
+
+        def _pool_rank(record):
+            """Best-first ranking: parameter count, then on-disk size.
+
+            Ranking the pool before pairing ``fasterModel`` keeps that seat on
+            the next-*ranked* model of the same engine rather than on whichever
+            record the engine happened to list next.
+            """
+            name_count = extract_param_count(record.get("name", ""))
+            if name_count > 0:
+                return (1, float(name_count))
+            return (0, float(record.get("size_gb") or 0.0))
+
+        chat_models = [
+            # Alias-first: the served id is the alias when the engine publishes
+            # one, so a profile never names a canonical checkpoint oMLX no
+            # longer answers to.
+            str(record.get("model_alias") or record.get("name"))
+            for record in sorted(chat_records, key=_pool_rank, reverse=True)
+        ]
         for index, model_name in enumerate(chat_models):
             slug = re.sub(r"[^a-z0-9]+", "-", model_name.lower()).strip("-")
             profile_name = f"local-{provider}-{slug}"
@@ -946,6 +970,7 @@ def main():
                     "apiKeyEnv": engine["api_key_env"],
                 }
     tier_specs = []
+    servable_routes = servable_local_routes(local_models) if local_models else None
     for tier in list(registry.get("presets", {})):
         if tier in DYNAMIC_FREE_PRESETS and tier not in available_dynamic:
             continue
@@ -983,7 +1008,11 @@ def main():
                     categories, args.category_models
                 )
             roles = tier_registry.materialize_role_models(
-                tier_registry_source, tier, categories, args.role_models
+                tier_registry_source,
+                tier,
+                categories,
+                args.role_models,
+                servable_routes=servable_routes,
             )
         orchestrator_ref = roles.get("orchestrator", "")
         librarian_ref = roles.get("librarian", "")

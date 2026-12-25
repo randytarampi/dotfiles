@@ -387,6 +387,79 @@ def get_model_details(model_name: str, provider: str = "ollama") -> dict:
         }
 
 
+def servable_local_routes(models):
+    """Return the set of routes the engines actually answer to.
+
+    Only SERVED names belong here: the discovery name and the reported
+    ``model_alias``. A canonical checkpoint id is deliberately excluded — an
+    aliased model is not served under its canonical id, so advertising it would
+    let a canonical override resolve to itself and leak the canonical spelling
+    into generated configuration. Canonical references still work: they are
+    mapped to the served alias by :func:`resolve_local_hint` through
+    ``omlx.resolve_served_alias``.
+    """
+    routes = set()
+    for model in models or []:
+        if isinstance(model, dict):
+            provider = model.get("provider", "ollama")
+            for field in ("name", "model_alias"):
+                value = model.get(field)
+                if isinstance(value, str) and value:
+                    routes.add(f"{provider}/{value}")
+        elif isinstance(model, str) and model:
+            routes.add(model if "/" in model else f"ollama/{model}")
+    return routes
+
+
+def resolve_local_hint(model_ref, servable_routes):
+    """Resolve one explicit local override to a servable route, or ``None``.
+
+    An override is a *hint*: the operator may name a canonical checkpoint that
+    oMLX now serves under an alias, or a model that an unmounted drive took
+    away. Canonical names resolve to their served alias; a name that is not
+    servable returns ``None`` so the caller keeps the ranked category winner
+    instead of emitting a broken primary.
+    """
+    from ai_models import strip_provider_prefix
+    from omlx import resolve_served_alias
+
+    if not isinstance(model_ref, str):
+        return None
+    ref = model_ref.strip()
+    if not ref or not servable_routes:
+        return None
+    for candidate in (ref, resolve_served_alias(ref)):
+        if candidate in servable_routes:
+            return candidate
+    bare_names = {
+        strip_provider_prefix(ref),
+        strip_provider_prefix(resolve_served_alias(ref)),
+    }
+    matches = [
+        route for route in servable_routes if strip_provider_prefix(route) in bare_names
+    ]
+    if matches:
+        # oMLX wins an engine-equivalence tie, mirroring merge_local_pools.
+        matches.sort(key=lambda route: (not route.startswith("omlx/"), route))
+        return matches[0]
+    # Last resort: an alias and its canonical checkpoint carry the same
+    # normalized family/params/markers identity.
+    wanted = {_route_identity(name) for name in bare_names} - {None}
+    if not wanted:
+        return None
+    for route in sorted(servable_routes):
+        if _route_identity(strip_provider_prefix(route)) in wanted:
+            return route
+    return None
+
+
+def _route_identity(model_name):
+    from local_engines import _model_identity
+
+    family, params, markers = _model_identity(model_name or "")
+    return (family, params, markers) if params else None
+
+
 def resolve_roles_from_list(
     models: list,
     min_reasoning_embedding: int = 0,
