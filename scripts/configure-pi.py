@@ -1059,24 +1059,14 @@ def main():
         }
     if args.local_fallback_preset:
         logger.info("Using local fallback preset: %s", args.local_fallback_preset)
-    if category_models:
-        logger.info(f"Classified local models: {json.dumps(category_models, indent=2)}")
     candidate_pools = classification_report.get("candidate_pools") or {}
-    if any(candidate_pools.values()):
-        logger.info(f"Local candidate pools: {json.dumps(candidate_pools, indent=2)}")
     speech_services = classification_report.get("speech_services") or {}
-    if any(speech_services.values()):
-        logger.info(f"Local speech services: {json.dumps(speech_services, indent=2)}")
     service_assignments = tier_registry.service_assignment_summary(
         local_models, candidate_pools, speech_services
     )
-    if service_assignments:
-        logger.info(
-            "Local service assignments:\n" + json.dumps(service_assignments, indent=2)
-        )
+    applied = {}
+    skipped_scoped = []
     if args.role_models:
-        applied = {}
-        skipped_scoped = []
         matched = set(matched_overrides)
         for item in args.role_models:
             selector, model = item.split("=", 1)
@@ -1085,18 +1075,21 @@ def main():
                 skipped_scoped.append(selector)
             elif role_models.get(role) == model:
                 applied[role] = model
-        if applied:
-            logger.info(
-                "Applied role-model overrides: %s",
-                json.dumps(applied, sort_keys=True),
-            )
-        if skipped_scoped:
-            logger.info(
-                "Skipped scoped role-model overrides for tier %s: %s",
-                preset,
-                ", ".join(skipped_scoped),
-            )
-
+    if role_models or category_models:
+        discovery_report = {
+            "preset": preset,
+            "profile": tier_registry.get_profile_name(registry, preset) or "none",
+            "classified": category_models,
+            "roles": role_models,
+            "applied_overrides": applied,
+            "skipped_overrides": skipped_scoped,
+            "candidate_pools": candidate_pools,
+            "services": service_assignments,
+        }
+        logger.info(
+            "Local discovery report:\n"
+            + json.dumps(discovery_report, indent=2, sort_keys=True)
+        )
     skipped = {item.strip() for item in (args.skip or "").split(",") if item.strip()}
     unknown_skip = skipped - {"mcps"}
     if unknown_skip:
