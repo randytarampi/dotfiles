@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import stat
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from cli_helpers import add_common_args  # noqa: E402
@@ -59,20 +60,38 @@ def private_env_contents(path):
     return path.read_text(encoding="utf-8")
 
 
-def previous_models(path):
+def _managed_adapter_content(path):
     if not path.exists() and not path.is_symlink():
-        return {}
+        return None
     content = private_env_contents(path)
     if not content.startswith("# Managed Paseo speech adapter"):
         raise ValueError("existing speech adapter is user-owned")
+    return content
+
+
+def _adapter_value(content, name):
+    for line in (content or "").splitlines():
+        if line.startswith(name + "="):
+            raw = line.split("=", 1)[1].strip()
+            try:
+                return shlex.split(raw, comments=False, posix=True)[0]
+            except (ValueError, IndexError):
+                return None
+    return None
+
+
+def previous_models(path):
+    content = _managed_adapter_content(path)
     previous = {}
-    for line in content.splitlines():
-        for name in ("STT_MODEL", "TTS_MODEL"):
-            if line.startswith(name + "="):
-                value = line.split("=", 1)[1].strip("'")
-                if MODEL_ID.fullmatch(value):
-                    previous[name] = value
+    for name in ("STT_MODEL", "TTS_MODEL"):
+        value = _adapter_value(content, name)
+        if value and MODEL_ID.fullmatch(value):
+            previous[name] = value
     return previous
+
+
+def previous_local_models_dir(path):
+    return _adapter_value(_managed_adapter_content(path), "PASEO_LOCAL_MODELS_DIR")
 
 
 def validate_local_vad_models_dir(value):
@@ -162,12 +181,22 @@ def write_new(path, content):
     if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
         raise ValueError("Paseo speech directory must be private")
     if path.exists() or path.is_symlink():
-        if private_env_contents(path) == content:
+        current = private_env_contents(path)
+        if current == content:
             return
-        raise ValueError("existing speech env differs; manual reconciliation required")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as output:
-        output.write(content)
+        backup = path.with_suffix(path.suffix + ".bak")
+        fd, temp_name = tempfile.mkstemp(
+            dir=directory, prefix=".voice-backup.", text=True
+        )
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(current)
+        os.chmod(temp_name, 0o600)
+        os.replace(temp_name, backup)
+    fd, temp_name = tempfile.mkstemp(dir=directory, prefix=".voice.", text=True)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(content)
+    os.chmod(temp_name, 0o600)
+    os.replace(temp_name, path)
 
 
 def main(argv=None):
@@ -183,7 +212,14 @@ def main(argv=None):
     parser.add_argument(
         "--voice", default=os.environ.get("DOTFILES_VOICE_TTS_VOICE") or "serena"
     )
+    parser.add_argument(
+        "--probe-timeout",
+        type=int,
+        default=int(os.environ.get("DOTFILES_PASEO_PROBE_TIMEOUT") or "120"),
+    )
     args = parser.parse_args(argv)
+    if args.probe_timeout < 1 or args.probe_timeout > 600:
+        parser.error("--probe-timeout must be between 1 and 600 seconds")
     try:
         if not args.probe_routes:
             print(
@@ -193,9 +229,14 @@ def main(argv=None):
         if os.environ.get(GATE) != "1":
             raise ValueError("speech route probes require explicit " + GATE + "=1")
         if args.apply:
-            local_vad_models_dir = validate_local_vad_models_dir(
-                args.local_vad_models_dir
+            local_vad_models_dir = (
+                args.local_vad_models_dir or previous_local_models_dir(settings_path())
             )
+            if not local_vad_models_dir:
+                raise ValueError(
+                    "local VAD models directory must be explicitly configured"
+                )
+            local_vad_models_dir = validate_local_vad_models_dir(local_vad_models_dir)
         else:
             local_vad_models_dir = None
         if not MODEL_ID.fullmatch(args.voice):
@@ -268,6 +309,7 @@ def main(argv=None):
                 args.stt_model,
                 prior.get("STT_MODEL"),
                 key_reference=key_reference,
+                probe_timeout=args.probe_timeout,
             ),
             "tts": choose(
                 "tts",
@@ -279,6 +321,7 @@ def main(argv=None):
                 prior.get("TTS_MODEL"),
                 voice=args.voice,
                 key_reference=key_reference,
+                probe_timeout=args.probe_timeout,
             ),
         }
         print("Qualified STT: " + selection["stt"]["wire_model"])

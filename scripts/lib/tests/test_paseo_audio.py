@@ -55,6 +55,15 @@ def test_previous_and_explicit_win_only_when_qualified():
     assert explicit["name"] == "favorite"
 
 
+def test_tts_alias_outranks_canonical_and_chatterbox():
+    models = [
+        {"name": "chatterbox", "model_type": "audio_tts"},
+        {"name": "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit", "model_type": "audio_tts"},
+        {"name": "qwen3-tts", "model_type": "audio_tts"},
+    ]
+    assert eligible(models, "tts")[0][0] == "qwen3-tts"
+
+
 def test_no_protocol_probe_no_qualified_route():
     def fail(*_args, **_kwargs):
         return Mock(status="unavailable")

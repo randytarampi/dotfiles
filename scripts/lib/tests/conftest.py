@@ -67,6 +67,21 @@ def isolate_environment():
 
 
 @pytest.fixture(autouse=True)
+def isolate_omlx_model_settings(tmp_path, monkeypatch):
+    """Never read the host's real oMLX alias file during tests."""
+    import omlx
+
+    monkeypatch.setenv(
+        "OMLX_MODEL_SETTINGS_PATH", str(tmp_path / "missing-model-settings.json")
+    )
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+    yield
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+
+
+@pytest.fixture(autouse=True)
 def assume_v2_opencode_host(monkeypatch):
     """Emitter suites run on machines with any installed OpenCode host; the
     native v2 emitter contract applies. Gate tests override

@@ -647,6 +647,21 @@ def _selection_record_fresh(record):
     return age >= timedelta(0) and age <= _SELECTION_REUSE_MAX_AGE
 
 
+def _speech_probe_timeout():
+    """Owner-tunable time for local speech synthesis/transcription probes.
+
+    Local TTS can take tens of seconds on first load. The route probe default
+    is intentionally short for health checks, so the generated-config paths
+    pass this explicit allowance instead.
+    """
+    raw = os.environ.get("DOTFILES_SPEECH_PROBE_TIMEOUT", "120")
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return 120
+    return value if 1 <= value <= 600 else 120
+
+
 def _qualify_candidates(
     candidates,
     operation,
@@ -840,11 +855,16 @@ def _desired_audio_settings(
     if not endpoint:
         return None
     selection_records = selection_records if selection_records is not None else {}
-    stt_candidates = [
-        ("omlx", item["name"], Qualification.DISCOVERED)
-        for item in models
-        if item.get("name") and item.get("model_type") == "audio_stt"
-    ]
+    from ai_models import modality_preference_key
+
+    stt_candidates = sorted(
+        (
+            ("omlx", item["name"], Qualification.DISCOVERED)
+            for item in models
+            if item.get("name") and item.get("model_type") == "audio_stt"
+        ),
+        key=lambda candidate: modality_preference_key(candidate[1], "audio_stt"),
+    )
     gateway = constants.get_litellm_proxy_mode()
     gateway_endpoint = _litellm_endpoint() if gateway else None
     gateway_key = _litellm_key_value() if gateway and not read_only else None
@@ -940,6 +960,7 @@ def _desired_audio_settings(
         probe_stt,
         full_probe=qualify_stt or probe_routes,
         key_value=gateway_key if gateway else None,
+        timeout=_speech_probe_timeout(),
     )
     locator_options = (
         {"gateway_route": (gateway_endpoint, key_reference, gateway_key)}
@@ -978,13 +999,16 @@ def _desired_audio_settings(
     )
     if stt_evidence:
         selections["stt"].update(stt_evidence)
-    tts_candidates = [
-        ("omlx", item["name"], Qualification.DISCOVERED)
-        for item in models
-        if item.get("name")
-        and item.get("model_type") == "audio_tts"
-        and not is_known_unqualified_tts(item.get("name"))
-    ]
+    tts_candidates = sorted(
+        (
+            ("omlx", item["name"], Qualification.DISCOVERED)
+            for item in models
+            if item.get("name")
+            and item.get("model_type") == "audio_tts"
+            and not is_known_unqualified_tts(item.get("name"))
+        ),
+        key=lambda candidate: modality_preference_key(candidate[1], "audio_tts"),
+    )
     if gateway and gateway_key:
         # Same P1.1 canonical-alias resolution as the STT family.
         tts_candidates = [
@@ -1017,6 +1041,7 @@ def _desired_audio_settings(
         key_value=gateway_key if gateway else None,
         voice=os.environ.get("DOTFILES_VOICE_TTS_VOICE", "serena"),
         strict_voice=True,
+        timeout=_speech_probe_timeout(),
     )
     audio_probe_reasons.update(tts_reasons)
     tts = _audio_locator(
@@ -1056,6 +1081,7 @@ def _direct_audio_settings(
     models, endpoint, selection_records, probe_routes, qualify_stt, qualify_tts
 ):
     """Build owned speech settings on the direct oMLX route, without gateway aliases."""
+    from ai_models import modality_preference_key
     from route_probes import probe_stt, probe_tts
 
     def _loopback(url):
@@ -1082,11 +1108,14 @@ def _direct_audio_settings(
         return None
     settings = {}
     selections = {}
-    stt_candidates = [
-        ("omlx", item["name"], Qualification.DISCOVERED)
-        for item in models
-        if item.get("name") and item.get("model_type") == "audio_stt"
-    ]
+    stt_candidates = sorted(
+        (
+            ("omlx", item["name"], Qualification.DISCOVERED)
+            for item in models
+            if item.get("name") and item.get("model_type") == "audio_stt"
+        ),
+        key=lambda candidate: modality_preference_key(candidate[1], "audio_stt"),
+    )
     stt_candidates, stt_reasons = _qualify_candidates(
         stt_candidates,
         Operation.STT,
@@ -1095,6 +1124,7 @@ def _direct_audio_settings(
         probe_stt,
         full_probe=qualify_stt or probe_routes,
         key_value=key_value,
+        timeout=_speech_probe_timeout(),
     )
     stt = _audio_locator(
         Operation.STT,
@@ -1117,13 +1147,16 @@ def _direct_audio_settings(
     if stt_evidence:
         selections["stt"].update(stt_evidence)
 
-    tts_candidates = [
-        ("omlx", item["name"], Qualification.DISCOVERED)
-        for item in models
-        if item.get("name")
-        and item.get("model_type") == "audio_tts"
-        and not is_known_unqualified_tts(item.get("name"))
-    ]
+    tts_candidates = sorted(
+        (
+            ("omlx", item["name"], Qualification.DISCOVERED)
+            for item in models
+            if item.get("name")
+            and item.get("model_type") == "audio_tts"
+            and not is_known_unqualified_tts(item.get("name"))
+        ),
+        key=lambda candidate: modality_preference_key(candidate[1], "audio_tts"),
+    )
     voice = os.environ.get("DOTFILES_VOICE_TTS_VOICE", "serena")
     tts_candidates, tts_reasons = _qualify_candidates(
         tts_candidates,
@@ -1135,6 +1168,7 @@ def _direct_audio_settings(
         key_value=key_value,
         voice=voice,
         strict_voice=True,
+        timeout=_speech_probe_timeout(),
     )
     tts = _audio_locator(
         Operation.TTS,

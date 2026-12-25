@@ -4,7 +4,6 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
-from omlx import prefer_pinned_omlx_audio
 from route_probes import probe_stt, probe_tts
 
 MODEL_ID = re.compile(r"[A-Za-z0-9._/:+-]+\Z")
@@ -13,9 +12,22 @@ OPERATIONS = {"stt": "audio_stt", "tts": "audio_tts"}
 
 def eligible(models, operation, served=None):
     """Return preference-ranked typed, inference-visible models and wire IDs."""
+    from ai_models import modality_preference_key
+
     expected_type = OPERATIONS[operation]
+    # Curated modality preference outranks pinned/favourite. The report and
+    # every consumer must select the same model; discovery order and the
+    # owner's pin are only tie-breakers.
+    ordered = sorted(
+        models or [],
+        key=lambda model: (
+            modality_preference_key(model.get("name") or "", expected_type),
+            model.get("pinned") is not True,
+            model.get("is_favorite") is not True,
+        ),
+    )
     candidates = []
-    for model in prefer_pinned_omlx_audio(models):
+    for model in ordered:
         name = model.get("name")
         if (
             not isinstance(name, str)
@@ -72,6 +84,7 @@ def choose(
     voice="serena",
     probe=None,
     key_reference="LITELLM_PASEO_KEY",
+    probe_timeout=120,
 ):
     """Never select a candidate until the exact audio protocol has been probed."""
     if not is_loopback_audio_endpoint(endpoint):
@@ -98,7 +111,7 @@ def choose(
         if operation == "tts":
             kwargs["voice"] = voice
             kwargs["strict_voice"] = True
-        result = probe(endpoint, alias, **kwargs)
+        result = probe(endpoint, alias, timeout=probe_timeout, **kwargs)
         if result.status == "ok":
             return {"name": name, "wire_model": alias, "endpoint": endpoint}
         if preferred and name == preferred:

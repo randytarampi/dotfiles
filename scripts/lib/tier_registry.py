@@ -289,16 +289,21 @@ def service_assignment_summary(models, candidate_pools=None, speech_services=Non
         if isinstance(name, str) and name:
             grouped.setdefault(kind, set()).add(f"{provider}/{name}")
 
+    from ai_models import ordered_by_modality_preference
+
+    def ordered(values, modality):
+        return ordered_by_modality_preference(sorted(values or ()), modality)
+
     pools = candidate_pools or {}
     speech = speech_services or {}
     summary = {
         "audio_input": sorted(pools.get("audio") or []),
-        "stt": sorted(speech.get("stt") or []),
-        "tts": sorted(speech.get("tts") or []),
+        "stt": ordered(speech.get("stt"), "audio_stt"),
+        "tts": ordered(speech.get("tts"), "audio_tts"),
         "sts": sorted(speech.get("sts") or []),
-        "embedding": sorted(grouped.get("embedding", ())),
-        "reranker": sorted(grouped.get("reranker", ())),
-        "decision": sorted(grouped.get("decision", ())),
+        "embedding": ordered(grouped.get("embedding"), "embedding"),
+        "reranker": ordered(grouped.get("reranker"), "reranker"),
+        "decision": ordered(grouped.get("decision"), "decision"),
     }
     return {key: value for key, value in summary.items() if value}
 
