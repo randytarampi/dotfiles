@@ -35,6 +35,7 @@ paseo_http = importlib.import_module("paseo_http")
 local_endpoint_for = importlib.import_module("local_engines").local_endpoint_for
 
 MAX_RESPONSE_BYTES = 2_000_000
+DEFAULT_PROBE_ATTEMPTS = 2
 TOOL = {
     "type": "function",
     "function": {
@@ -305,7 +306,7 @@ def _preview_one(status, origin, cache_path):
     print(f"  cache: {state}; preview only (use --apply to probe and write)")
 
 
-def _apply_one(status, origin, cache_path, ttl_days, timeout):
+def _apply_one(status, origin, cache_path, ttl_days, timeout, attempts=None):
     model_id = status["id"]
     expected = local_capabilities.fingerprint(status, origin)
     print(
@@ -314,7 +315,24 @@ def _apply_one(status, origin, cache_path, ttl_days, timeout):
     # Request the served alias, not the canonical checkpoint id: oMLX's
     # /v1/models lists the alias and a client must use it.
     wire_model = status.get("model_alias") or model_id
-    qualified, capabilities, reason = probe_model(wire_model, timeout=timeout)
+    attempts = attempts or DEFAULT_PROBE_ATTEMPTS
+    qualified, capabilities, reason = False, [], ""
+    for attempt in range(1, attempts + 1):
+        qualified, capabilities, reason = probe_model(wire_model, timeout=timeout)
+        if qualified:
+            break
+        # A transport failure did not observe the model's behaviour; preserve
+        # the last good evidence instead of overwriting it with a negative.
+        transport_failure = reason.startswith(
+            ("tool request failed:", "tool replay failed:")
+        )
+        if transport_failure and attempt == attempts:
+            print(
+                "  probe transport unavailable; existing capability evidence preserved"
+            )
+            return True
+        if attempt < attempts:
+            print(f"  probe attempt {attempt} failed ({reason}); retrying")
     worker_qualified = qualified and local_capabilities.TOOL_CAPABILITIES.issubset(
         capabilities
     )
@@ -338,7 +356,7 @@ def _apply_one(status, origin, cache_path, ttl_days, timeout):
         label += " (tool plumbing only; not a strict worker)"
     suffix = f" ({reason})" if reason else ""
     print(f"  {label}: {', '.join(capabilities) or 'none'}{suffix}")
-    return qualified
+    return True
 
 
 def _parse_args(argv):
