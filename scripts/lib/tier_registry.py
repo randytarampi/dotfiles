@@ -188,11 +188,6 @@ def materialize_role_models(
         category = preset_roles[role]
         if category:
             role_models[role] = category_models.get(category)
-            if role_models[role] is None and category == "thinking-code-gen":
-                # Older callers may predate the thinking-code-gen category;
-                # code-gen is the documented fallback for orchestration until
-                # a thinking candidate is materialized.
-                role_models[role] = category_models.get("code-gen")
         else:
             role_models[role] = model_ref
     for override in filter_role_overrides(role_overrides, tier):
