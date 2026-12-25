@@ -6,6 +6,7 @@ source "${LIB_DIR}/common.sh"
 
 # Script hash triggers (re-run when iTerm2 profile changes):
 # configs/iterm2/Default.json.tmpl: {{ include "configs/iterm2/Default.json.tmpl" | sha256sum }}
+# scripts/lib/iterm_profiles.py: {{ include "scripts/lib/iterm_profiles.py" | sha256sum }}
 
 {{- if eq .chezmoi.os "darwin" }}
 
@@ -25,9 +26,55 @@ if [[ -L "$target_file" ]]; then
   rm -f "$target_file"
 fi
 
-# Render the chezmoi template and write to DynamicProfiles
-# Using chezmoi execute-template to resolve the output expression in the template
-cat "$template_file" | chezmoi execute-template >"$target_file"
+# Render the chezmoi template, then merge the owner's live Window-tab edits
+# from DynamicProfiles and iTerm2's New Bookmarks. A raw template write would
+# reset Window Type, Columns/Rows, transparency and the other UI-owned fields.
+rendered_file="$(mktemp "${TMPDIR:-/tmp}/iterm-profile.XXXXXX")"
+trap 'rm -f "$rendered_file"' EXIT
+cat "$template_file" | chezmoi execute-template >"$rendered_file"
+PYTHONPATH="${LIB_DIR}${PYTHONPATH:+:$PYTHONPATH}" python3 - "$target_file" "$rendered_file" <<'PYEOF'
+import io
+import json
+import os
+import plistlib
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from iterm_profiles import merge_window_settings
+
+target = Path(sys.argv[1])
+rendered = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+existing = {}
+if target.exists():
+    try:
+        existing = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        existing = {}
+bookmarks = []
+try:
+    exported = subprocess.check_output(
+        ["defaults", "export", "com.googlecode.iterm2", "-"],
+        stderr=subprocess.DEVNULL,
+    )
+    bookmarks = plistlib.load(io.BytesIO(exported)).get("New Bookmarks", [])
+except (OSError, subprocess.CalledProcessError, plistlib.InvalidFileException, ValueError):
+    bookmarks = []
+merged = merge_window_settings(rendered, existing, bookmarks)
+text = json.dumps(merged, indent=2, sort_keys=True) + "\n"
+current = target.read_text(encoding="utf-8") if target.exists() else None
+if current != text:
+    if current is not None:
+        backup = target.with_suffix(target.suffix + ".bak")
+        backup.write_text(current, encoding="utf-8")
+        backup.chmod(0o600)
+    fd, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".Default.", text=True)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(temp_name, 0o600)
+    os.replace(temp_name, target)
+PYEOF
 
 # Validate the rendered JSON: iTerm2's ProfileModel.m calls isEqualToString: on
 # several fields that must be JSON strings, not booleans. A boolean in any of
