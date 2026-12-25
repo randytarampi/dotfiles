@@ -258,7 +258,12 @@ def probe_model(model_id, *, request_fn=None, timeout=120, marker=None):
 def _status_for(name, origin):
     omlx = _load_omlx()
     status = omlx.get_omlx_model_status(name)
-    if not isinstance(status, dict) or status.get("id") != name:
+    if not isinstance(status, dict):
+        return None
+    # oMLX serves aliases; /v1/models/status returns the canonical ``id`` and
+    # the ``model_alias``. Accept either spelling so the probe works with the
+    # alias-first generated configuration and with old canonical overrides.
+    if name not in {status.get("id"), status.get("model_alias")}:
         return None
     if status.get("model_type") not in {"llm", "vlm"}:
         return None
@@ -306,7 +311,10 @@ def _apply_one(status, origin, cache_path, ttl_days, timeout):
     print(
         f"{model_id}  fingerprint={str(expected)[:12]}  type={status.get('model_type')}"
     )
-    qualified, capabilities, reason = probe_model(model_id, timeout=timeout)
+    # Request the served alias, not the canonical checkpoint id: oMLX's
+    # /v1/models lists the alias and a client must use it.
+    wire_model = status.get("model_alias") or model_id
+    qualified, capabilities, reason = probe_model(wire_model, timeout=timeout)
     worker_qualified = qualified and local_capabilities.TOOL_CAPABILITIES.issubset(
         capabilities
     )

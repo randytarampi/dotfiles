@@ -246,6 +246,40 @@ def test_status_for_rejects_non_chat_and_incomplete_statuses():
         assert probe._status_for("Qwen4", "http://omlx") == valid
 
 
+def test_status_for_accepts_the_served_alias_and_its_canonical_id():
+    status = dict(
+        _valid_status(),
+        id="Qwen4-35B-A3B-oQ4h-mtp",
+        model_alias="qwen4",
+    )
+
+    class FakeOMLX:
+        def get_omlx_model_status(self, name):
+            return status
+
+    with patch.object(probe, "_load_omlx", return_value=FakeOMLX()):
+        assert probe._status_for("qwen4", "http://omlx") == status
+        assert probe._status_for("Qwen4-35B-A3B-oQ4h-mtp", "http://omlx") == status
+        assert probe._status_for("other", "http://omlx") is None
+
+
+def test_apply_one_probes_with_the_served_alias(tmp_path, monkeypatch):
+    status = dict(
+        _valid_status(),
+        id="Qwen4-35B-A3B-oQ4h-mtp",
+        model_alias="qwen4",
+    )
+    probed = []
+
+    def fake_probe(model_id, timeout):
+        probed.append(model_id)
+        return True, ["completion", "tools", "thinking"], ""
+
+    monkeypatch.setattr(probe, "probe_model", fake_probe)
+    assert probe._apply_one(status, "http://omlx", tmp_path / "cache.json", 7, 120)
+    assert probed == ["qwen4"]
+
+
 def test_invalid_status_never_runs_inference():
     args = SimpleNamespace(apply=True, model=["bad"], all=False)
     with (
