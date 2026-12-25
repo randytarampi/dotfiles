@@ -1199,7 +1199,15 @@ def resolve_roles_from_list(
 def _apply_profile_policy(
     classified, model_entries, profile, min_reasoning_embedding=0
 ):
-    """Apply profile-specific category ranking/admission without model discovery."""
+    """Apply profile-specific category ranking/admission without model discovery.
+
+    Profiles are measured policies, not model-name preferences. ``quiet`` is
+    resource-first (smallest qualified model per category), ``loud`` is
+    quality-first (largest/densest qualified model per category), and
+    ``balanced`` keeps the default category ranking unchanged. Capability
+    qualification happens before this function, so a model that lacks the
+    required tools/thinking/vision never enters the ranking.
+    """
     if profile is None:
         return
     if profile not in {"quiet", "balanced", "loud"}:
@@ -1210,9 +1218,8 @@ def _apply_profile_policy(
     if profile == "balanced":
         return
 
-    def score(model, category):
-        name = model.get("name", "").rsplit("/", 1)[-1].lower()
-        source = next(
+    def _source(model):
+        return next(
             (
                 entry
                 for entry in model_entries
@@ -1222,65 +1229,72 @@ def _apply_profile_policy(
             ),
             {},
         )
-        moe = model.get("is_moe", source.get("is_moe", False))
-        params = model.get(
-            "param_count", source.get("param_count")
-        ) or extract_param_count(name)
-        if category == "code-gen":
-            if profile == "quiet":
-                return ("mellum" in name, -int(params or 0))
-            return ("ornith" in name or bool(moe), int(params or 0))
-        if category == "reasoning":
-            if profile == "quiet":
-                return ("gemma" in name, "mellum" in name, -int(params or 0))
-            return (
-                "qwen" in name and not moe,
-                "ornith" in name or bool(moe),
-                int(params or 0),
-            )
-        if category == "vision":
-            return ("gemma" in name, int(params or 0))
-        return (int(params or 0),)
 
-    for category in ("code-gen", "reasoning", "vision"):
-        classified[category].sort(
-            key=lambda model: score(model, category), reverse=True
+    def _param_count(model):
+        source = _source(model)
+        value = model.get("param_count", source.get("param_count"))
+        if value is not None:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                pass
+        return float(extract_param_count(model.get("name", "")) or 0)
+
+    def _size_gb(model):
+        source = _source(model)
+        try:
+            return float(model.get("size_gb", source.get("size_gb")) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _capabilities(model):
+        source = _source(model)
+        return set(model.get("capabilities") or source.get("capabilities") or ())
+
+    def _is_moe(model):
+        source = _source(model)
+        return bool(model.get("is_moe", source.get("is_moe", False)))
+
+    def _embedding_length(model):
+        source = _source(model)
+        try:
+            return float(
+                model.get("embedding_length", source.get("embedding_length")) or 0
+            )
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _quiet_key(model):
+        # Unknown size sorts last; equal resources prefer the more capable
+        # model, then the smaller parameter count.
+        size = _size_gb(model)
+        return (
+            size if size > 0 else float("inf"),
+            -int("thinking" in _capabilities(model)),
+            _param_count(model),
         )
-        if profile == "quiet":
-            classified[category] = classified[category][:1]
-    if profile == "quiet" and classified["reasoning"]:
 
-        def _gemma_qualified(candidate):
-            caps = candidate.get("capabilities", [])
-            caps_ok = not caps or all(cap in caps for cap in ["thinking", "tools"])
-            embedding_ok = (
-                not min_reasoning_embedding
-                or min_reasoning_embedding <= 0
-                or candidate.get("embedding_length") is None
-                or candidate["embedding_length"] >= min_reasoning_embedding
+    def _loud_key(model, category):
+        if category == "code-gen":
+            # MoE breadth first, then the largest measured model.
+            return (_is_moe(model), _size_gb(model), _param_count(model))
+        if category == "reasoning":
+            # Dense depth first, then embedding width, then measured size.
+            return (
+                not _is_moe(model),
+                _embedding_length(model),
+                _param_count(model),
+                _size_gb(model),
             )
-            return caps_ok and embedding_ok
+        return (_size_gb(model), _param_count(model))
 
-        gemmas = [
-            m
-            for m in classified["lightweight"]
-            if "gemma" in m.get("name", "").rsplit("/", 1)[-1].lower()
-        ]
-        qualified = [m for m in gemmas if _gemma_qualified(m)]
-
-        def _quiet_size_key(m):
-            # Mirror _size_sort_key so sizing falls back through the name
-            # tag (e.g. "gemma4-14b" where the detail lookup omits the
-            # count) instead of treating an unknown size as zero.
-            name_count = extract_param_count(m.get("name", ""))
-            if name_count > 0:
-                return name_count
-            show_count = m.get("param_count")
-            if show_count is not None and show_count > 0:
-                return float(show_count)
-            return m.get("size_gb", 0.0)
-
-        if qualified:
-            # Quiet prefers the small end: pick the smallest qualified Gemma
-            # rather than only the first (largest) entry in the sorted list.
-            classified["reasoning"] = [min(qualified, key=_quiet_size_key)]
+    for category in ("code-gen", "reasoning", "vision", "lightweight"):
+        if category not in classified:
+            continue
+        if profile == "quiet":
+            classified[category].sort(key=_quiet_key)
+            classified[category] = classified[category][:1]
+        else:
+            classified[category].sort(
+                key=lambda model: _loud_key(model, category), reverse=True
+            )
