@@ -996,6 +996,7 @@ def main():
         else:
             tier_resolution_preset = args.local_fallback_preset or tier
             categories = {}
+            preset_report = {}
             if local_models:
                 categories = tier_registry.classify_models_for_preset(
                     local_models,
@@ -1003,6 +1004,7 @@ def main():
                     tier_resolution_preset,
                     args.min_reasoning_embedding,
                     profile=tier_registry.get_profile_name(registry, tier),
+                    classification_report=preset_report,
                 )
                 tier_registry.apply_placeholder_overrides(
                     categories, args.category_models
@@ -1013,6 +1015,18 @@ def main():
                 categories,
                 args.role_models,
                 servable_routes=servable_routes,
+                qualified_categories=preset_report.get("qualified_categories"),
+                protected_categories={
+                    item.split("=", 1)[0]
+                    for item in (args.category_models or [])
+                    if isinstance(item, str) and "=" in item
+                },
+                reuse_local_overrides=os.environ.get(
+                    "DOTFILES_REUSE_LOCAL_OVERRIDES", "1"
+                )
+                .strip()
+                .lower()
+                not in {"0", "false", "no", "off"},
             )
         orchestrator_ref = roles.get("orchestrator", "")
         librarian_ref = roles.get("librarian", "")

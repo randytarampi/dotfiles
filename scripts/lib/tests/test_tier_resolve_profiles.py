@@ -57,6 +57,21 @@ def test_profile_policy_decisive_fleet_selections():
     assert loud["vision"] == "ollama/gemma4:12b"
 
 
+def test_report_exposes_override_anchor_categories():
+    report = {}
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": DETAILS[name],
+    ):
+        tier_resolve.resolve_roles_from_list(FLEET, classification_report=report)
+    categories = report["qualified_categories"]
+    gemma = set(categories["ollama/gemma4:12b"])
+    assert {"lightweight", "reasoning", "vision", "solo"} <= gemma
+    ornith = set(categories["ollama/ornith:35b"])
+    assert "code-gen" in ornith
+
+
 def test_mellum_only_quiet_and_balanced_keep_code_gen():
     models = [FLEET[0]]
     quiet = resolve(models, "quiet")

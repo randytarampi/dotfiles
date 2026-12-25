@@ -425,12 +425,24 @@ def orchestrate_tier_switch(
     # instead of becoming a broken primary.
     servable_routes = servable_local_routes(models_list) if models_list else None
     requested_role_models = tier_registry.filter_role_overrides(role_models, tier)
+    qualified_categories = classification_report.get("qualified_categories") or {}
+    protected_categories = {
+        item.split("=", 1)[0]
+        for item in (category_models or [])
+        if isinstance(item, str) and "=" in item
+    }
+    reuse_local_overrides = os.environ.get(
+        "DOTFILES_REUSE_LOCAL_OVERRIDES", "1"
+    ).strip().lower() not in {"0", "false", "no", "off"}
     resolved_role_models = tier_registry.materialize_role_models(
         registry,
         tier,
         fallback_role_models,
         requested_role_models,
         servable_routes=servable_routes,
+        qualified_categories=qualified_categories,
+        protected_categories=protected_categories,
+        reuse_local_overrides=reuse_local_overrides,
     )
     if dynamic_free:
         if dynamic_audit is None:
@@ -451,6 +463,10 @@ def orchestrate_tier_switch(
                 resolution_preset,
                 local_role_models,
                 tier_registry.filter_role_overrides(role_models, tier),
+                servable_routes=servable_routes,
+                qualified_categories=qualified_categories,
+                protected_categories=protected_categories,
+                reuse_local_overrides=reuse_local_overrides,
             )
             local_assignments = []
             for role, model in sorted(local_role_models_logged.items()):
@@ -469,6 +485,9 @@ def orchestrate_tier_switch(
             fallback_role_models,
             requested_role_models,
             servable_routes=servable_routes,
+            qualified_categories=qualified_categories,
+            protected_categories=protected_categories,
+            reuse_local_overrides=reuse_local_overrides,
         )
         chained = {
             role: chain
@@ -624,6 +643,7 @@ def orchestrate_tier_switch(
     if models_list:
         materialized_local_categories = {}
         materialized_local_pools = {}
+        materialized_local_qualified = {}
         for preset_name in list(target_config.get("presets", {})):
             if preset_name == tier:
                 continue
@@ -655,6 +675,9 @@ def orchestrate_tier_switch(
                 materialized_local_pools[category_key] = (
                     preset_report.get("candidate_pools") or {}
                 )
+                materialized_local_qualified[category_key] = (
+                    preset_report.get("qualified_categories") or {}
+                )
             preset_categories = materialized_local_categories[category_key]
             preset_category_models[preset_name] = preset_categories
             # Inactive local presets carry the same ordered fallback chains as
@@ -667,6 +690,9 @@ def orchestrate_tier_switch(
                 preset_categories,
                 tier_registry.filter_role_overrides(role_models, preset_name),
                 servable_routes=servable_routes,
+                qualified_categories=materialized_local_qualified.get(category_key),
+                protected_categories=protected_categories,
+                reuse_local_overrides=reuse_local_overrides,
             )
             preset_source = json.loads(json.dumps(source_presets_data[preset_name]))
             for role, model in preset_role_models.items():

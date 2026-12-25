@@ -997,12 +997,24 @@ def main():
     effective_overrides = tier_registry.effective_role_overrides(
         args.role_models, preset
     )
+    qualified_categories = classification_report.get("qualified_categories") or {}
+    protected_categories = {
+        item.split("=", 1)[0]
+        for item in (args.category_models or [])
+        if isinstance(item, str) and "=" in item
+    }
+    reuse_local_overrides = os.environ.get(
+        "DOTFILES_REUSE_LOCAL_OVERRIDES", "1"
+    ).strip().lower() not in {"0", "false", "no", "off"}
     role_models = tier_registry.materialize_role_models(
         registry,
         resolution_preset if local_preset else preset,
         category_models,
         effective_overrides,
         servable_routes=servable_local_routes(local_models) if local_models else None,
+        qualified_categories=qualified_categories,
+        protected_categories=protected_categories,
+        reuse_local_overrides=reuse_local_overrides,
     )
     if preset in DYNAMIC_FREE_PRESETS and dynamic_audit:
         role_models = {

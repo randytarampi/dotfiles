@@ -481,13 +481,16 @@ When switching to a cloud preset, local-role diagnostics and fallback chains sho
 
 Role and category overrides set the role's primary model; local fallback appending then adds alternatives. For a local preset, an explicit local role override is a hint rather than a hard dependency: a canonical checkpoint name is promoted through its served alias when that alias is servable, while an unservable name is logged and dropped so the ranked category winner remains primary.
 
+**Local override anchoring (default).** In a local preset, a servable local role override is also a **loaded-set anchor**: the generator adds it as the primary for every category it can serve — code-gen provenance, completion+thinking+tools for reasoning, tools for lightweight, tools+vision for vision, and all four for solo — before role mapping. This prevents loading a smaller profile winner alongside the pinned model. Explicit category overrides are protected and still win. For example, `observer=omlx/qwen4` makes `local-quiet` use Qwen4 for orchestrator, oracle, librarian, explorer, designer, fixer and observer; the smaller Mellum models remain only as fallback-chain alternatives. The expansion is logged as `Local override … anchors categories: …`. Set `DOTFILES_REUSE_LOCAL_OVERRIDES=0` to disable anchoring and keep role overrides strictly role-scoped.
+
 ### Override Order
 
 Overrides are applied in this order:
 1. **Discovery**: local Ollama/oMLX models are discovered and classified; oMLX served aliases carry their canonical checkpoint id
 2. **Category overrides** (`--category-model`): remap which category fills each placeholder slot
-3. **Role model overrides** (`--role-model`): replace which model fills each role's primary slot; for local presets, canonical names resolve to served aliases and unservable hints are skipped
-4. **Fallback append/chains**: cloud tiers append matching local models to their fallback arrays; local presets materialize ordered `model` arrays from the same ranked pools
+3. **Local override anchors**: for local presets, each servable local role override fills every compatible, non-protected category in that preset
+4. **Role model overrides** (`--role-model`): replace which model fills each role's primary slot; for local presets, canonical names resolve to served aliases and unservable hints are skipped
+5. **Fallback append/chains**: cloud tiers append matching local models to their fallback arrays; local presets materialize ordered `model` arrays from the same ranked pools
 
 ### Multi-Model Fallback Appending
 
@@ -499,6 +502,7 @@ The OpenCode configure script forwards these env vars to `configure-opencode.py`
 - `DOTFILES_LOCAL_FALLBACK_PRESET` → `--local-fallback-preset`
 - `DOTFILES_CATEGORY_MODELS` → comma-separated `--category-model` args (e.g. `reasoning=code-gen,vision=lightweight`)
 - `DOTFILES_ROLE_MODELS` → comma-separated `--role-model` args (e.g. `observer=omlx/lfm3-omni` or `orchestrator@local*=omlx/qwen4`, matched against the requested `--preset`); unscoped entries apply to every preset.
+- `DOTFILES_REUSE_LOCAL_OVERRIDES` → `1` (default) lets a local preset's servable role override anchor every compatible category; `0` disables the expansion.
 
 ---
 
