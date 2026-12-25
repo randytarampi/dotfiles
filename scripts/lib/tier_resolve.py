@@ -402,10 +402,15 @@ def servable_local_routes(models):
     for model in models or []:
         if isinstance(model, dict):
             provider = model.get("provider", "ollama")
-            for field in ("name", "model_alias"):
-                value = model.get(field)
-                if isinstance(value, str) and value:
-                    routes.add(f"{provider}/{value}")
+            name = model.get("name")
+            alias = model.get("model_alias")
+            # An aliased discovery record exposes the served alias, not the
+            # canonical checkpoint id. The canonical spelling still resolves
+            # through resolve_local_hint below.
+            if isinstance(alias, str) and alias and alias != name:
+                routes.add(f"{provider}/{alias}")
+            elif isinstance(name, str) and name:
+                routes.add(f"{provider}/{name}")
         elif isinstance(model, str) and model:
             routes.add(model if "/" in model else f"ollama/{model}")
     return routes
@@ -428,7 +433,7 @@ def resolve_local_hint(model_ref, servable_routes):
     ref = model_ref.strip()
     if not ref or not servable_routes:
         return None
-    for candidate in (ref, resolve_served_alias(ref)):
+    for candidate in (resolve_served_alias(ref), ref):
         if candidate in servable_routes:
             return candidate
     bare_names = {

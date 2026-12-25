@@ -33,8 +33,10 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # the gateway-routed Codex root; empty preserves repair-only behaviour (#216).
 # 2026-12-25: added the commented, default-on DOTFILES_REUSE_LOCAL_OVERRIDES
 # gate for local override anchor expansion.
+# 2026-12-25: added the commented 120-second speech probe allowances for
+# Open WebUI and Paseo.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "8b87a2599ab2cc34db58bfad00f1ee5b65f27c74b50b1d79d4523fd59acc806b"
+    "9398cfdf252835d6334c7eb96964468b04ceff226cd7bcf855b3a119cfd2861d"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 

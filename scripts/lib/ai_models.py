@@ -115,6 +115,7 @@ def is_ollama_decision_model_name(model_name):
 # model is pinned.
 LOCAL_MODALITY_PREFERENCES = {
     "audio_stt": ("cohere-transcribe", "qwen3-asr", "whisper", "parakeet"),
+    "audio_tts": ("qwen3-tts", "chatterbox", "macos-say"),
     "reranker": ("jina-reranker", "jina-reranker-v3-mlx", "bge-reranker"),
     "embedding": ("embeddinggemma-2", "embeddinggemma", "nomic-embed", "mxbai-embed"),
     "decision": ("d1-omni", "strands-decider", "clef"),
@@ -127,6 +128,7 @@ LOCAL_MODALITY_PREFERENCES = {
 LOCAL_MODALITY_PREDECESSORS = {
     "cohere-transcribe": ("qwen3-asr", "Qwen3-ASR-1.7B-8bit"),
     "jina-reranker": ("jina-reranker-v3-mlx",),
+    "qwen3-tts": ("qwen3-tts-12hz", "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit"),
 }
 
 
@@ -205,11 +207,29 @@ def is_suppressed_modality_predecessor(model_name, available_names=()):
     )
 
 
+def modality_preference_key(model_name, modality):
+    """Return ``(rank, exact_alias_rank)`` for a curated modality preference.
+
+    The rank uses token-prefix matching so canonical checkpoint ids still
+    classify. Exact served aliases win ties against their canonical
+    counterparts, keeping generated configs on the alias contract.
+    """
+    preference = modality_preference(modality)
+    lowered = bare_model_name(model_name).lower()
+    exact = next(
+        (
+            index
+            for index, candidate in enumerate(preference)
+            if lowered == candidate.lower()
+        ),
+        len(preference),
+    )
+    return (modality_preference_rank(model_name, modality), exact)
+
+
 def ordered_by_modality_preference(models, modality, key=None):
     """Stable-sort model dicts (or strings) by curated modality preference."""
     key = key or (
         lambda item: item.get("name", "") if isinstance(item, dict) else str(item)
     )
-    return sorted(
-        models, key=lambda item: modality_preference_rank(key(item), modality)
-    )
+    return sorted(models, key=lambda item: modality_preference_key(key(item), modality))

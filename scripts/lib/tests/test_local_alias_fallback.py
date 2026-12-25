@@ -82,6 +82,21 @@ def test_canonical_names_resolve_to_served_aliases(served_status):
     assert omlx.served_alias_index()["Cohere-Transcribe-1.5B"] == "cohere-transcribe"
 
 
+def test_model_settings_aliases_map_canonical_to_served_alias(
+    tmp_path, monkeypatch, status_unavailable
+):
+    path = tmp_path / "model_settings.json"
+    path.write_text(
+        '{"models": {"Qwen4-35B-A3B-oQ4h-mtp": '
+        '{"additional_aliases": ["qwen4", "qwen4-35b-a3b"]}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OMLX_MODEL_SETTINGS_PATH", str(path))
+    assert omlx.served_alias_for("Qwen4-35B-A3B-oQ4h-mtp") == "qwen4"
+    assert omlx.canonical_model_id("qwen4") == "Qwen4-35B-A3B-oQ4h-mtp"
+    assert omlx.served_alias_for("qwen4") == "qwen4"
+
+
 def test_unknown_names_pass_through_unchanged(status_unavailable):
     assert omlx.resolve_served_alias("omlx/mystery") == "omlx/mystery"
     assert omlx.served_alias_for("mystery") == "mystery"
@@ -256,6 +271,22 @@ def test_stt_preference_ranks_cohere_transcribe_first():
     ]
 
 
+def test_exact_served_alias_outranks_its_canonical_checkpoint():
+    ordered = ai_models.ordered_by_modality_preference(
+        [
+            {"name": "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit"},
+            {"name": "chatterbox"},
+            {"name": "qwen3-tts"},
+        ],
+        "audio_tts",
+    )
+    assert [model["name"] for model in ordered] == [
+        "qwen3-tts",
+        "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit",
+        "chatterbox",
+    ]
+
+
 def test_specific_reranker_alias_outranks_its_shared_prefix():
     assert ai_models.modality_preference_rank("jina-reranker", "reranker") == 0
     assert ai_models.modality_preference_rank("jina-reranker-v3-mlx", "reranker") == 1
@@ -263,6 +294,18 @@ def test_specific_reranker_alias_outranks_its_shared_prefix():
     assert ai_models.modality_preference_rank("unknown-reranker", "reranker") == len(
         ai_models.modality_preference("reranker")
     )
+
+
+def test_service_summary_puts_tts_alias_first():
+    models = [
+        {"name": "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit", "model_type": "audio_tts"},
+        {"name": "chatterbox", "model_type": "audio_tts"},
+        {"name": "qwen3-tts", "model_type": "audio_tts"},
+    ]
+    summary = tier_registry.service_assignment_summary(
+        models, speech_services={"tts": [f"omlx/{m['name']}" for m in models]}
+    )
+    assert summary["tts"][0] == "omlx/qwen3-tts"
 
 
 def test_specialized_guards_cover_the_alias_vocabulary():

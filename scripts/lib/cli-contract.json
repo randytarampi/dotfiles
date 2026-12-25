@@ -219,7 +219,8 @@
         "--stt-model",
         "--tts-model",
         "--voice",
-        "--local-vad-models-dir"
+        "--local-vad-models-dir",
+        "--probe-timeout"
       ],
       "positional_operand": null,
       "child_scripts": []

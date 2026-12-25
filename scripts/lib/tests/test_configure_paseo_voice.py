@@ -84,19 +84,21 @@ def test_native_local_vad_preserves_exact_direct_omlx_stt_tts_routes(tmp_path):
     assert "PASEO_VOICE_TURN_DETECTION_PROVIDER='openai'" not in rendered
 
 
-def test_existing_private_adapter_is_not_replaced_for_local_vad(tmp_path):
+def test_existing_private_adapter_is_replaced_with_backup(tmp_path):
     path = tmp_path / "dotfiles-voice.env"
-    path.write_text("# Managed Paseo speech adapter (owner-only)\n", encoding="utf-8")
+    original = "# Managed Paseo speech adapter (owner-only)\n"
+    path.write_text(original, encoding="utf-8")
     path.chmod(0o600)
-    with pytest.raises(ValueError, match="differs"):
-        voice.write_new(
-            path,
-            "# Managed Paseo speech adapter (owner-only)\nPASEO_VOICE_TURN_DETECTION_PROVIDER=local\n",
-        )
-    assert (
-        path.read_text(encoding="utf-8")
-        == "# Managed Paseo speech adapter (owner-only)\n"
+    updated = (
+        "# Managed Paseo speech adapter (owner-only)\n"
+        "PASEO_VOICE_TURN_DETECTION_PROVIDER=local\n"
     )
+    voice.write_new(path, updated)
+    assert path.read_text(encoding="utf-8") == updated
+    assert path.stat().st_mode & 0o777 == 0o600
+    backup = path.with_suffix(path.suffix + ".bak")
+    assert backup.read_text(encoding="utf-8") == original
+    assert backup.stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.parametrize(
@@ -171,6 +173,7 @@ def test_gateway_without_speech_route_uses_gated_direct_paseo_route(
         *,
         key_reference=None,
         voice="serena",
+        probe_timeout=120,
     ):
         calls.append((operation, endpoint, key, served, key_reference))
         return {"name": "chosen", "wire_model": "chosen", "endpoint": endpoint}
@@ -243,6 +246,7 @@ def test_gateway_with_ledger_proof_uses_the_gateway_route(monkeypatch, tmp_path)
         *,
         key_reference=None,
         voice="serena",
+        probe_timeout=120,
     ):
         calls.append((operation, endpoint, key, served, key_reference))
         return {"name": "chosen", "wire_model": "chosen", "endpoint": endpoint}

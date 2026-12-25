@@ -17,6 +17,81 @@ from constants import get_omlx_base_url
 import paseo_http
 
 _STATUS_CACHE = {}
+_MODEL_ALIAS_CACHE = {"stamp": None, "mapping": {}, "aliases": {}}
+
+
+def _choose_primary_alias(aliases):
+    """Prefer the curated modality alias; otherwise the owner's first alias.
+
+    oMLX stores ``additional_aliases`` in admin order, which is not always the
+    curated contract (for example ``jina-reranker-v3`` precedes the preferred
+    ``jina-reranker``). Modality preferences win when they name one of the
+    configured aliases; chat models keep the first owner-defined alias.
+    """
+    from ai_models import LOCAL_MODALITY_PREFERENCES
+
+    for preference in LOCAL_MODALITY_PREFERENCES.values():
+        for candidate in preference:
+            if candidate in aliases:
+                return candidate
+    return aliases[0]
+
+
+def _model_settings_alias_index():
+    """Read oMLX's per-model ``additional_aliases`` as canonical->alias.
+
+    ``/v1/models/status`` reports canonical ids and may omit the alias field;
+    the admin-configured aliases live in ``model_settings.json``. This keeps
+    canonical overrides (and Pi/Junie) on the served alias instead of leaking
+    a canonical spelling the gateway does not advertise.
+    """
+    import json
+    from pathlib import Path
+
+    path = Path(
+        os.environ.get("OMLX_MODEL_SETTINGS_PATH", "~/.omlx/model_settings.json")
+    ).expanduser()
+    try:
+        stat = path.stat()
+        stamp = (str(path), stat.st_mtime_ns, stat.st_size)
+        if _MODEL_ALIAS_CACHE["stamp"] == stamp:
+            return _MODEL_ALIAS_CACHE["mapping"]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        models = data.get("models") if isinstance(data, dict) else None
+        mapping = {}
+        aliases_by_canonical = {}
+        if isinstance(models, dict):
+            for canonical, settings in models.items():
+                if not isinstance(canonical, str) or not isinstance(settings, dict):
+                    continue
+                aliases = settings.get("additional_aliases")
+                if not isinstance(aliases, list):
+                    continue
+                valid = tuple(
+                    item
+                    for item in aliases
+                    if isinstance(item, str) and item and item != canonical
+                )
+                if valid:
+                    mapping[canonical] = _choose_primary_alias(valid)
+                    aliases_by_canonical[canonical] = valid
+        _MODEL_ALIAS_CACHE["stamp"] = stamp
+        _MODEL_ALIAS_CACHE["mapping"] = mapping
+        _MODEL_ALIAS_CACHE["aliases"] = aliases_by_canonical
+        return mapping
+    except (OSError, TypeError, ValueError):
+        _MODEL_ALIAS_CACHE["stamp"] = None
+        _MODEL_ALIAS_CACHE["mapping"] = {}
+        _MODEL_ALIAS_CACHE["aliases"] = {}
+        return {}
+
+
+def _model_settings_alias_entries():
+    """Return canonical->all configured aliases (first alias remains primary)."""
+    _model_settings_alias_index()
+    return _MODEL_ALIAS_CACHE.get("aliases") or {}
+
+
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 _MOE_EXPERT_COUNT_KEYS = ("num_experts", "n_routed_experts", "num_local_experts")
 
@@ -111,7 +186,14 @@ def get_omlx_model_status(name):
     The all-model status response is cached so callers do not issue one HTTP
     request per model during a discovery pass.
     """
-    return _status_index().get(name, {})
+    index = _status_index()
+    entry = index.get(name)
+    if entry:
+        return entry
+    for canonical, alias in _model_settings_alias_index().items():
+        if alias == name:
+            return index.get(canonical, {})
+    return {}
 
 
 def _split_provider(model_ref):
@@ -133,6 +215,9 @@ def served_alias_for(name):
     """
     if not isinstance(name, str) or not name:
         return name
+    configured_alias = _model_settings_alias_index().get(name)
+    if configured_alias:
+        return configured_alias
     entry = _status_index().get(name)
     if not entry:
         return name
@@ -146,6 +231,9 @@ def canonical_model_id(name):
     """Return the canonical checkpoint id behind a served alias (or the input)."""
     if not isinstance(name, str) or not name:
         return name
+    for canonical, alias in _model_settings_alias_index().items():
+        if name == alias:
+            return canonical
     entry = _status_index().get(name)
     if not entry:
         return name
@@ -175,7 +263,7 @@ def is_served_omlx_model(name):
 
 def served_alias_index():
     """Return ``{canonical id: served alias}`` for every aliased served model."""
-    mapping = {}
+    mapping = dict(_model_settings_alias_index())
     for entry in _status_index().values():
         if not isinstance(entry, dict):
             continue
@@ -266,7 +354,14 @@ def list_omlx_models(strict=False):
         # intentionally not cached, so calling inside the loop would retry the
         # endpoint once per model.
         status_by_id = _status_index()
+        configured_aliases = _model_settings_alias_index()
+        configured_canonicals = {
+            alias: canonical
+            for canonical, aliases in _model_settings_alias_entries().items()
+            for alias in aliases
+        }
         models = []
+        seen_canonicals = set()
         for entry in entries:
             if not isinstance(entry, dict) or not entry.get("id"):
                 continue
@@ -276,9 +371,23 @@ def list_omlx_models(strict=False):
             if not effective_type:
                 effective_type = "llm" if status else "unknown"
             merged = {**entry, **status, "model_type": effective_type}
+            canonical = (
+                configured_canonicals.get(entry["id"])
+                or status.get("id")
+                or merged.get("id")
+                or entry["id"]
+            )
+            if canonical in seen_canonicals:
+                continue
+            seen_canonicals.add(canonical)
             models.append(
                 {
-                    "name": entry["id"],
+                    "name": (
+                        configured_aliases.get(entry["id"])
+                        or status.get("model_alias")
+                        or merged.get("model_alias")
+                        or entry["id"]
+                    ),
                     "size_gb": round((merged.get("estimated_size") or 0) / 1e9, 2),
                     "provider": "omlx",
                     # Alias-first identity: the served id IS the alias when the
@@ -287,12 +396,12 @@ def list_omlx_models(strict=False):
                     # references. ``discovery_source`` records where the record
                     # came from without colliding with unrelated "source" keys.
                     "model_alias": (
-                        merged.get("model_alias")
-                        if isinstance(merged.get("model_alias"), str)
-                        and merged.get("model_alias")
-                        else entry["id"]
+                        configured_aliases.get(entry["id"])
+                        or status.get("model_alias")
+                        or merged.get("model_alias")
+                        or entry["id"]
                     ),
-                    "canonical_model": merged.get("id") or entry["id"],
+                    "canonical_model": canonical,
                     "model_path": merged.get("model_path"),
                     "discovery_source": "omlx",
                     "model_type": merged.get("model_type") or model_type,
