@@ -114,6 +114,83 @@ def get_omlx_model_status(name):
     return _status_index().get(name, {})
 
 
+def _split_provider(model_ref):
+    """Split ``provider/name`` while leaving bare names alone."""
+    if "/" in model_ref:
+        provider, name = model_ref.split("/", 1)
+        return provider, name
+    return "", model_ref
+
+
+def served_alias_for(name):
+    """Return the served alias for a model id or alias, or the input unchanged.
+
+    oMLX serves aliases only (``/v1/models`` lists ``qwen4``, ``flint``,
+    ``cohere-transcribe`` …), while ``/v1/models/status`` also reports the
+    canonical ``id``. This maps a canonical checkpoint id to the alias a
+    client must actually request. Unknown names are returned unchanged so the
+    caller keeps its existing fail-open behaviour.
+    """
+    if not isinstance(name, str) or not name:
+        return name
+    entry = _status_index().get(name)
+    if not entry:
+        return name
+    alias = entry.get("model_alias")
+    if isinstance(alias, str) and alias:
+        return alias
+    return name
+
+
+def canonical_model_id(name):
+    """Return the canonical checkpoint id behind a served alias (or the input)."""
+    if not isinstance(name, str) or not name:
+        return name
+    entry = _status_index().get(name)
+    if not entry:
+        return name
+    canonical = entry.get("id")
+    return canonical if isinstance(canonical, str) and canonical else name
+
+
+def resolve_served_alias(model_ref):
+    """Map a canonical or aliased model reference to the served alias.
+
+    The provider prefix (``omlx/``) is preserved so callers can compare the
+    result against gateway and preset references without re-qualifying it.
+    """
+    if not isinstance(model_ref, str) or not model_ref:
+        return model_ref
+    provider, name = _split_provider(model_ref)
+    alias = served_alias_for(name)
+    return f"{provider}/{alias}" if provider else alias
+
+
+def is_served_omlx_model(name):
+    """True when the model id or alias currently appears in the status index."""
+    if not isinstance(name, str) or not name:
+        return False
+    return _split_provider(name)[1] in _status_index()
+
+
+def served_alias_index():
+    """Return ``{canonical id: served alias}`` for every aliased served model."""
+    mapping = {}
+    for entry in _status_index().values():
+        if not isinstance(entry, dict):
+            continue
+        canonical = entry.get("id")
+        alias = entry.get("model_alias")
+        if (
+            isinstance(canonical, str)
+            and isinstance(alias, str)
+            and canonical
+            and alias
+        ):
+            mapping[canonical] = alias
+    return mapping
+
+
 def map_omlx_capabilities(model_entry):
     """Map oMLX metadata to the repository's capability vocabulary.
 
@@ -199,6 +276,20 @@ def list_omlx_models(strict=False):
                     "name": entry["id"],
                     "size_gb": round((merged.get("estimated_size") or 0) / 1e9, 2),
                     "provider": "omlx",
+                    # Alias-first identity: the served id IS the alias when the
+                    # model is aliased, while ``canonical_model`` keeps the
+                    # upstream checkpoint reachable for dedupe and legacy
+                    # references. ``discovery_source`` records where the record
+                    # came from without colliding with unrelated "source" keys.
+                    "model_alias": (
+                        merged.get("model_alias")
+                        if isinstance(merged.get("model_alias"), str)
+                        and merged.get("model_alias")
+                        else entry["id"]
+                    ),
+                    "canonical_model": merged.get("id") or entry["id"],
+                    "model_path": merged.get("model_path"),
+                    "discovery_source": "omlx",
                     "model_type": merged.get("model_type") or model_type,
                     # Sorted list (not set): model dicts cross process
                     # boundaries as JSON (configure-jetbrains-ai.py wrapper)

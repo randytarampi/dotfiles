@@ -107,6 +107,18 @@ The repository pins `mcp.expose_tools = false` in the managed settings writer (u
 | Codex | Pool-driven winner per profile plus one provider per gate-active engine — `codex --model <any-id>` resolves against the engine's `base_url`, so every pool model is selectable without re-configuring. Pin an app with the engine's own launcher. |
 | Voice | oMLX `audio_stt` is selected below explicit OpenAI STT tiers; `DOTFILES_USE_LOCAL_OMLX=false` opts out. TTS remains Piper and Pi voice is unchanged. |
 
+### Alias contract
+
+oMLX serves **aliases**, not canonical checkpoint ids. `/v1/models` lists exactly what a client may request (`qwen4`, `flint`, `cohere-transcribe`, `jina-reranker`, `embeddinggemma-2`, `lfm3-omni`, `d1-omni`, `mistral-5-nano`, …), while `/v1/models/status` additionally reports the canonical `id` behind each alias. Generated configurations, Junie profiles, LiteLLM aliases, the managed Open WebUI embedding route and this documentation all speak the alias vocabulary. The LiteLLM chat catalogue also drops an Ollama entry when an oMLX checkpoint has the same normalized identity, so removing the local Ollama copy cannot leave a dead gateway alias; `scripts/lib/omlx.py` maps a canonical id back to its served alias (`served_alias_for`, `resolve_served_alias`, `canonical_model_id`, `served_alias_index`). An older `DOTFILES_ROLE_MODELS` entry, a prior-ledger LiteLLM row or a hand-written tier reference therefore keeps resolving instead of breaking.
+
+Curated modality preference, not discovery order, decides locally served modalities: `cohere-transcribe` before `qwen3-asr`, `jina-reranker` before `jina-reranker-v3-mlx`, `embeddinggemma-2` for embeddings, `d1-omni` for decisions (`ai_models.LOCAL_MODALITY_PREFERENCES`). LiteLLM publishes the alias id and suppresses a curated predecessor **only while its replacement alias is actually served** (`ai_models.LOCAL_MODALITY_PREDECESSORS`), so a catalogue outage can never remove the last usable modality.
+
+### Runtime fallback chains
+
+OMO-Slim 3.0.10 accepts an agent `model` as an ordered array and advances to the next entry when a model fails. The four local presets (`local`, `local-quiet`, `local-loud`, `local-solo`) therefore carry up to three models per role, best first, built from the ranked qualified category pool. A role with one servable candidate keeps the historical plain string, because an array of one cannot advance. Council seats keep a single primary each so councillor diversity is never collapsed into a fallback family.
+
+An explicit `DOTFILES_ROLE_MODELS`/`--role-model` entry is a **hint**: it is resolved canonical→alias and promoted to the head of the chain when it is servable, and otherwise logged and dropped in favour of the ranked winner. The caveat is structural: a model that is absent at generation time — a `/Volumes/dock` model on an unmounted drive, for instance — cannot be in a chain, because the generator can only order what discovery returned. That is exactly why chains come from the discovered pool rather than from a static list.
+
 ## Caddy
 
 When enabled, `/omlx/*` is a read-only reverse proxy to the local oMLX service. Administrative and mutating endpoints are blocked. The route is gated by `DOTFILES_RUN_OMLX_SETUP=1`. With no `OMLX_API_KEY` configured, oMLX binds loopback only and skips its own API key, so Caddy is the sole external entry point and carries `basic_auth` for `lan`/`public` access modes.
@@ -191,13 +203,33 @@ Keep oMLX and Ollama model sets **disjoint**. Both services can coexist under th
 
 Download and manage models through the admin UI at `http://<OMLX_HOST>:<OMLX_PORT>/admin` or the supported Hugging Face workflow. The repository does not pull models or manage model directories.
 
+## Model directories and the shared-store policy
+
+`model.model_dirs` is an ordered list, and the ordering is the behaviour: oMLX resolves a model name against the first root that has it.
+
+```text
+~/.omlx/models              # internal, always present
+/Volumes/dock/.omlx/models  # external; its models vanish when the volume is unmounted
+/Volumes/bag/.omlx/models
+```
+
+`model_fallback: true` is server-side only. It lets oMLX fall back between *its own* roots; it cannot help a client that already named a model which is no longer discoverable. Local presets therefore carry runtime chains (above) instead of trusting a single name.
+
+No single store is reusable by every tool. `huggingface_hub`, `mlx-lm`, Transformers and most downloaders honour `HF_HOME`/`HF_HUB_CACHE`, and oMLX can serve a Hugging Face cache snapshot path directly (its S3 tokenizer is registered that way), but Ollama's content-addressed blobs are not reusable by other tools, and another tool's files are not importable into Ollama without an explicit create step. The policy is therefore:
+
+- keep one model root per engine (`~/.omlx/models`, `~/.ollama`) plus the current ordered external roots;
+- use `hf download --local-dir` when a tool needs a plain model directory, and symlink only where the consumer actually follows symlinks;
+- **do not move model files** and **do not set `HF_HOME`** as part of a generated configuration change; a storage migration needs its own archive/restore plan and explicit approval.
+
+Adopting a shared Hugging Face cache root is a separate decision, not a side effect of a model refresh.
+
 ## Not managed
 
 - The oMLX menu-bar app and native app lifecycle.
 - Cluster or multi-Mac mode (experimental).
 - Custom Metal kernels, which require full Xcode tooling.
 - `omlx launch <tool>` integrations; repository configure scripts supersede them.
-- The embeddings API: it is documented and exposed, but has no repository consumer today.
+- The embeddings API beyond the single managed consumer: the Open WebUI embedding route requests the `embeddinggemma-2` alias over the OpenAI-compatible endpoint (gateway alias `omlx/embeddinggemma-2`), and nothing else in this repository calls `/v1/embeddings`. That direct route is credential-optional: a loopback oMLX running with `skip_api_key_verification=true` needs no `OMLX_API_KEY`, and the WebUI `openai` engine then receives the `none` placeholder the local modality catalogue uses for keyless upstreams. Only the LiteLLM gateway route requires a key.
 
 Existing installs: persisted `server.port` wins when `OMLX_PORT` is unset; align via `OMLX_PORT=<your port>`.
 

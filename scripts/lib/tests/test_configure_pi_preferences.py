@@ -1445,8 +1445,8 @@ def test_pi_existing_reviewer_survives_explicit_unsupported_role_override(
     )
     original = configure_pi.tier_registry.materialize_role_models
 
-    def materialize(registry, preset, categories, role_overrides=None):
-        resolved = original(registry, preset, categories, role_overrides)
+    def materialize(registry, preset, categories, role_overrides=None, **kwargs):
+        resolved = original(registry, preset, categories, role_overrides, **kwargs)
         resolved["reviewer"] = "ollama/unmapped-reviewer"
         return resolved
 

@@ -49,8 +49,11 @@ def normalize_provider_model(provider, model_name):
 # dedicated modality seats, so these names are excluded there unconditionally.
 SPECIALIZED_MODEL_NAME_PREFIXES = (
     "strands-decider",
+    "clef",
+    "d1-omni",
     "whisper",
     "qwen3-asr",
+    "cohere-transcribe",
     "qwen3-tts",
     "chatterbox",
     "gemma4audio",
@@ -61,6 +64,8 @@ SPECIALIZED_MODEL_NAME_PREFIXES = (
     "voyage-code",
     "bge-m3",
     "bge-reranker",
+    "jina-reranker",
+    "jina-embeddings",
     "markitdown",
     "s3tokenizer",
 )
@@ -98,3 +103,113 @@ def is_specialized_model_name(model_name):
 def is_ollama_decision_model_name(model_name):
     """True when the model name is the known decision (routing) model family."""
     return (model_name or "").lower().startswith("strands-decider")
+
+
+# Ordered local modality preferences (best first).
+#
+# oMLX serves *aliases*, not canonical checkpoint names: the served ids are
+# ``cohere-transcribe``, ``jina-reranker``, ``embeddinggemma-2``, ``d1-omni``
+# and friends. Curated order beats discovery order (and beats the ``pinned``
+# flag) because discovery order changes whenever a model directory is
+# unmounted. A name earlier in the list wins even when a later, still-served
+# model is pinned.
+LOCAL_MODALITY_PREFERENCES = {
+    "audio_stt": ("cohere-transcribe", "qwen3-asr", "whisper", "parakeet"),
+    "reranker": ("jina-reranker", "jina-reranker-v3-mlx", "bge-reranker"),
+    "embedding": ("embeddinggemma-2", "embeddinggemma", "nomic-embed", "mxbai-embed"),
+    "decision": ("d1-omni", "strands-decider", "clef"),
+}
+
+# Curated predecessor replacement: when the replacement alias is served, the
+# predecessor is no longer published or selected. Keys and values are compared
+# case-insensitively on the trailing path segment so both an alias
+# (``qwen3-asr``) and a canonical checkpoint id (``Qwen3-ASR-1.7B-8bit``) match.
+LOCAL_MODALITY_PREDECESSORS = {
+    "cohere-transcribe": ("qwen3-asr", "Qwen3-ASR-1.7B-8bit"),
+    "jina-reranker": ("jina-reranker-v3-mlx",),
+}
+
+
+def bare_model_name(model_name):
+    """Return the trailing path segment of a provider-qualified model ref."""
+    name = (model_name or "").strip()
+    return name.rsplit("/", 1)[-1] if "/" in name else name
+
+
+def modality_preference(modality):
+    """Return the curated ordered preference tuple for a modality (may be empty)."""
+    return LOCAL_MODALITY_PREFERENCES.get(modality, ())
+
+
+def _preference_token_match(lowered, candidate):
+    """True when ``candidate`` names ``lowered`` as a whole token prefix."""
+    if not lowered.startswith(candidate):
+        return False
+    rest = lowered[len(candidate) :]
+    return not rest or not (rest[0].isalnum())
+
+
+def modality_preference_rank(model_name, modality):
+    """Return the curated rank of a model within a modality.
+
+    ``0`` is best. Names outside the curated list rank after every preferred
+    name, so an unknown candidate can never outrank a preferred one. The most
+    specific candidate wins, so ``jina-reranker-v3-mlx`` ranks below the
+    ``jina-reranker`` alias even though it shares its prefix. Canonical
+    checkpoint ids (``Qwen3-ASR-1.7B-8bit``) and engine-tagged names
+    (``embeddinggemma-2:740m-mxfp8``) match through their token prefix.
+    """
+    preference = modality_preference(modality)
+    if not preference:
+        return len(preference)
+    lowered = bare_model_name(model_name).lower()
+    matches = [
+        (len(candidate), index)
+        for index, candidate in enumerate(preference)
+        if _preference_token_match(lowered, candidate.lower())
+    ]
+    if matches:
+        return max(matches)[1]
+    # A canonical upstream name carries the alias somewhere inside it; the
+    # alias still selects the curated slot.
+    embedded = [
+        (len(candidate), index)
+        for index, candidate in enumerate(preference)
+        if candidate.lower() in lowered
+    ]
+    if embedded:
+        return max(embedded)[1]
+    return len(preference)
+
+
+def preferred_modality_replacements(modality="audio_stt", available_names=()):
+    """Return ``{predecessor: replacement}`` pairs whose replacement is present.
+
+    Suppression only applies when the replacement itself is served, so a
+    catalogue outage cannot silently drop the only working model.
+    """
+    present = {bare_model_name(name).lower() for name in available_names}
+    suppressed = {}
+    for replacement, predecessors in LOCAL_MODALITY_PREDECESSORS.items():
+        if replacement.lower() not in present:
+            continue
+        for predecessor in predecessors:
+            suppressed[predecessor.lower()] = replacement
+    return suppressed
+
+
+def is_suppressed_modality_predecessor(model_name, available_names=()):
+    """True when the name is a curated predecessor whose replacement is served."""
+    return bare_model_name(model_name).lower() in preferred_modality_replacements(
+        available_names=available_names
+    )
+
+
+def ordered_by_modality_preference(models, modality, key=None):
+    """Stable-sort model dicts (or strings) by curated modality preference."""
+    key = key or (
+        lambda item: item.get("name", "") if isinstance(item, dict) else str(item)
+    )
+    return sorted(
+        models, key=lambda item: modality_preference_rank(key(item), modality)
+    )

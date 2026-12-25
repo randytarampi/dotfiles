@@ -31,6 +31,7 @@ from local_engines import (  # noqa: E402 -- local import follows bootstrap.
 )
 from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
     list_local_ollama_models,
+    servable_local_routes,
 )
 from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
     add_common_args,
@@ -419,9 +420,17 @@ def orchestrate_tier_switch(
 
     tier_registry.apply_placeholder_overrides(local_role_models, category_models)
     fallback_role_models = local_role_models
+    # Every servable route of this run's pool: explicit local overrides are
+    # hints, so an unservable one degrades to the ranked category winner
+    # instead of becoming a broken primary.
+    servable_routes = servable_local_routes(models_list) if models_list else None
     requested_role_models = tier_registry.filter_role_overrides(role_models, tier)
     resolved_role_models = tier_registry.materialize_role_models(
-        registry, tier, fallback_role_models, requested_role_models
+        registry,
+        tier,
+        fallback_role_models,
+        requested_role_models,
+        servable_routes=servable_routes,
     )
     if dynamic_free:
         if dynamic_audit is None:
@@ -451,6 +460,29 @@ def orchestrate_tier_switch(
                 logger.info("Local role assignments:\n" + "\n".join(local_assignments))
         # Log the active tier's role assignments (cloud for cloud tiers, local for local tiers)
     candidate_pools = classification_report.get("candidate_pools") or {}
+    active_role_chains = None
+    if local_preset and not dynamic_free and fallback_role_models:
+        active_role_chains = tier_registry.build_role_model_chains(
+            registry,
+            tier,
+            candidate_pools,
+            fallback_role_models,
+            requested_role_models,
+            servable_routes=servable_routes,
+        )
+        chained = {
+            role: chain
+            for role, chain in active_role_chains.items()
+            if isinstance(chain, list)
+        }
+        if chained:
+            logger.info(
+                "Local runtime fallback chains (best first):\n"
+                + "\n".join(
+                    f"  {role} → {' → '.join(chain)}"
+                    for role, chain in sorted(chained.items())
+                )
+            )
     if any(candidate_pools.values()):
         logger.info(f"Local candidate pools: {json.dumps(candidate_pools, indent=2)}")
     speech_services = classification_report.get("speech_services") or {}
@@ -561,7 +593,12 @@ def orchestrate_tier_switch(
     source_presets_data = registry.get("presets", {})
     if tier in source_presets_data:
         source_preset = json.loads(json.dumps(source_presets_data[tier]))
-        for role, model in resolved_role_models.items():
+        assigned_roles = (
+            active_role_chains
+            if active_role_chains is not None
+            else resolved_role_models
+        )
+        for role, model in assigned_roles.items():
             if role in source_preset and isinstance(source_preset[role], dict):
                 if model is None:
                     del source_preset[role]
@@ -586,6 +623,7 @@ def orchestrate_tier_switch(
     )
     if models_list:
         materialized_local_categories = {}
+        materialized_local_pools = {}
         for preset_name in list(target_config.get("presets", {})):
             if preset_name == tier:
                 continue
@@ -600,6 +638,7 @@ def orchestrate_tier_switch(
             preset_profile = tier_registry.get_profile_name(registry, preset_name)
             category_key = preset_profile or ""
             if category_key not in materialized_local_categories:
+                preset_report = {}
                 preset_categories = tier_registry.classify_models_for_preset(
                     models_list,
                     registry,
@@ -607,18 +646,27 @@ def orchestrate_tier_switch(
                     min_reasoning_embedding,
                     profile=preset_profile,
                     evidence_mode=evidence_mode,
+                    classification_report=preset_report,
                 )
                 tier_registry.apply_placeholder_overrides(
                     preset_categories, category_models
                 )
                 materialized_local_categories[category_key] = preset_categories
+                materialized_local_pools[category_key] = (
+                    preset_report.get("candidate_pools") or {}
+                )
             preset_categories = materialized_local_categories[category_key]
             preset_category_models[preset_name] = preset_categories
-            preset_role_models = tier_registry.materialize_role_models(
+            # Inactive local presets carry the same ordered fallback chains as
+            # the active one: OMO-Slim's picker reads this file directly, so a
+            # preset that becomes active must not lose its runtime fallbacks.
+            preset_role_models = tier_registry.build_role_model_chains(
                 registry,
                 preset_name,
+                materialized_local_pools.get(category_key) or {},
                 preset_categories,
                 tier_registry.filter_role_overrides(role_models, preset_name),
+                servable_routes=servable_routes,
             )
             preset_source = json.loads(json.dumps(source_presets_data[preset_name]))
             for role, model in preset_role_models.items():

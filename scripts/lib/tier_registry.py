@@ -158,13 +158,34 @@ def materialize_role_models(
     tier: str,
     category_models: Dict[str, str],
     role_overrides: Optional[List[str]] = None,
+    servable_routes: Optional[set] = None,
 ) -> Dict[str, str]:
+    """Resolve every role of one preset to a model reference.
+
+    ``servable_routes`` turns explicit local overrides into *hints*: a hint that
+    names a canonical checkpoint now served under an alias is promoted in its
+    resolved form, while a hint that is not servable is logged and dropped so
+    the resolved model stays in place.
+
+    A hint is subject to that treatment whenever it targets a ``_local:``
+    placeholder **or** names a local engine (``omlx/``, ``ollama/``). A cloud
+    preset's concrete role — ``pro-plus.observer``, say — is not a placeholder,
+    but a local override on it still has to resolve to the served alias, or the
+    canonical spelling reaches the deployed configuration. Cloud overrides, and
+    callers without a discovery pool (offline or non-local paths), keep the
+    previous blind-override behaviour.
+    """
+    from local_engines import is_local_provider_ref
+    from tier_resolve import resolve_local_hint
+
     role_models = {}
+    preset_roles = {}
     for role, role_config in get_preset(registry, tier).items():
         if not isinstance(role_config, dict) or "model" not in role_config:
             continue
+        preset_roles[role] = collect_placeholder_categories(role_config["model"])
         model_ref = role_config["model"]
-        category = collect_placeholder_categories(model_ref)
+        category = preset_roles[role]
         if category:
             role_models[role] = category_models.get(category)
         else:
@@ -173,8 +194,83 @@ def materialize_role_models(
         role, _, model = _parse_role_override(override)
         if role not in role_models:
             logger.warning("Unknown role override: %s", role)
+            role_models[role] = model
+            continue
+        category = preset_roles.get(role)
+        local_hint = servable_routes is not None and (
+            category is not None or is_local_provider_ref(model)
+        )
+        if local_hint:
+            resolved_hint = resolve_local_hint(model, servable_routes)
+            if resolved_hint:
+                role_models[role] = resolved_hint
+            else:
+                logger.warning(
+                    "Local role override %s=%s is not servable; keeping %s",
+                    role,
+                    model,
+                    (
+                        f"the ranked {category} winner {role_models.get(role)}"
+                        if category
+                        else f"the resolved source model {role_models.get(role)}"
+                    ),
+                )
+            continue
         role_models[role] = model
     return role_models
+
+
+LOCAL_CHAIN_LENGTH = 3
+
+
+def build_role_model_chains(
+    registry: Dict,
+    tier: str,
+    category_pools: Dict[str, List[str]],
+    category_models: Dict[str, str],
+    role_overrides: Optional[List[str]] = None,
+    servable_routes: Optional[set] = None,
+) -> Dict[str, Any]:
+    """Return ``{role: model-or-chain}`` for one local preset.
+
+    Each role keeps its resolved primary at the head of an ordered ``model``
+    array and is followed by the next-ranked qualified models of the same
+    category (at most :data:`LOCAL_CHAIN_LENGTH`, best first) so OMO-Slim
+    advances at runtime when the preferred model fails or its drive is
+    unmounted. A role with a single servable candidate keeps the historical
+    plain-string value: an array of one cannot advance, and downstream
+    consumers already understand strings.
+    """
+    role_models = materialize_role_models(
+        registry,
+        tier,
+        category_models,
+        role_overrides,
+        servable_routes=servable_routes,
+    )
+    preset = get_preset(registry, tier)
+    chains = {}
+    for role, primary in role_models.items():
+        role_config = preset.get(role)
+        category = (
+            collect_placeholder_categories(role_config.get("model"))
+            if isinstance(role_config, dict)
+            else None
+        )
+        if not category or not isinstance(primary, str) or not primary:
+            chains[role] = primary
+            continue
+        chain = [primary]
+        for candidate in category_pools.get(category) or []:
+            if len(chain) >= LOCAL_CHAIN_LENGTH:
+                break
+            if candidate in chain:
+                continue
+            if servable_routes is not None and candidate not in servable_routes:
+                continue
+            chain.append(candidate)
+        chains[role] = chain if len(chain) > 1 else primary
+    return chains
 
 
 def validate_registry(registry: Dict) -> List[str]:

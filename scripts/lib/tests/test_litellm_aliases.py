@@ -199,6 +199,79 @@ def test_safe_models_preserves_typed_records_and_chat_catalogue_filters_types():
     assert not {"strands-decider:2b"} & aliases
 
 
+def test_filtered_empty_ollama_pool_does_not_resurrect_retired_chat_entries():
+    pools = [
+        {"name": "strands-decider:2b", "model_type": "decision"},
+        {"name": "embeddinggemma-2:740m-mxfp8", "model_type": "embedding"},
+    ]
+    previous = [
+        {
+            "model_name": "ollama/retired-chat:7b",
+            "litellm_params": {"model": "ollama/retired-chat:7b"},
+        }
+    ]
+    with (
+        patch.object(litellm_config, "active_engines", return_value=["ollama"]),
+        patch.object(litellm_config, "_safe_models", return_value=pools),
+        patch.object(
+            litellm_config,
+            "get_ollama_local_base_url",
+            return_value="http://127.0.0.1:11434",
+        ),
+        patch.object(litellm_config, "list_cloud_ollama_models", return_value=[]),
+    ):
+        published = litellm_config.compute_model_list(
+            {"DOTFILES_LITELLM_CATALOGUE_SCOPE": "full"},
+            previous_entries=previous,
+        )
+    aliases = {entry["model_name"] for entry in published}
+    assert "ollama/retired-chat:7b" not in aliases
+    assert "retired-chat:7b" not in aliases
+
+
+def test_chat_catalogue_drops_an_ollama_copy_replaced_by_omlx():
+    pools = {
+        "omlx": [
+            {
+                "name": "lfm3-omni",
+                "model_type": "vlm",
+                "model_alias": "lfm3-omni",
+                "canonical_model": "LFM3-Omni-2B-MLX-8bit",
+            }
+        ],
+        "ollama": [
+            {"name": "lfm3-omni:2b-mxfp8", "model_type": "vlm"},
+        ],
+    }
+    with (
+        patch.object(litellm_config, "active_engines", return_value=["omlx", "ollama"]),
+        patch.object(
+            litellm_config, "_safe_models", side_effect=lambda engine: pools[engine]
+        ),
+        patch.object(
+            litellm_config,
+            "local_endpoint_for",
+            return_value=("http://127.0.0.1:11427/v1", "OMLX_API_KEY"),
+        ),
+        patch.object(
+            litellm_config,
+            "get_ollama_local_base_url",
+            return_value="http://127.0.0.1:11434",
+        ),
+        patch.object(litellm_config, "list_cloud_ollama_models", return_value=[]),
+    ):
+        published = litellm_config.compute_model_list(
+            {"DOTFILES_LITELLM_CATALOGUE_SCOPE": "full", "OMLX_API_KEY": "key"}
+        )
+    aliases = {entry["model_name"] for entry in published}
+    assert "lfm3-omni" in aliases
+    assert "omlx/lfm3-omni" in aliases
+    assert not aliases & {
+        "lfm3-omni:2b-mxfp8",
+        "ollama/lfm3-omni:2b-mxfp8",
+    }
+
+
 def test_chat_catalogue_excludes_untyped_specialized_discovery_records():
     # Real Ollama discovery shape: {name, size_gb, provider} only — no
     # model_type — so the typed filter cannot see these records. The

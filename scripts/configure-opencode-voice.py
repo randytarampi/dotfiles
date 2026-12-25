@@ -57,6 +57,7 @@ from file_utils import backup_file, write_text_file
 from env import load_env
 from ai_models import (  # noqa: E402 -- scripts/lib bootstrap ordering.
     normalize_provider_model,
+    ordered_by_modality_preference,
     strip_provider_prefix,
 )
 from opencode_config import get_available_tiers
@@ -1136,9 +1137,17 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
                 "1",
             ):
                 continue
-            models = [
-                m for m in audio_models(provider) if m.get("model_type") == "audio_stt"
-            ]
+            # Curated STT preference outranks discovery order and the pinned
+            # flag: `cohere-transcribe` is the oMLX alias this repository
+            # standardizes on, with `qwen3-asr` kept as the ordered fallback.
+            models = ordered_by_modality_preference(
+                [
+                    m
+                    for m in audio_models(provider)
+                    if m.get("model_type") == "audio_stt"
+                ],
+                "audio_stt",
+            )
             endpoint = local_endpoint_for(provider, "openai")
             if not models or endpoint is None:
                 continue
