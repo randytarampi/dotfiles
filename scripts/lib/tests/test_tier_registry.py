@@ -218,7 +218,7 @@ class TierRegistryTests(unittest.TestCase):
             "omo-slim-openai": ("openai/gpt-6.2-sol", "openai/gpt-6.2-sol"),
             "omo-slim-thirty-dollars": (
                 "openai/gpt-6.2-sol",
-                "openai/gpt-6.2-astra",
+                "openai/gpt-6.3-astra",
             ),
         }
         for tier, (orchestrator, oracle) in expected.items():
@@ -270,11 +270,11 @@ class TierRegistryTests(unittest.TestCase):
             )
             self.assertEqual(
                 data["council"]["presets"][tier]["beta"]["model"],
-                "openai/gpt-6.2-astra",
+                "openai/gpt-6.3-astra",
             )
             self.assertEqual(
                 data["_tiers"][tier]["council"]["presets"][tier]["beta"]["model"],
-                "openai/gpt-6.2-astra",
+                "openai/gpt-6.3-astra",
             )
         self.assertEqual(
             data["_tiers"]["omo-slim-opencode-zen-free"]["fallback"]["orchestrator"],
@@ -286,11 +286,21 @@ class TierRegistryTests(unittest.TestCase):
         data = registry()
         self.assertEqual(
             data["presets"]["anthropic"]["council"]["model"],
-            "anthropic/claude-opus-5-5",
+            "anthropic/claude-opus-5-6",
         )
         self.assertEqual(
             data["council"]["presets"]["anthropic"]["gamma"]["model"],
-            "anthropic/claude-opus-5-5",
+            "anthropic/claude-opus-5-6",
+        )
+        # The previous Opus generation is the documented orchestrator/oracle
+        # rollback for this tier.
+        self.assertEqual(
+            data["_tiers"]["anthropic"]["fallback"]["orchestrator"],
+            ["anthropic/claude-opus-5-5"],
+        )
+        self.assertEqual(
+            data["_tiers"]["anthropic"]["fallback"]["oracle"],
+            ["anthropic/claude-opus-5-5"],
         )
         groups = json.loads(
             (
@@ -298,7 +308,7 @@ class TierRegistryTests(unittest.TestCase):
             ).read_text()
         )["groups"]
         self.assertEqual(
-            groups["anthropic-sonnet"]["primaryModel"], "claude-sonnet-5-5"
+            groups["anthropic-sonnet"]["primaryModel"], "claude-sonnet-5-6"
         )
         self.assertEqual(groups["openai-sol"]["primaryModel"], "gpt-6.2-sol")
         self.assertEqual(groups["openai-luna"]["primaryModel"], "gpt-6-luna")
@@ -307,7 +317,7 @@ class TierRegistryTests(unittest.TestCase):
         self.assertNotIn("openai-gpt-6-luna", groups)
         self.assertNotIn("openai-gpt-6.2-sol", groups)
         self.assertNotIn("meridian-opus", groups)
-        self.assertEqual(groups["anthropic-opus"]["primaryModel"], "claude-opus-5-5")
+        self.assertEqual(groups["anthropic-opus"]["primaryModel"], "claude-opus-5-6")
 
     def test_zen_free_candidate_models_and_strict_fallbacks(self):
         data = registry()

@@ -152,7 +152,7 @@
     },
     "pro-plus-anthropic": {
       "orchestrator": {
-        "model": "anthropic/claude-sonnet-5-5",
+        "model": "anthropic/claude-sonnet-5-6",
         "skills": [
           "*"
         ],
@@ -190,7 +190,7 @@
         ]
       },
       "designer": {
-        "model": "anthropic/claude-sonnet-5-5",
+        "model": "anthropic/claude-sonnet-5-6",
         "variant": "medium",
         "skills": [
           "agent-browser"
@@ -225,7 +225,7 @@
     },
     "anthropic": {
       "orchestrator": {
-        "model": "anthropic/claude-sonnet-5-5",
+        "model": "anthropic/claude-sonnet-5-6",
         "skills": [
           "*"
         ],
@@ -263,7 +263,7 @@
         ]
       },
       "designer": {
-        "model": "anthropic/claude-sonnet-5-5",
+        "model": "anthropic/claude-sonnet-5-6",
         "variant": "medium",
         "skills": [
           "agent-browser"
@@ -283,7 +283,7 @@
         "variant": "low"
       },
       "council": {
-        "model": "anthropic/claude-opus-5-5",
+        "model": "anthropic/claude-opus-5-6",
         "variant": "xhigh"
       },
       "marketplace": {
@@ -411,7 +411,7 @@
         ]
       },
       "designer": {
-        "model": "anthropic/claude-sonnet-5-5",
+        "model": "anthropic/claude-sonnet-5-6",
         "variant": "medium",
         "skills": [
           "agent-browser"
@@ -431,7 +431,7 @@
         "variant": "low"
       },
       "council": {
-        "model": "anthropic/claude-opus-5-5",
+        "model": "anthropic/claude-opus-5-6",
         "variant": "xhigh"
       },
       "marketplace": {
@@ -809,7 +809,7 @@
         ]
       },
       "oracle": {
-        "model": "openai/gpt-6.2-astra",
+        "model": "openai/gpt-6.3-astra",
         "variant": "high",
         "skills": [
           "simplify"
@@ -1048,7 +1048,7 @@
     },
     "omo-slim-forty-dollars": {
       "orchestrator": {
-        "model": "anthropic/claude-opus-5-5",
+        "model": "anthropic/claude-opus-5-6",
         "variant": "xhigh",
         "skills": [
           "*"
@@ -1059,7 +1059,7 @@
         ]
       },
       "oracle": {
-        "model": "openai/gpt-6.2-astra",
+        "model": "openai/gpt-6.3-astra",
         "variant": "max",
         "skills": [
           "simplify"
@@ -1087,7 +1087,7 @@
         ]
       },
       "designer": {
-        "model": "anthropic/claude-opus-5-5",
+        "model": "anthropic/claude-opus-5-6",
         "variant": "high",
         "skills": [
           "agent-browser"
@@ -1161,7 +1161,7 @@
           "model": "openai/gpt-6.2-sol"
         },
         "gamma": {
-          "model": "anthropic/claude-sonnet-5-5"
+          "model": "anthropic/claude-sonnet-5-6"
         }
       },
       "plus": {
@@ -1173,7 +1173,7 @@
           "model": "openai/gpt-6.2-sol"
         },
         "gamma": {
-          "model": "openai/gpt-6.2-astra"
+          "model": "openai/gpt-6.3-astra"
         }
       },
       "plus-anthropic": {
@@ -1193,10 +1193,10 @@
           "model": "anthropic/claude-fable-5-2"
         },
         "beta": {
-          "model": "anthropic/claude-sonnet-5-5"
+          "model": "anthropic/claude-sonnet-5-6"
         },
         "gamma": {
-          "model": "anthropic/claude-opus-5-5"
+          "model": "anthropic/claude-opus-5-6"
         }
       },
       "omo-slim-openai": {
@@ -1204,7 +1204,7 @@
           "model": "openai/gpt-6.2-sol"
         },
         "beta": {
-          "model": "openai/gpt-6.2-astra"
+          "model": "openai/gpt-6.3-astra"
         },
         "gamma": {
           "model": "openai/gpt-6-luna"
@@ -1215,7 +1215,7 @@
           "model": "openai/gpt-6.2-sol"
         },
         "beta": {
-          "model": "openai/gpt-6.2-astra"
+          "model": "openai/gpt-6.3-astra"
         },
         "gamma": {
           "model": "openai/gpt-6-luna"
@@ -1245,11 +1245,11 @@
       },
       "omo-slim-forty-dollars": {
         "alpha": {
-          "model": "openai/gpt-6.2-astra",
+          "model": "openai/gpt-6.3-astra",
           "variant": "max"
         },
         "beta": {
-          "model": "anthropic/claude-opus-5-5",
+          "model": "anthropic/claude-opus-5-6",
           "variant": "max"
         },
         "gamma": {
@@ -1368,7 +1368,7 @@
               "model": "openai/gpt-6.2-sol"
             },
             "gamma": {
-              "model": "anthropic/claude-sonnet-5-5"
+              "model": "anthropic/claude-sonnet-5-6"
             },
             "council": {
               "model": "ollama-cloud/glm-5.4",
@@ -1418,13 +1418,13 @@
               "model": "anthropic/claude-fable-5-2"
             },
             "beta": {
-              "model": "anthropic/claude-sonnet-5-5"
+              "model": "anthropic/claude-sonnet-5-6"
             },
             "gamma": {
-              "model": "anthropic/claude-opus-5-5"
+              "model": "anthropic/claude-opus-5-6"
             },
             "council": {
-              "model": "anthropic/claude-opus-5-5",
+              "model": "anthropic/claude-opus-5-6",
               "variant": "xhigh"
             }
           }
@@ -1432,10 +1432,10 @@
       },
       "fallback": {
         "orchestrator": [
-          "anthropic/claude-opus-4-8"
+          "anthropic/claude-opus-5-5"
         ],
         "oracle": [
-          "anthropic/claude-opus-4-8"
+          "anthropic/claude-opus-5-5"
         ],
         "observer": [],
         "council": []
@@ -1454,7 +1454,7 @@
               "model": "openai/gpt-6.2-sol"
             },
             "gamma": {
-              "model": "openai/gpt-6.2-astra"
+              "model": "openai/gpt-6.3-astra"
             },
             "council": {
               "model": "openai/gpt-6.2-sol",
@@ -1468,7 +1468,7 @@
           "openai/gpt-6.2-sol"
         ],
         "oracle": [
-          "openai/gpt-6.2-astra"
+          "openai/gpt-6.3-astra"
         ],
         "librarian": [
           "openai/gpt-5.6-luna"
@@ -1504,7 +1504,7 @@
               "model": "openai/gpt-6.2-sol"
             },
             "council": {
-              "model": "anthropic/claude-opus-5-5",
+              "model": "anthropic/claude-opus-5-6",
               "variant": "xhigh"
             }
           }
@@ -1512,11 +1512,11 @@
       },
       "fallback": {
         "orchestrator": [
-          "openai/gpt-6.2-astra",
+          "openai/gpt-6.3-astra",
           "anthropic/claude-sonnet-5"
         ],
         "oracle": [
-          "openai/gpt-6.2-astra",
+          "openai/gpt-6.3-astra",
           "anthropic/claude-sonnet-5"
         ],
         "librarian": [
@@ -1532,7 +1532,7 @@
           "openai/gpt-6-luna"
         ],
         "council": [
-          "anthropic/claude-sonnet-5"
+          "anthropic/claude-sonnet-5-6"
         ],
         "observer": [
           "openai/gpt-5.6-luna"
@@ -1649,7 +1649,7 @@
               "model": "openai/gpt-6.2-sol"
             },
             "beta": {
-              "model": "openai/gpt-6.2-astra"
+              "model": "openai/gpt-6.3-astra"
             },
             "gamma": {
               "model": "openai/gpt-6-luna"
@@ -1695,7 +1695,7 @@
               "model": "openai/gpt-6.2-sol"
             },
             "beta": {
-              "model": "openai/gpt-6.2-astra"
+              "model": "openai/gpt-6.3-astra"
             },
             "gamma": {
               "model": "openai/gpt-6-luna"
@@ -1899,11 +1899,11 @@
         "presets": {
           "omo-slim-forty-dollars": {
             "alpha": {
-              "model": "openai/gpt-6.2-astra",
+              "model": "openai/gpt-6.3-astra",
               "variant": "max"
             },
             "beta": {
-              "model": "anthropic/claude-opus-5-5",
+              "model": "anthropic/claude-opus-5-6",
               "variant": "max"
             },
             "gamma": {
