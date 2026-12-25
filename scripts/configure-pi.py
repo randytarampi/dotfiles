@@ -1067,6 +1067,13 @@ def main():
     speech_services = classification_report.get("speech_services") or {}
     if any(speech_services.values()):
         logger.info(f"Local speech services: {json.dumps(speech_services, indent=2)}")
+    service_assignments = tier_registry.service_assignment_summary(
+        local_models, candidate_pools, speech_services
+    )
+    if service_assignments:
+        logger.info(
+            "Local service assignments:\n" + json.dumps(service_assignments, indent=2)
+        )
     if args.role_models:
         applied = {}
         skipped_scoped = []

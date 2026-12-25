@@ -264,6 +264,45 @@ def materialize_role_models(
 LOCAL_CHAIN_LENGTH = 3
 
 
+def service_assignment_summary(models, candidate_pools=None, speech_services=None):
+    """Summarize non-chat local service assignments for operator logs.
+
+    Chat roles are logged separately. This covers the remaining classified
+    families: audio-input chat candidates, speech services, embeddings,
+    rerankers and decision models. It is read-only and never changes routing.
+    """
+    grouped = {}
+    for model in models or []:
+        if not isinstance(model, dict):
+            continue
+        model_type = str(model.get("model_type") or "").lower()
+        if model_type in {"embedding", "embeddings"}:
+            kind = "embedding"
+        elif model_type in {"reranker", "rerank", "reranking"}:
+            kind = "reranker"
+        elif model_type == "decision":
+            kind = "decision"
+        else:
+            continue
+        name = model.get("name")
+        provider = model.get("provider", "ollama")
+        if isinstance(name, str) and name:
+            grouped.setdefault(kind, set()).add(f"{provider}/{name}")
+
+    pools = candidate_pools or {}
+    speech = speech_services or {}
+    summary = {
+        "audio_input": sorted(pools.get("audio") or []),
+        "stt": sorted(speech.get("stt") or []),
+        "tts": sorted(speech.get("tts") or []),
+        "sts": sorted(speech.get("sts") or []),
+        "embedding": sorted(grouped.get("embedding", ())),
+        "reranker": sorted(grouped.get("reranker", ())),
+        "decision": sorted(grouped.get("decision", ())),
+    }
+    return {key: value for key, value in summary.items() if value}
+
+
 def build_role_model_chains(
     registry: Dict,
     tier: str,
