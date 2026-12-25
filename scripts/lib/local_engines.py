@@ -908,7 +908,21 @@ def merge_omlx_settings(existing, environ=None):
     model = _section("model")
     model_dir_env = _env("OMLX_MODEL_DIR")
     if model_dir_env:
-        model["model_dirs"] = [os.path.expanduser(model_dir_env)]
+        # Ensure the managed root is present without deleting the ordered
+        # external roots an owner added in the admin UI. Existing order wins;
+        # a missing managed root is appended.
+        dirs = model.get("model_dirs")
+        if not isinstance(dirs, list):
+            dirs = []
+        dirs = [
+            os.path.expanduser(str(value))
+            for value in dirs
+            if isinstance(value, str) and value.strip()
+        ]
+        wanted = os.path.expanduser(model_dir_env)
+        if wanted not in dirs:
+            dirs.append(wanted)
+        model["model_dirs"] = dirs
     elif "model_dirs" not in model:
         model["model_dirs"] = [os.path.expanduser("~/.omlx/models")]
 
