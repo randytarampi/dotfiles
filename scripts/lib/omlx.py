@@ -217,6 +217,11 @@ def map_omlx_capabilities(model_entry):
         capabilities.add("thinking")
     if model_type == "vlm":
         capabilities.add("vision")
+    if model_entry.get("realtime_voice") is True:
+        # Audio-input candidate hint. The acoustic probe must pass before the
+        # hearing seat is considered qualified; a failed probe demotes it in
+        # tier resolution. ``realtime_voice`` alone is not proof.
+        capabilities.add("audio")
     capabilities |= speech_capabilities_for_model_type(model_type)
     if (
         model_entry.get("supports_tools") is False

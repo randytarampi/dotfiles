@@ -36,6 +36,11 @@ def main(argv=None):
     qualify.add_argument("--cache", type=Path)
     qualify.add_argument("--dry-run", action="store_true")
     qualify.add_argument("--json", action="store_true")
+    qualify.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="Succeed when no local media candidates are discovered",
+    )
     args = parser.parse_args(argv)
     _logs_to_stderr()
     media_probe.clear_identity_cache()
@@ -67,7 +72,7 @@ def main(argv=None):
             candidates.append((provider, name, caps))
     if not candidates:
         print("No local media candidates found.", file=sys.stderr)
-        return 1
+        return 0 if args.allow_empty else 1
     results = []
     for provider, model, caps in candidates:
         endpoint_info = local_engines.local_endpoint_for(provider, "openai")

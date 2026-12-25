@@ -210,6 +210,9 @@ def test_map_omlx_capabilities_by_model_type():
     ) == {"completion", "thinking", "tools", "vision"}
     assert omlx.map_omlx_capabilities({"model_type": "audio_stt"}) == {"stt"}
     assert omlx.map_omlx_capabilities({"model_type": "audio_tts"}) == {"tts"}
+    assert omlx.map_omlx_capabilities(
+        {"model_type": "vlm", "realtime_voice": True}
+    ) == {"completion", "tools", "vision", "audio"}
     # speech-to-speech: no routed consumer yet; never advertised as hearing
     assert omlx.map_omlx_capabilities({"model_type": "audio_sts"}) == set()
 

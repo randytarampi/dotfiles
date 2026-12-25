@@ -176,8 +176,9 @@ deploy: ## Apply dotfiles and run all configuration scripts
 configure: ## Run all AI tool configure scripts (without chezmoi apply)
 	@$(LOAD_ENV); bash scripts/configure-all.sh
 
-local-refresh: ## Probe local model capabilities and regenerate local consumers
+local-refresh: ## Probe local capabilities and media routes, then regenerate local consumers
 	@$(LOAD_ENV); python3 scripts/verify-local-capabilities.py --all --apply
+	@$(LOAD_ENV); python3 scripts/detect-media.py qualify --allow-empty
 	@$(LOAD_ENV); bash scripts/configure-all.sh --skip secrets,npm-packages,aws,mcps,cortex,codex,agent-guidance,codegraph,codegraph-indexes,ollama-daemon,skills,caddy,ddns,paseo-web,cleanup,meridian,context-mode,openwebui
 
 doctor: ## Read-only drift checks: verify generated configs exist
