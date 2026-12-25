@@ -453,28 +453,6 @@ def orchestrate_tier_switch(
             gateway_aliases = _dynamic_gateway_aliases(os.environ, dynamic_audit)
     if not fallback_role_models:
         logger.warning("No local Ollama models discovered; skipping local fallbacks")
-    else:
-        logger.info(
-            f"Classified local models: {json.dumps(local_role_models, indent=2)}"
-        )
-        if local_role_models:
-            local_role_models_logged = tier_registry.materialize_role_models(
-                registry,
-                resolution_preset,
-                local_role_models,
-                tier_registry.filter_role_overrides(role_models, tier),
-                servable_routes=servable_routes,
-                qualified_categories=qualified_categories,
-                protected_categories=protected_categories,
-                reuse_local_overrides=reuse_local_overrides,
-            )
-            local_assignments = []
-            for role, model in sorted(local_role_models_logged.items()):
-                if model:
-                    local_assignments.append(f"  {role} → {model}")
-            if local_assignments:
-                logger.info("Local role assignments:\n" + "\n".join(local_assignments))
-        # Log the active tier's role assignments (cloud for cloud tiers, local for local tiers)
     candidate_pools = classification_report.get("candidate_pools") or {}
     active_role_chains = None
     if local_preset and not dynamic_free and fallback_role_models:
@@ -489,30 +467,24 @@ def orchestrate_tier_switch(
             protected_categories=protected_categories,
             reuse_local_overrides=reuse_local_overrides,
         )
-        chained = {
-            role: chain
-            for role, chain in active_role_chains.items()
-            if isinstance(chain, list)
-        }
-        if chained:
-            logger.info(
-                "Local runtime fallback chains (best first):\n"
-                + "\n".join(
-                    f"  {role} → {' → '.join(chain)}"
-                    for role, chain in sorted(chained.items())
-                )
-            )
-    if any(candidate_pools.values()):
-        logger.info(f"Local candidate pools: {json.dumps(candidate_pools, indent=2)}")
     speech_services = classification_report.get("speech_services") or {}
-    if any(speech_services.values()):
-        logger.info(f"Local speech services: {json.dumps(speech_services, indent=2)}")
     service_assignments = tier_registry.service_assignment_summary(
         models_list, candidate_pools, speech_services
     )
-    if service_assignments:
+    if fallback_role_models:
+        discovery_report = {
+            "tier": tier,
+            "profile": profile or "none",
+            "classified": local_role_models,
+            "roles": resolved_role_models,
+            "role_overrides": requested_role_models,
+            "fallback_chains": active_role_chains or {},
+            "candidate_pools": candidate_pools,
+            "services": service_assignments,
+        }
         logger.info(
-            "Local service assignments:\n" + json.dumps(service_assignments, indent=2)
+            "Local discovery report:\n"
+            + json.dumps(discovery_report, indent=2, sort_keys=True)
         )
     # Report the actual resolved roles. Whether an override was skipped is a
     # separate audit fact; it must never hide the active role assignment.
@@ -521,11 +493,8 @@ def orchestrate_tier_switch(
         for role, model in sorted(resolved_role_models.items())
         if model
     ]
-    if role_assignments:
-        if local_preset:
-            logger.info("Active tier role assignments:\n" + "\n".join(role_assignments))
-        else:
-            logger.info("Cloud role assignments:\n" + "\n".join(role_assignments))
+    if role_assignments and not local_preset:
+        logger.info("Cloud role assignments:\n" + "\n".join(role_assignments))
     applied_scoped = {
         item.split("=", 1)[0]
         for item in requested_role_models
