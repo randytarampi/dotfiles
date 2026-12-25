@@ -428,6 +428,55 @@ def test_apply_one_records_a_qualified_result(tmp_path, monkeypatch):
     assert (tmp_path / "cache.json").exists()
 
 
+def test_apply_one_retries_a_flaky_probe_and_records_the_pass(tmp_path, monkeypatch):
+    status = _valid_status()
+    calls = []
+
+    def flaky(model_id, timeout):
+        calls.append(model_id)
+        if len(calls) == 1:
+            return False, [], "tool replay did not return the probe token"
+        return True, ["completion", "tools", "thinking"], ""
+
+    monkeypatch.setattr(probe, "probe_model", flaky)
+    assert probe._apply_one(status, "http://omlx", tmp_path / "cache.json", 7, 120)
+    assert len(calls) == 2
+    cached = probe.local_capabilities.qualified_capabilities(
+        "omlx", status, endpoint="http://omlx", cache_path=tmp_path / "cache.json"
+    )
+    assert "thinking" in cached
+
+
+def test_apply_one_preserves_evidence_on_a_transport_failure(tmp_path, monkeypatch):
+    status = _valid_status()
+    monkeypatch.setattr(
+        probe,
+        "probe_model",
+        lambda *a, **k: (False, [], "tool request failed: connection refused"),
+    )
+    monkeypatch.setattr(
+        probe.local_capabilities,
+        "record_result",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("overwrote evidence")),
+    )
+    assert probe._apply_one(status, "http://omlx", tmp_path / "cache.json", 7, 120)
+    assert not (tmp_path / "cache.json").exists()
+
+
+def test_apply_one_records_a_behavioral_negative_as_completed(tmp_path, monkeypatch):
+    status = _valid_status()
+    monkeypatch.setattr(
+        probe,
+        "probe_model",
+        lambda *a, **k: (False, [], "tool call not observed"),
+    )
+    assert probe._apply_one(status, "http://omlx", tmp_path / "cache.json", 7, 120)
+    assert (tmp_path / "cache.json").exists()
+    assert not probe.local_capabilities.qualified_capabilities(
+        "omlx", status, endpoint="http://omlx", cache_path=tmp_path / "cache.json"
+    )
+
+
 def test_apply_one_returns_false_when_the_cache_refuses(tmp_path, monkeypatch):
     status = _valid_status()
     monkeypatch.setattr(

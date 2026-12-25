@@ -12,7 +12,7 @@ bootstrap-smoke: ## Run isolated Linux L0 deployment twice (no real HOME writes)
 lint-tools: ## Install the pinned shellcheck, shfmt and actionlint binaries
 	@bash scripts/install-lint-tools.sh
 
-.PHONY: check-review-bundles lint lint-tools fix env drift migrate migrate-preview stamp-repo-guidance check-repo-guidance brewfile-sync brewfile-diff brewfile-cleanup categories diff dry-run deploy configure doctor check-hashes check-ci-assets check-env-coverage check-cli-contract check-fleet-coverage check-pep604 check-categories check-slim-invariants check-model-drift check-templates check-templates-scripts check-mcp-parity check-plugin-consistency check-actionlint verify reset symlinks hooks-install test test-poison test-shell test-tier-registry caddy-setup caddy-deploy caddy-validate caddy-reload caddy-migrate opencode-start opencode-stop opencode-restart openwebui-start openwebui-stop openwebui-restart openwebui-backup openwebui-terminal-start openwebui-terminal-stop openwebui-terminal-restart openwebui-computer-start openwebui-computer-stop openwebui-computer-restart litellm-start litellm-stop litellm-restart openwebui-backup-timer-start openwebui-backup-timer-stop plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart services-restart skills-update codegraph clean-backups project-cleanup anchor-review-ref
+.PHONY: check-review-bundles lint lint-tools fix env drift migrate migrate-preview stamp-repo-guidance check-repo-guidance brewfile-sync brewfile-diff brewfile-cleanup categories diff dry-run deploy configure local-refresh doctor check-hashes check-ci-assets check-env-coverage check-cli-contract check-fleet-coverage check-pep604 check-categories check-slim-invariants check-model-drift check-templates check-templates-scripts check-mcp-parity check-plugin-consistency check-actionlint verify reset symlinks hooks-install test test-poison test-shell test-tier-registry caddy-setup caddy-deploy caddy-validate caddy-reload caddy-migrate opencode-start opencode-stop opencode-restart openwebui-start openwebui-stop openwebui-restart openwebui-backup openwebui-terminal-start openwebui-terminal-stop openwebui-terminal-restart openwebui-computer-start openwebui-computer-stop openwebui-computer-restart litellm-start litellm-stop litellm-restart openwebui-backup-timer-start openwebui-backup-timer-stop plannotator-restart meridian-restart ddns-restart caddy-restart ollama-env-restart omlx-restart services-restart skills-update codegraph clean-backups project-cleanup anchor-review-ref
 
 anchor-review-ref: ## Refresh the main review dispatcher's trusted_ref from reachable origin/main
 	@python3 scripts/anchor-review-ref.py $(if $(filter 1 true yes,$(DRY_RUN)),--dry-run,)
@@ -175,6 +175,10 @@ deploy: ## Apply dotfiles and run all configuration scripts
 
 configure: ## Run all AI tool configure scripts (without chezmoi apply)
 	@$(LOAD_ENV); bash scripts/configure-all.sh
+
+local-refresh: ## Probe local model capabilities and regenerate local consumers
+	@$(LOAD_ENV); python3 scripts/verify-local-capabilities.py --all --apply
+	@$(LOAD_ENV); bash scripts/configure-all.sh --skip secrets,npm-packages,aws,mcps,cortex,codex,agent-guidance,codegraph,codegraph-indexes,ollama-daemon,skills,caddy,ddns,paseo-web,cleanup,meridian,context-mode,openwebui
 
 doctor: ## Read-only drift checks: verify generated configs exist
 	@$(LOAD_ENV); python3 scripts/verify-config.py
