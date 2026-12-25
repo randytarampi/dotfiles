@@ -1,4 +1,4 @@
-cask "balenaetcher"
+cask "etcher"
 cask "festnetz-check"
 cask "geekbench"
 cask "geekbench-ai"
