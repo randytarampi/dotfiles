@@ -107,11 +107,11 @@
   "groups": {
     "anthropic-opus": {
       "provider": "meridian",
-      "primaryModel": "claude-opus-5-5"
+      "primaryModel": "claude-opus-5-6"
     },
     "anthropic-sonnet": {
       "provider": "meridian",
-      "primaryModel": "claude-sonnet-5-5"
+      "primaryModel": "claude-sonnet-5-6"
     },
     "anthropic-haiku": {
       "provider": "meridian",
@@ -123,7 +123,7 @@
     },
     "anthropic": {
       "provider": "meridian",
-      "primaryModel": "claude-opus-5-5",
+      "primaryModel": "claude-opus-5-6",
       "fasterModel": "claude-haiku-5-5",
       "fasterProvider": "meridian"
     },
@@ -135,7 +135,7 @@
     },
     "openai-astra": {
       "provider": "openai",
-      "primaryModel": "gpt-6.2-astra"
+      "primaryModel": "gpt-6.3-astra"
     },
     "openai-luna": {
       "provider": "openai",
@@ -245,6 +245,7 @@
     "meridian-opus": "anthropic-opus",
     "meridian-sonnet": "anthropic-sonnet",
     "meridian-haiku": "anthropic-haiku",
-    "meridian-fable": "anthropic-fable"
+    "meridian-fable": "anthropic-fable",
+    "openai-gpt-6.3-astra": "openai-astra"
   }
 }

@@ -28,4 +28,4 @@ def test_chat_registry_excludes_system_one_only_decision_models():
         Path(__file__).resolve().parents[3]
         / "configs/opencode/ollama-cloud-models.json"
     )
-    assert "clef" not in managed_models(registry)
+    assert not any(name.startswith("clef") for name in managed_models(registry))

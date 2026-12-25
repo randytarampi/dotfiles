@@ -47,10 +47,10 @@ def test_terra_and_upstream_translations():
     assert p["omo-slim-openai"]["orchestrator"]["variant"] == "medium"
     assert p["omo-slim-openai"]["fixer"]["model"] == "openai/gpt-6.2-sol"
     assert p["omo-slim-openai"]["fixer"]["variant"] == "low"
-    assert p["omo-slim-thirty-dollars"]["oracle"]["model"] == "openai/gpt-6.2-astra"
+    assert p["omo-slim-thirty-dollars"]["oracle"]["model"] == "openai/gpt-6.3-astra"
     forty = p["omo-slim-forty-dollars"]
-    assert forty["orchestrator"]["model"] == "anthropic/claude-opus-5-5"
-    assert forty["oracle"]["model"] == "openai/gpt-6.2-astra"
+    assert forty["orchestrator"]["model"] == "anthropic/claude-opus-5-6"
+    assert forty["oracle"]["model"] == "openai/gpt-6.3-astra"
     assert forty["fixer"]["model"] == "openai/gpt-6.2-sol"
     assert set(p) == set(slim["_tiers"])
     for name in p:
@@ -116,7 +116,15 @@ def test_gpt62_one_for_one_registry_migration_and_pricing():
         assert "gpt-6.1-sol" not in content
         assert "gpt-6-astra" not in content
         assert "gpt-6.2-sol" in content
-        assert "gpt-6.2-astra" in content
+        assert "gpt-6.3-astra" in content
+    # The previous Astra generation stays selectable in the curated catalogue
+    # as the documented rollback id, but no tier seat selects it any more.
+    assert "gpt-6.2-astra" in (ROOT / "configs/opencode/openai-models.json").read_text(
+        encoding="utf-8"
+    )
+    assert "gpt-6.2-astra" not in (
+        ROOT / "configs/opencode/oh-my-opencode-slim.json"
+    ).read_text(encoding="utf-8")
     # Junie compatibility aliases are profile names, not model selections:
     # check the assignments so a permanent alias can never mask a retired ID.
     groups = load("configs/junie/model-groups.json")
@@ -125,7 +133,7 @@ def test_gpt62_one_for_one_registry_migration_and_pricing():
         selected = {group.get("primaryModel"), group.get("fasterModel")} & retired
         assert not selected, f"{name} still selects a retired model: {selected}"
     assert groups["groups"]["openai-sol"]["primaryModel"] == "gpt-6.2-sol"
-    assert groups["groups"]["openai-astra"]["primaryModel"] == "gpt-6.2-astra"
+    assert groups["groups"]["openai-astra"]["primaryModel"] == "gpt-6.3-astra"
     assert groups["compatibility"]["openai-gpt-6.1-sol"] == "openai-sol"
     assert groups["compatibility"]["openai-gpt-6.2-sol"] == "openai-sol"
     rates = load("configs/litellm/model-rates.json")["models"]
@@ -140,6 +148,18 @@ def test_gpt62_one_for_one_registry_migration_and_pricing():
     )
     assert isclose(rates["gpt-6.2-sol"]["cache_creation_input_token_cost"], 2.5e-6)
     assert "cache_creation_input_token_cost_above_1hr" not in rates["gpt-6.2-astra"]
+    # 25 December 2026: the new generations publish the same rates as the
+    # generation they replace, so every row is a verbatim copy of its
+    # predecessor apart from the key.
+    for name in ("gpt-6.3-astra", "gpt-6.3-astra-flex", "gpt-6.3-astra-fast"):
+        assert rates[name] == rates[name.replace("6.3", "6.2")]
+    for name in ("claude-opus-5-6", "claude-sonnet-5-6"):
+        assert rates[name] == rates[name.replace("-5-6", "-5-5")]
+    assert isclose(rates["gpt-6.3-astra"]["input_cost_per_token"], 8e-6)
+    assert isclose(rates["gpt-6.3-astra"]["output_cost_per_token"], 4e-5)
+    assert isclose(rates["gpt-6.3-astra"]["cache_read_input_token_cost"], 4e-7)
+    assert isclose(rates["claude-opus-5-6"]["input_cost_per_token"], 4e-6)
+    assert isclose(rates["claude-sonnet-5-6"]["input_cost_per_token"], 2e-6)
 
 
 def test_webui_and_litellm_upgrade_pins_are_coherent():
@@ -218,3 +238,14 @@ def test_fable_52_replaces_active_seats_without_discarding_legacy_option():
         rates["claude-fable-5-2"]["cache_creation_input_token_cost_above_1hr"],
         1.6e-5,
     )
+
+
+def test_ollama_cloud_decision_models_stay_out_of_chat_catalogue_and_rates():
+    """Clef is a System One decision model; it is never a chat seat or rate row."""
+    rates = load("configs/litellm/model-rates.json")["models"]
+    catalogue = load("configs/opencode/ollama-cloud-models.json")["models"]
+    assert not any(name.startswith("clef") for name in catalogue)
+    assert not any(name.startswith("clef") for name in rates)
+    slim = load("configs/opencode/oh-my-opencode-slim.json")
+    assert "clef" not in json.dumps(slim["presets"])
+    assert "clef" not in json.dumps(slim["_tiers"])

@@ -42,6 +42,7 @@ def test_groups_have_supported_direct_transport_and_permanent_compatibility():
         # GPT-6.2 refresh adds an alias instead of renaming the existing one.
         "openai-gpt-6.1-sol": "openai-sol",
         "openai-gpt-6.2-sol": "openai-sol",
+        "openai-gpt-6.3-astra": "openai-astra",
         "meridian-opus": "anthropic-opus",
         "meridian-sonnet": "anthropic-sonnet",
         "meridian-haiku": "anthropic-haiku",
