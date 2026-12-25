@@ -81,7 +81,7 @@ def test_cached_pass_never_adds_a_missing_capability(monkeypatch):
     assert resolved.get("solo") is None
 
 
-def test_hearing_bucket_is_not_gated_by_acoustic_evidence(monkeypatch):
+def test_failed_hearing_removes_audio_candidacy(monkeypatch):
     models = [{"name": "omni", "provider": "ollama", "size_gb": 3.0}]
     monkeypatch.setattr(
         media_probe,
@@ -105,6 +105,6 @@ def test_hearing_bucket_is_not_gated_by_acoustic_evidence(monkeypatch):
         },
     ):
         resolved = tier_resolve.resolve_roles_from_list(models)
-    # Tier selection is unchanged; the media routes drop the failed acoustic
-    # route separately.
-    assert resolved["audio"] == "ollama/omni"
+    # A failed acoustic probe removes the hearing seat; metadata alone is not
+    # enough once behavioural evidence contradicts it.
+    assert resolved.get("audio") is None

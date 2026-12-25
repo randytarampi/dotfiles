@@ -766,18 +766,29 @@ def resolve_roles_from_list(
         for cat in ("reasoning", "code-gen", "lightweight", "vision", "all"):
             for model in classified[cat]:
                 capabilities = model.get("capabilities") or []
-                if "vision" not in capabilities:
-                    continue
                 provider = model.get("provider", "ollama")
                 endpoint_info = local_endpoint_for(provider, "openai")
+                if endpoint_info:
+                    evidence = media_probe.cached_media_evidence(
+                        provider,
+                        model["name"],
+                        endpoint=endpoint_info[0],
+                        api_key_env=endpoint_info[1],
+                    )
+                    if "audio" in capabilities and evidence.get("audio") is False:
+                        model["capabilities"] = [
+                            capability
+                            for capability in capabilities
+                            if capability != "audio"
+                        ]
+                        model["media_audio_rejected"] = (
+                            evidence.get("reasons", {}).get("audio")
+                            or "behavioural acoustic check failed"
+                        )
+                if "vision" not in capabilities:
+                    continue
                 if not endpoint_info:
                     continue
-                evidence = media_probe.cached_media_evidence(
-                    provider,
-                    model["name"],
-                    endpoint=endpoint_info[0],
-                    api_key_env=endpoint_info[1],
-                )
                 if evidence.get("vision") is False:
                     model["capabilities"] = [
                         capability
