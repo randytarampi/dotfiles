@@ -507,6 +507,13 @@ def orchestrate_tier_switch(
     speech_services = classification_report.get("speech_services") or {}
     if any(speech_services.values()):
         logger.info(f"Local speech services: {json.dumps(speech_services, indent=2)}")
+    service_assignments = tier_registry.service_assignment_summary(
+        models_list, candidate_pools, speech_services
+    )
+    if service_assignments:
+        logger.info(
+            "Local service assignments:\n" + json.dumps(service_assignments, indent=2)
+        )
     # Report the actual resolved roles. Whether an override was skipped is a
     # separate audit fact; it must never hide the active role assignment.
     role_assignments = [

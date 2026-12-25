@@ -414,6 +414,27 @@ def test_local_override_anchors_every_qualified_category():
     assert unanchored["observer"] == "omlx/qwen4"
 
 
+def test_service_assignment_summary_covers_non_chat_families():
+    summary = tier_registry.service_assignment_summary(
+        [
+            {"name": "embeddinggemma-2", "provider": "omlx", "model_type": "embedding"},
+            {"name": "jina-reranker", "provider": "omlx", "model_type": "reranker"},
+            {"name": "d1-omni", "provider": "omlx", "model_type": "decision"},
+            {"name": "qwen4", "provider": "omlx", "model_type": "vlm"},
+        ],
+        candidate_pools={"audio": ["omlx/lfm3-omni"]},
+        speech_services={"stt": ["omlx/cohere-transcribe"], "tts": ["omlx/chatterbox"]},
+    )
+    assert summary == {
+        "audio_input": ["omlx/lfm3-omni"],
+        "stt": ["omlx/cohere-transcribe"],
+        "tts": ["omlx/chatterbox"],
+        "embedding": ["omlx/embeddinggemma-2"],
+        "reranker": ["omlx/jina-reranker"],
+        "decision": ["omlx/d1-omni"],
+    }
+
+
 def test_unservable_local_override_degrades_to_the_ranked_winner():
     chains = tier_registry.build_role_model_chains(
         REGISTRY,
