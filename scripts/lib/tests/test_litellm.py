@@ -4727,6 +4727,7 @@ def test_local_family_shrink_guard_retains_ledger_on_outage(monkeypatch):
 
     monkeypatch.setattr(litellm_config, "active_engines", lambda: ["omlx"])
     monkeypatch.setattr(litellm_config, "iter_engine_models", outage)
+    monkeypatch.setattr(litellm_config, "iter_engine_models_strict", lambda *_: None)
     monkeypatch.setattr(
         litellm_config,
         "local_endpoint_for",
@@ -4751,6 +4752,37 @@ def test_local_family_shrink_guard_retains_ledger_on_outage(monkeypatch):
     names = {entry["model_name"] for entry in entries}
     assert "omlx/Qwen3.8-27B-4bit" in names
     assert any(
+        "ledger family retained" in note
+        for note in litellm_config.last_generation_notes
+    )
+
+
+def test_healthy_empty_local_pool_does_not_retain_ledger(monkeypatch):
+    ledger = [
+        {
+            "model_name": "ollama/embeddinggemma-2:740m-mxfp8",
+            "litellm_params": {
+                "model": "openai/embeddinggemma-2:740m-mxfp8",
+                "api_base": "http://localhost:11434/v1",
+                "api_key": "none",
+            },
+        }
+    ]
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: ["ollama"])
+    monkeypatch.setattr(litellm_config, "_safe_models", lambda provider: [])
+    monkeypatch.setattr(litellm_config, "iter_engine_models_strict", lambda *_: [])
+    monkeypatch.setattr(litellm_config, "list_cloud_ollama_models", lambda: [])
+    monkeypatch.setattr(
+        litellm_config,
+        "get_ollama_local_base_url",
+        lambda: "http://127.0.0.1:11434",
+    )
+    entries = litellm_config.compute_model_list(
+        {"DOTFILES_LITELLM_CATALOGUE_SCOPE": "full"}, previous_entries=ledger
+    )
+    names = {entry["model_name"] for entry in entries}
+    assert "ollama/embeddinggemma-2:740m-mxfp8" not in names
+    assert not any(
         "ledger family retained" in note
         for note in litellm_config.last_generation_notes
     )

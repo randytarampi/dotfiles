@@ -34,6 +34,7 @@ from local_engines import (
     active_engines,
     engine_equivalent_names,
     iter_engine_models,
+    iter_engine_models_strict,
     local_endpoint_for,
     _ollama_metadata,
 )
@@ -1667,9 +1668,11 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
         if not models:
             # A filtered-empty pool is not a discovery outage: a host with only
             # specialized/embedding models must not resurrect retired chat
-            # entries from the ledger.
+            # entries from the ledger. Only a strict discovery failure may do
+            # that, so a healthy engine with no local models is not mistaken for
+            # an outage.
             retained = []
-            if not raw_records:
+            if not raw_records and iter_engine_models_strict(provider) is None:
                 retained = [
                     item
                     for item in previous_entries
