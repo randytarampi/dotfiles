@@ -72,7 +72,8 @@ Beyond the tier-driven groups, the generator appends one selectable profile per 
 | Placeholder | Resolves to | Junie usage |
 |-------------|-------------|-------------|
 | `_local:reasoning` | Best local reasoning model | `local-quiet`, `local` and `local-loud` primaryModel |
-| `_local:code-gen` | Best local code-gen model | `local-quiet`, `local` and `local-loud` primaryModel |
+| `_local:code-gen` | Best local code-gen model | `local-quiet`, `local` and `local-loud` designer/fixer |
+| `_local:thinking-code-gen` | Best local code-gen model with proven thinking | `local-quiet`, `local` and `local-loud` primaryModel |
 | `_local:lightweight` | Best local lightweight model | `local-quiet`, `local` and `local-loud` fasterModel |
 | `_local:vision` | Best vision-capable lightweight model | `local-quiet`, `local` and `local-loud` fasterModel |
 | `_local:solo` | Best local solo model (all 4 caps) | `local-solo` primaryModel and fasterModel |

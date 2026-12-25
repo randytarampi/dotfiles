@@ -637,6 +637,7 @@ def resolve_roles_from_list(
                 ),
                 "code_name_qualified": category == "code-gen"
                 and code_family is not None,
+                "code_family": code_family,
                 "strict_code_caps": (
                     code_family is True
                     and category in {"reasoning", "code-gen", "vision"}
@@ -894,6 +895,29 @@ def resolve_roles_from_list(
     classified["code-gen"] = [
         model for model in classified["code-gen"] if codegen_capable(model)
     ]
+    # Orchestration must reason: a code-gen model without proven thinking is
+    # not an orchestrator. This category is derived after capability
+    # qualification and keeps the same ranked order as code-gen.
+    thinking_codegen = [
+        model
+        for model in classified["code-gen"]
+        if "thinking" in set(model.get("capabilities") or ())
+    ]
+    seen_thinking_codegen = {route(model) for model in thinking_codegen}
+    for model in classified["reasoning"]:
+        # True is a strict code-gen family; False is a legacy name-qualified
+        # code-gen family with the permissive completion contract. None means
+        # the model is not a code-gen family at all.
+        if model.get("code_family") is None:
+            continue
+        caps = set(model.get("capabilities") or ())
+        if not {"completion", "thinking", "tools"}.issubset(caps):
+            continue
+        if route(model) in seen_thinking_codegen:
+            continue
+        seen_thinking_codegen.add(route(model))
+        thinking_codegen.append(model)
+    classified["thinking-code-gen"] = thinking_codegen
     classified["lightweight"] = [
         m for m in classified["lightweight"] if _has_required_capabilities(m, ["tools"])
     ]
@@ -1118,6 +1142,7 @@ def resolve_roles_from_list(
         "reasoning_2": pick_role("reasoning", "code-gen", index=1),
         "reasoning_3": pick_role("reasoning", "code-gen", index=2),
         "code-gen": pick_role("code-gen", "reasoning"),
+        "thinking-code-gen": pick_role("thinking-code-gen", "reasoning"),
         "code-gen_2": pick_role("code-gen", "reasoning", index=1),
         "code-gen_3": pick_role("code-gen", "reasoning", index=2),
         "lightweight": pick_role("lightweight", "code-gen"),
@@ -1183,6 +1208,7 @@ def resolve_roles_from_list(
                     for name in (
                         "reasoning",
                         "code-gen",
+                        "thinking-code-gen",
                         "lightweight",
                         "vision",
                         "audio",
@@ -1275,7 +1301,7 @@ def _apply_profile_policy(
         )
 
     def _loud_key(model, category):
-        if category == "code-gen":
+        if category in {"code-gen", "thinking-code-gen"}:
             # MoE breadth first, then the largest measured model.
             return (_is_moe(model), _size_gb(model), _param_count(model))
         if category == "reasoning":
@@ -1288,7 +1314,13 @@ def _apply_profile_policy(
             )
         return (_size_gb(model), _param_count(model))
 
-    for category in ("code-gen", "reasoning", "vision", "lightweight"):
+    for category in (
+        "code-gen",
+        "thinking-code-gen",
+        "reasoning",
+        "vision",
+        "lightweight",
+    ):
         if category not in classified:
             continue
         if profile == "quiet":
