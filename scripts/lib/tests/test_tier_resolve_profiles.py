@@ -57,6 +57,41 @@ def test_profile_policy_decisive_fleet_selections():
     assert loud["vision"] == "ollama/gemma4:12b"
 
 
+def test_thinking_code_gen_requires_proven_thinking():
+    models = [
+        {"name": "mellum:6b", "provider": "ollama", "param_count": 6},
+        {"name": "mellum:6b-instruct", "provider": "ollama", "param_count": 6},
+        {"name": "coder:7b", "provider": "ollama", "param_count": 7},
+    ]
+    details = {
+        "mellum:6b": {
+            "param_count": 6,
+            "capabilities": ["thinking", "completion", "tools"],
+            "is_moe": False,
+        },
+        "mellum:6b-instruct": {
+            "param_count": 6,
+            "capabilities": ["completion", "tools"],
+            "is_moe": False,
+        },
+        "coder:7b": {
+            "param_count": 7,
+            "capabilities": ["completion", "tools"],
+            "is_moe": False,
+        },
+    }
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        side_effect=lambda name, provider="ollama": details[name],
+    ):
+        balanced = tier_resolve.resolve_roles_from_list(models)
+        quiet = tier_resolve.resolve_roles_from_list(models, profile="quiet")
+    assert balanced["thinking-code-gen"] == "ollama/mellum:6b"
+    assert balanced["code-gen"] in {"ollama/mellum:6b", "ollama/coder:7b"}
+    assert quiet["thinking-code-gen"] == "ollama/mellum:6b"
+
+
 def test_mellum_only_quiet_and_balanced_keep_code_gen():
     models = [FLEET[0]]
     quiet = resolve(models, "quiet")

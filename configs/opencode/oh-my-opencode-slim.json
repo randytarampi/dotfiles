@@ -446,7 +446,7 @@
     },
     "local": {
       "orchestrator": {
-        "model": "_local:code-gen",
+        "model": "_local:thinking-code-gen",
         "variant": "medium",
         "skills": [
           "*"
@@ -520,7 +520,7 @@
     },
     "local-quiet": {
       "orchestrator": {
-        "model": "_local:code-gen",
+        "model": "_local:thinking-code-gen",
         "variant": "medium",
         "skills": [
           "*"
@@ -594,7 +594,7 @@
     },
     "local-loud": {
       "orchestrator": {
-        "model": "_local:code-gen",
+        "model": "_local:thinking-code-gen",
         "variant": "medium",
         "skills": [
           "*"
