@@ -1,5 +1,7 @@
 # Model Tiers & Selection Strategy
 
+> **25 December 2026 model refresh:** GPT-6.3 Astra replaces GPT-6.2 Astra in the same seats; Claude Opus 5.6 and Sonnet 5.6 replace 5.5. The previous generations remain as fallbacks or documented rollback ids. Ollama Cloud gains the `clef-2`/`clef` decision models (catalogue only, never chat seats) and `nemotron-3.5-super`. Local presets now resolve to oMLX served aliases and materialize ordered runtime fallback chains. Consumer acceptance remains required.
+
 > **18 November 2026 model refresh:** GPT-6.2 Sol replaces GPT-6.1 Sol; GPT-6.2 Astra replaces GPT-6 Astra in the same roles. Terra and Luna are unchanged. Consumer acceptance remains required.
 
 
@@ -42,7 +44,11 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 | **local-quiet** | Local profile — quiet candidate ranking | Prefers Mellum-class code-gen and small reasoning models; ranks one candidate per category without hardware or latency guarantees |
 | **local-loud** | Local profile — quality-first ranking | Ranks MoE/Ornith, dense Qwen and Gemma vision candidates; no hardware-fit, latency or concurrency guarantee |
 
-These profile tiers share the same placeholder map: orchestrator/designer/fixer use `_local:code-gen`, oracle/council use `_local:reasoning`, librarian/explorer use `_local:lightweight`, and observer uses `_local:vision`. Profile policy ranks and admits discovered models at resolution time; the placeholders remain the source-configuration contract. `configure-opencode-tier.py` materializes every local preset in the deployed Slim config, not just the active one, so the OMO-Slim preset picker and editor show and run real model IDs after a runtime switch. Each preset is resolved with its own profile, and every named council definition is retained. Inactive presets are left as placeholders only when local discovery fails, is skipped for a dynamic-free switch, or returns no usable local models. OMO-Slim 3.0.9 resolves an unnamed council from `council.default_preset`; its runtime `/preset` switch does not update that field, so either regenerate the tier with `configure-opencode-tier.py --preset <name>` or name the council explicitly.
+These profile tiers share the same placeholder map: orchestrator/designer/fixer use `_local:code-gen`, oracle/council use `_local:reasoning`, librarian/explorer use `_local:lightweight`, and observer uses `_local:vision`. Profile policy ranks and admits discovered models at resolution time; the placeholders remain the source-configuration contract. `configure-opencode-tier.py` materializes every local preset in the deployed Slim config, not just the active one, so the OMO-Slim preset picker and editor show and run real model IDs after a runtime switch. Each preset is resolved with its own profile, and every named council definition is retained. Inactive presets are left as placeholders only when local discovery fails, is skipped for a dynamic-free switch, or returns no usable local models. OMO-Slim 3.0.10 resolves an unnamed council from `council.default_preset`; its runtime `/preset` switch does not update that field, so either regenerate the tier with `configure-opencode-tier.py --preset <name>` or name the council explicitly.
+
+**Alias-first local identities.** oMLX serves *aliases*, not canonical checkpoint names: the served ids are `qwen4`, `flint`, `embeddinggemma-2`, `cohere-transcribe`, `jina-reranker`, `lfm3-omni`, `d1-omni`, `mistral-5-nano` and friends. Generated OpenCode, Junie, Pi and LiteLLM entries use the served alias. A canonical checkpoint name still resolves through `/v1/models/status`'s `model_alias`, so an older override or generated file keeps working; the resolver maps it to the alias before availability checks. The canonical id is retained in discovery only for dedupe and diagnostics.
+
+**Runtime fallback chains.** OMO-Slim 3.0.10 accepts an agent `model` as an ordered array and advances to the next entry when a model fails or its model directory unmounts. Local presets materialize up to three best-first candidates from the same ranked category pool, with the resolved primary at the head. A role with one servable candidate keeps the historical plain string (an array of one cannot advance), and council seats (alpha/beta/gamma) intentionally stay single-model so diversity is not collapsed. An explicit local `DOTFILES_ROLE_MODELS` or `--role-model` entry is a **hint**, not a hard dependency: a canonical name is promoted through its alias when the alias is servable, while an unservable name is logged and skipped so the ranked category winner remains primary. A model that was not discovered at generation time cannot appear in the chain; fallback covers runtime loss, not absence at generation.
 
 Quiet, balanced (`local`) and loud are resolution-time ranking policies over the same `_local:<category>` placeholders. They do not guarantee hardware fit, latency or concurrency (see Measured Local Profile Contracts below).
 
@@ -94,7 +100,7 @@ OpenAI-only preset adopted from [upstream oh-my-opencode-slim](https://github.co
 | designer | `gpt-6-luna` | medium |
 | fixer | `gpt-6.2-sol` | low |
 | observer | `openai/gpt-6-luna` | low |
-| council | `gpt-6.2-sol` | high (α sol, β astra, γ luna) |
+| council | `gpt-6.2-sol` | high (α sol, β 6.3 astra, γ luna) |
 
 Fallbacks cross to OpenCode Zen (`big-pickle` for orchestrator/oracle, nemotron-3.5-lightning-free elsewhere); Zen Sol inference is disabled, so `big-pickle` is the verified alternative when OpenAI quota is exhausted. The explicit observer uses `openai/gpt-6-luna`.
 
@@ -105,12 +111,12 @@ Same OpenAI anchors as `omo-slim-openai`, with the Copilot Gemini designer — a
 | Role | Model | Variant |
 |------|-------|---------|
 | orchestrator | `openai/gpt-6.2-sol` | medium |
-| oracle | `openai/gpt-6.2-astra` | high |
+| oracle | `openai/gpt-6.3-astra` | high |
 | librarian / explorer | `openai/gpt-6-luna` | low |
 | designer | `google/models/gemini-3.5-flash` | — |
 | fixer | `openai/gpt-6-luna` | medium |
 | observer | `openai/gpt-6-luna` | low |
-| council | `openai/gpt-6.2-sol` | high (α sol, β astra, γ luna) |
+| council | `openai/gpt-6.2-sol` | high (α sol, β 6.3 astra, γ luna) |
 
 Designer fallback: `opencode/nemotron-3.5-super-vl-free` (Zen free vision model, dodging Copilot quota). The explicit observer uses `openai/gpt-6-luna`. Requires GitHub Copilot auth via `/connect`.
 
@@ -121,12 +127,12 @@ Adapted from [upstream's $40 preset](https://github.com/alvinunreal/oh-my-openco
 
 | Role | Model | Variant |
 |---|---|---|
-| orchestrator / designer | `anthropic/claude-opus-5-5` | xhigh / high |
-| oracle | `openai/gpt-6.2-astra` | max |
+| orchestrator / designer | `anthropic/claude-opus-5-6` | xhigh / high |
+| oracle | `openai/gpt-6.3-astra` | max |
 | librarian / explorer | `openai/gpt-6-luna` | low |
 | fixer | `openai/gpt-6.2-sol` | high |
 | observer | `anthropic/claude-haiku-5-5` | low |
-| council | `openai/gpt-6.2-sol` | max; seats Astra / Opus / Luna |
+| council | `openai/gpt-6.2-sol` | max; seats 6.3 Astra / Opus 5.6 / Luna |
 
 Fallbacks stay within the OpenAI/Anthropic provider boundary; no paid entitlement or real consumer inference has been demonstrated in this repository change.
 
@@ -242,16 +248,16 @@ Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`
 
 | Role | Model | Variant |
 |------|-------|---------|
-| orchestrator | `claude-sonnet-5-5` | — |
+| orchestrator | `claude-sonnet-5-6` | — |
 | oracle | `claude-fable-5-2` | xhigh |
 | librarian | `gpt-6-luna` | low |
 | explorer | `claude-haiku-5-5` | low |
-| designer | `claude-sonnet-5-5` | medium |
+| designer | `claude-sonnet-5-6` | medium |
 | fixer | `gpt-6-luna` | high |
 | observer | `claude-haiku-5-5` | low |
 | council | `glm-5.4` | max |
 
-Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `anthropic/claude-sonnet-5-5` (model-default variants). Fallbacks follow the configured cross-provider chains: `gpt-6.2-sol` then `ollama-cloud/glm-5.4` for orchestrator; Sol then `ollama-cloud/glm-5.4` for oracle; Haiku 5.5 then `ollama-cloud/deepseek-v4.1-flash` for librarian; Luna then `ollama-cloud/deepseek-v4.1-flash` for explorer; Haiku 5.5 then `ollama-cloud/kimi-k2.7-code` for fixer; Luna then `ollama-cloud/glm-5.4` for designer; and Luna then `ollama-cloud/glm-5.4` for observer.
+Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `anthropic/claude-sonnet-5-6` (model-default variants). Fallbacks follow the configured cross-provider chains: `gpt-6.2-sol` then `ollama-cloud/glm-5.4` for orchestrator; Sol then `ollama-cloud/glm-5.4` for oracle; Haiku 5.5 then `ollama-cloud/deepseek-v4.1-flash` for librarian; Luna then `ollama-cloud/deepseek-v4.1-flash` for explorer; Haiku 5.5 then `ollama-cloud/kimi-k2.7-code` for fixer; Luna then `ollama-cloud/glm-5.4` for designer; and Luna then `ollama-cloud/glm-5.4` for observer.
 
 ### Anthropic Tier (`anthropic`)
 
@@ -259,15 +265,15 @@ Anthropic-only preset with no OpenAI or Ollama Cloud providers:
 
 | Role | Model | Variant |
 |------|-------|---------|
-| orchestrator | `claude-sonnet-5-5` | — |
+| orchestrator | `claude-sonnet-5-6` | — |
 | oracle | `claude-fable-5-2` | xhigh |
 | librarian | `claude-haiku-5-5` | low |
 | explorer | `claude-haiku-5-5` | low |
-| designer | `claude-sonnet-5-5` | medium |
+| designer | `claude-sonnet-5-6` | medium |
 | fixer | `claude-haiku-5-5` | high |
 | observer | `claude-haiku-5-5` | low |
 
-Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `claude-sonnet-5-5`, gamma `claude-opus-5-5`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Orchestrator now uses `claude-sonnet-5-5` (swapped from opus-5 for cost optimization). Empty fallback chains by default — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
+Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `claude-sonnet-5-6`, gamma `claude-opus-5-6`. Council synthesizer uses `claude-opus-5-6` with xhigh variant. Orchestrator uses `claude-sonnet-5-6` (swapped from opus for cost optimization). The configured orchestrator/oracle rollback is the previous Opus generation (`claude-opus-5-5`); other roles have empty fallback arrays, and local Ollama/oMLX models are appended automatically unless `--no-local-fallbacks` is passed.
 
 Fable 5.2 migration acceptance is separate from catalogue and configuration checks. Follow the [migration guide](https://platform.claude.com/docs/en/models/fable-5-2/migration-guide): use adaptive thinking, supported effort and automatic or disabled tool selection; do not send sampling overrides, manual/disabled thinking or assistant prefills. On the exact installed client and authenticated route, exercise an unchanged-history tool continuation, changed earlier messages/system/tools, compaction, interrupted streams and model/account switches. Distinguish invalid requests from entitlement and transport failures; do not repeatedly retry a permanent 400. Qualify Junie through Meridian's translated Messages request, not just its profile field, and check LiteLLM accounting and the account's required retention policy. The 5.1 manual rollback may require a fresh session or supported history reconstruction. No live acceptance is implied by these selectors.
 
@@ -281,12 +287,12 @@ OpenAI + Anthropic preset with no Ollama Cloud providers:
 | oracle | `anthropic/claude-fable-5-2` | xhigh |
 | librarian | `openai/gpt-6-luna` | low |
 | explorer | `anthropic/claude-haiku-5-5` | low |
-| designer | `anthropic/claude-sonnet-5-5` | medium |
+| designer | `anthropic/claude-sonnet-5-6` | medium |
 | fixer | `anthropic/claude-haiku-5-5` | high |
 | observer | `anthropic/claude-haiku-5-5` | low |
-| council | `anthropic/claude-opus-5-5` | xhigh |
+| council | `anthropic/claude-opus-5-6` | xhigh |
 
-Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `gpt-6.1-terra` (high), gamma `gpt-6.2-sol`. Council synthesizer uses `claude-opus-5-5` with xhigh variant. Fallback chains mix OpenAI + Anthropic models per role — local Ollama models are appended automatically unless `--no-local-fallbacks` is passed.
+Council agent is defined inside each preset's agent list; alpha `claude-fable-5-2`, beta `gpt-6.1-terra` (high), gamma `gpt-6.2-sol`. Council synthesizer uses `claude-opus-5-6` with xhigh variant; its configured council fallback is `anthropic/claude-sonnet-5-6`. Fallback chains mix OpenAI + Anthropic models per role — local Ollama/oMLX models are appended automatically unless `--no-local-fallbacks` is passed.
 
 ### Plus Tier (`plus`)
 
@@ -300,9 +306,9 @@ OpenAI-only preset with Terra orchestration and design, and Sol oracle and counc
 | designer | `openai/gpt-6.1-terra` | medium |
 | fixer | `openai/gpt-6-luna` | medium |
 | observer | `openai/gpt-6.1-terra` | low |
-| council | `openai/gpt-6.2-sol` | high (α terra, β sol, γ astra) |
+| council | `openai/gpt-6.2-sol` | high (α terra, β sol, γ 6.3 astra) |
 
-The **primary oracle is `openai/gpt-6.2-sol`**, not Astra. If the oracle fails, its configured fallback is `openai/gpt-6.2-astra`. Separately, the Terra orchestrator falls back to Sol, and Terra designer/observer fall back to Luna. Other chains are defined per role in `oh-my-opencode-slim.json`.
+The **primary oracle is `openai/gpt-6.2-sol`**, not Astra. If the oracle fails, its configured fallback is `openai/gpt-6.3-astra`. Separately, the Terra orchestrator falls back to Sol, and Terra designer/observer fall back to Luna. Other chains are defined per role in `oh-my-opencode-slim.json`.
 
 Local-tier oracle/council variants retain `max`. Qwen4's native effort protocol needs installed-client verification; abstract registry variants are not automatically translated.
 
@@ -322,6 +328,8 @@ Balanced offline preset using reasoning + code-gen + lightweight + vision:
 
 Council synthesizer: `_local:reasoning`, max. Individual councillors α `_local:reasoning`, β `_local:code-gen`, γ `_local:lightweight`: no variant override (model default). Best for balanced offline use with 3-party council diversity across model categories.
 
+Resolved local values are oMLX served aliases when the pool prefers oMLX (`omlx/qwen4`, `omlx/flint`, …), or the corresponding Ollama tag on an Ollama-only host. Each role also materializes an ordered runtime chain of up to three servable candidates (see [Runtime fallback chains](#tier-definitions)). If a configured override, an alias, or an external-drive model is unavailable, OMO-Slim advances to the next chain entry instead of failing the role.
+
 ### Local-Solo Tier (`local-solo`)
 
 Single-model preset using one omnicapable model for all roles:
@@ -336,14 +344,14 @@ Single-model preset using one omnicapable model for all roles:
 | fixer | `_local:solo` | high | Best local solo model |
 | observer | `_local:solo` | low | Best local solo model |
 
-Council synthesizer: `_local:solo`, max. Individual councillors α `_local:solo`, β `_local:solo`, γ `_local:solo`: no variant override (model default). If no four-capability solo candidate exists, the resolver may use a text-only code-gen fallback for the solo placeholder. This is degraded text operation, not a qualified visual route. Use `local` with a separately eligible observer or an explicit owner override before image work.
+Council synthesizer: `_local:solo`, max. Individual councillors α `_local:solo`, β `_local:solo`, γ `_local:solo`: no variant override (model default). If no four-capability solo candidate exists, the resolver may use a text-only code-gen fallback for the solo placeholder. This is degraded text operation, not a qualified visual route. Use `local` with a separately eligible observer or an explicit owner override before image work. Solo is manual-only and, like `local`, materializes an ordered fallback chain from the solo candidate pool when more than one omnicapable model is servable.
 
 > [!NOTE]
 > Solo models require all four capabilities: completion + thinking + tools + vision. This maximizes per-request quality but needs enough VRAM. Users with limited VRAM should use `local`.
 
 ### MoE Code-Gen Reuse Across Tools
 
-For every `local*` tier, OpenCode (via `configure-opencode-tier.py`), Junie (via `generate-jetbrains-profiles.py`), and Pi (via `configure-pi.py`) pass `moe_codegen_reuse=True` to `resolve_roles_from_list`. When the selected code-gen model is MoE and vision-capable (for example, `ornith-1.5:35b`), one model serves code-gen, lightweight, and vision roles. Thus librarian, explorer, and observer — along with Pi's researcher and scout built-ins — use the same MoE model. Pi's code reviewer inherits the configured Pi default in fresh configurations (existing reviewer overrides are preserved). It is not a vision agent.
+For every `local*` tier, OpenCode (via `configure-opencode-tier.py`), Junie (via `generate-jetbrains-profiles.py`), and Pi (via `configure-pi.py`) pass `moe_codegen_reuse=True` to `resolve_roles_from_list`. When the selected code-gen model is MoE and vision-capable (for example, `ornith-1.5:35b` or the oMLX alias `qwen4`), one model serves code-gen, lightweight, and vision roles; OMO-Slim's runtime chain for a reused role still carries the next-ranked candidates from that role's own category, so a failed reuse model can fall through without reloading the same model. Thus librarian, explorer, and observer — along with Pi's researcher and scout built-ins — use the same MoE model. Pi's code reviewer inherits the configured Pi default in fresh configurations (existing reviewer overrides are preserved). It is not a vision agent.
 
 In Junie's local groups, `fasterModel: _local:lightweight` consequently resolves to the code-gen model under reuse, so primary and faster model can be the same. This is intentional: it minimizes the number of loaded models.
 
@@ -368,7 +376,8 @@ Indexed placeholders (`_local:<category>_2`) resolve to the second-best model in
 Additional classification rules (applied after name heuristics):
 - **Size rule**: models with `ollama list` SIZE < 12 GB are classified as `lightweight`
 - **`ollama show` parameter-based**: unclassified models (≥ 12 GB, no name heuristic match) are classified via `ollama show` parameter count — parameters ≥ 7B → reasoning, parameters < 7B → code-gen (not lightweight)
-- **oMLX parity**: oMLX-served models classify on the same basis as Ollama models — discovery carries real `size_gb` (from the server's `estimated_size`), MLX-style names (`Qwen3.8-27B-MLX-4bit`) parse through the same first-size-token rule as colon tags (`qwen3.8:27b-mlx` → 27; quant suffixes like `4bit`/`8bit` never match), and MoE status is read from the model's own `config.json` expert counts (`num_experts`, `n_routed_experts`, `num_local_experts`, including nested `text_config`) when server metadata omits it, with an `A<n>B` name-marker fallback, so density-aware sorting works identically. The merged local pool prefers the oMLX entry for engine-equivalent models — same normalized `(family, params)` identity, e.g. `omlx/gemma-4-12B-it-MLX-8bit` over `ollama/gemma4:12b-mxfp8` — while distinct models from both engines are kept.
+- **oMLX parity**: oMLX-served models classify on the same basis as Ollama models — discovery carries real `size_gb` (from the server's `estimated_size`), MLX-style names (`Qwen3.8-27B-MLX-4bit`) parse through the same first-size-token rule as colon tags (`qwen3.8:27b-mlx` → 27; quant suffixes like `4bit`/`8bit` never match), and MoE status is read from the model's own `config.json` expert counts (`num_experts`, `n_routed_experts`, `num_local_experts`, including nested `text_config`) when server metadata omits it, with an `A<n>B` name-marker fallback, so density-aware sorting works identically. The merged local pool prefers the oMLX entry for engine-equivalent models — same normalized `(family, params)` identity, e.g. `omlx/gemma-4-12B-it-MLX-8bit` over `ollama/gemma4:12b-mxfp8` — while distinct models from both engines are kept. Discovery records the **served alias** as `name` and keeps the canonical checkpoint id as `canonical_model`, so the pool never carries an alias and its canonical form twice: an explicit canonical override resolves through `/v1/models/status`'s `model_alias`, and canonical ids remain available for dedupe and diagnostics. A canonical checkpoint that is still visible but no longer aliased remains usable under its canonical id.
+- **Service modalities**: `embedding`, `reranker`, `decision`, and speech-service (`audio_stt`/`audio_tts`) models are service types, never chat seats. Curated local preferences select `cohere-transcribe` over `qwen3-asr` for STT, `jina-reranker` over `jina-reranker-v3-mlx` for reranking, and `embeddinggemma-2` for embeddings. When the preferred replacement is actually served, its predecessor is suppressed from the generated gateway catalogue so client selection cannot drift back; when it is absent, the predecessor stays published as the last resort. `clef-2`/`clef` are decision models on Ollama's System One API, not Chat Completions models, and must never be assigned a chat role.
 - **Capability filtering**: after initial classification, each category is filtered by required capabilities parsed from `ollama show`:
   - `reasoning` requires `thinking` + `tools`
   - `code-gen`: established name-qualified models retain their permissive completion contract; newly admitted families require selected-engine completion, thinking and tools; models classified via size/fallback rules require thinking and completion
@@ -389,7 +398,7 @@ Additional classification rules (applied after name heuristics):
 
 Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, pro-plus, pro-plus-anthropic, plus, plus-anthropic, anthropic, omo-slim-openai, omo-slim-thirty-dollars, omo-slim-forty-dollars, omo-slim-opencode-zen-free, cohere, poolside, free, local-quiet, local, local-loud, local-solo)
 
-Local Ollama and, when enabled, oMLX models form the multi-provider local pool; oMLX wins engine-equivalent bare-name collisions. oMLX metadata supplies context from `max_model_len`, and unknown model types fail closed rather than entering chat roles. Provider-prefixed assignments use `ollama/<model>` or `omlx/<model>`.
+Local Ollama and, when enabled, oMLX models form the multi-provider local pool; oMLX wins engine-equivalent collisions by normalized identity, comparing the served alias **and** its canonical checkpoint id so an aliased oMLX model replaces the Ollama copy. oMLX metadata supplies context from `max_model_len`, and unknown model types fail closed rather than entering chat roles. Provider-prefixed assignments use `ollama/<model>` or `omlx/<model>`.
 
 Default preset: auto-detected by `scripts/lib/tier_detect.sh` from provider access hints and healthy, opted-in local engines. An explicit `DOTFILES_OPENCODE_TIER` overrides detection. A CLI executable on `PATH` counts as a provider access *hint*, not proof of an authenticated session or usable API entitlement. The order below is authoritative for the shared shell detector:
 
@@ -424,15 +433,16 @@ Default preset: auto-detected by `scripts/lib/tier_detect.sh` from provider acce
 
 ## Fallback Chains
 
-Each cloud tier defines fallback chains per agent role (orchestrator, oracle, librarian, explorer, fixer, designer). The `anthropic` tier has orchestrator and oracle fallback entries; all `local-*` tiers have **empty fallback chains by default** and rely on their single-provider model hierarchy. The `plus-anthropic` tier has mixed OpenAI + Anthropic fallback chains. The `omo-slim-openai`/`omo-slim-thirty-dollars` tiers fall back to OpenCode Zen, `omo-slim-opencode-zen-free` has empty configured fallback arrays, and `free` uses cross-provider fallbacks across OpenCode Zen and Google, one entry per provider per role (invariant 7 in [scripts/verify-slim-invariants.py](../scripts/verify-slim-invariants.py)).
+There are two fallback mechanisms, and they are deliberately separate:
 
-Local Ollama models are appended to fallback chains by default (unless `--no-local-fallbacks` is passed). Discovered local models are appended **per-role** (not uniformly): oracle gets reasoning models, orchestrator/fixer/designer get code-gen models, librarian/explorer get lightweight models, observer gets vision-capable models. All indexed models matching a role's category are appended (not just the single best model).
+- **`_tiers.<tier>.fallback` chains** are the source-of-truth provider fallbacks for cloud tiers (orchestrator, oracle, librarian, explorer, fixer, designer). The `anthropic` tier has orchestrator and oracle entries; the `plus-anthropic` tier mixes OpenAI + Anthropic; `omo-slim-openai`/`omo-slim-thirty-dollars` fall back to OpenCode Zen; `omo-slim-opencode-zen-free` configures none; `free` uses cross-provider OpenCode Zen + Google fallbacks. Entries within one chain use distinct providers (invariant 7 in [scripts/verify-slim-invariants.py](../scripts/verify-slim-invariants.py)).
+- **Ordered `model` arrays** are the local runtime fallback. Every `local*` preset's source `_tiers.fallback` stays empty; instead `configure-opencode-tier.py` materializes up to three servable, best-first candidates per role into the preset's `model` array. OMO-Slim 3.0.10 advances to the next entry on failure. A single-candidate role remains a string, and council seats (alpha/beta/gamma) remain single-model for diversity. This covers a model or its external model directory disappearing at runtime; it cannot cover a model absent when the preset was generated.
 
 ---
 
 ## Local Ollama Fallback Policy
 
-Local Ollama models are appended to fallback chains by default. Use `--no-local-fallbacks` to omit them.
+For cloud tiers, discovered local Ollama/oMLX models are appended to the `_tiers` fallback chains by default; use `--no-local-fallbacks` to omit them. For local presets the same discovery pool instead feeds the materialized runtime `model` arrays described above, and `--no-local-fallbacks` is ignored.
 
 ### Fallback Preset Selection (`--local-fallback-preset`)
 
@@ -449,35 +459,35 @@ Use `--category-model` to override which model fills a specific placeholder cate
 
 ```bash
 # Use a specific model for the vision placeholder
-scripts/configure-opencode-tier.py --category-model vision=ollama/qwen3.5:9b-mlx --preset pro-plus
+scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --preset pro-plus
 
 # Multiple overrides
-scripts/configure-opencode-tier.py --category-model vision=ollama/qwen3.5:9b-mlx --category-model reasoning=ollama/qwq:32b --preset pro-plus
+scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --category-model reasoning=omlx/qwen4 --preset pro-plus
 ```
 
-Format: `--category-model <category>=<model>` where the left side is one of `reasoning`, `code-gen`, `lightweight`, `vision` and the right side is a model name (e.g., `ollama/qwen3.5:9b-mlx`).
+Format: `--category-model <category>=<model>` where the left side is one of `reasoning`, `code-gen`, `lightweight`, `vision` and the right side is a model name (e.g., `omlx/qwen4`).
 
 ### Role Model Overrides (`--role-model`)
 
 Use `--role-model` to replace the primary model for a specific agent role. This is a role-level override applied after category overrides:
 
 ```bash
-scripts/configure-opencode-tier.py --role-model observer=ollama/qwen3.5:9b-mlx --preset pro-plus
+scripts/configure-opencode-tier.py --role-model observer=omlx/lfm3-omni --preset pro-plus
 ```
 
 Format: `--role-model <role>=<model>` or `--role-model <role>@<pattern>=<model>` where role is one of `orchestrator`, `oracle`, `librarian`, `explorer`, `fixer`, `designer`, `observer`; patterns are tier-name globs matched against the requested `--preset`, such as `orchestrator@local*=ollama/model`. Unscoped entries continue to apply to every preset.
 
 When switching to a cloud preset, local-role diagnostics and fallback chains show the unmodified local discovery mapping if a scoped override does not match the requested preset. An override selector is matched **once** against the canonical requested preset, not against a separate `--local-fallback-preset` used for model discovery. The matching selector is then consumed as a plain role override in Pi and voice where the resolution preset can differ; a nonmatching scoped override never becomes active merely because its target model happens to match the discovery result. Multiple matching overrides for one role retain their original input order, so the last matching assignment wins, as with unscoped overrides. The active-role log always reports the actual model regardless of skipped scoped entries.
 
-Role and category overrides set the role's primary model; local fallback appending then adds alternatives.
+Role and category overrides set the role's primary model; local fallback appending then adds alternatives. For a local preset, an explicit local role override is a hint rather than a hard dependency: a canonical checkpoint name is promoted through its served alias when that alias is servable, while an unservable name is logged and dropped so the ranked category winner remains primary.
 
 ### Override Order
 
 Overrides are applied in this order:
-1. **Discovery**: local Ollama models are discovered and classified
+1. **Discovery**: local Ollama/oMLX models are discovered and classified; oMLX served aliases carry their canonical checkpoint id
 2. **Category overrides** (`--category-model`): remap which category fills each placeholder slot
-3. **Role model overrides** (`--role-model`): replace which model fills each role's primary slot
-4. **Fallback chain append**: all indexed models matching the (possibly overridden) placeholder keys are appended per role
+3. **Role model overrides** (`--role-model`): replace which model fills each role's primary slot; for local presets, canonical names resolve to served aliases and unservable hints are skipped
+4. **Fallback append/chains**: cloud tiers append matching local models to their fallback arrays; local presets materialize ordered `model` arrays from the same ranked pools
 
 ### Multi-Model Fallback Appending
 
@@ -488,7 +498,7 @@ When local models are appended to fallback chains, all indexed variants matching
 The OpenCode configure script forwards these env vars to `configure-opencode.py`:
 - `DOTFILES_LOCAL_FALLBACK_PRESET` → `--local-fallback-preset`
 - `DOTFILES_CATEGORY_MODELS` → comma-separated `--category-model` args (e.g. `reasoning=code-gen,vision=lightweight`)
-- `DOTFILES_ROLE_MODELS` → comma-separated `--role-model` args (e.g. `observer=ollama/qwen3.5:9b-mlx` or `orchestrator@local*=ollama/model`, matched against the requested `--preset`); unscoped entries apply to every preset.
+- `DOTFILES_ROLE_MODELS` → comma-separated `--role-model` args (e.g. `observer=omlx/lfm3-omni` or `orchestrator@local*=omlx/qwen4`, matched against the requested `--preset`); unscoped entries apply to every preset.
 
 ---
 
@@ -508,18 +518,19 @@ This makes project presets **orthogonal** to the global tier: a project using `-
 
 ## Ollama Cloud Models
 
-Ollama Cloud presets use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, and `kimi-k2.7-code` — the exact set varies by tier and is defined in `oh-my-opencode-slim.json`. Ollama Cloud Pro accounts have a 3-slot concurrency limit (3 concurrent requests per account, regardless of how many distinct models are used). Model lists are not hardcoded in generated provider configuration; each gateway's `/v1/models` endpoint is the discovery source.
+Ollama Cloud presets use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, and `kimi-k2.7-code` — the exact set varies by tier and is defined in `oh-my-opencode-slim.json`. The live catalogue also carries `nemotron-3.5-super` and the `clef-2`/`clef` decision models; `clef-2` is **not** a Chat Completions model and is deliberately absent from the chat allowlist. Never assign it a chat seat, observer or council role. Ollama Cloud Pro accounts have a 3-slot concurrency limit (3 concurrent requests per account, regardless of how many distinct models are used). Model lists are not hardcoded in generated provider configuration; each gateway's `/v1/models` endpoint is the discovery source.
 
 > [!IMPORTANT]
 > All presets define an explicit observer, and observers may use Ollama Cloud models. `image_routing: "auto"` routes image attachments to the observer: the hook strips them from the main conversation and saves files to disk, so orchestrators never receive image bytes and accumulated-image payloads stay out of the main conversation (mitigating [anomalyco/opencode#43119](https://github.com/anomalyco/opencode/issues/43119)). Ollama Cloud catalog modalities are preserved for observer sessions.
 
 ## OpenAI Models (gpt-6 Generation)
 
-The gpt-6 generation is the current OpenAI model line. Active roles vary by tier: `plus` uses Terra (high) for orchestration and Sol (high) for the oracle/synthesizer, while upstream-inspired OpenAI tiers use Sol for orchestration and the `$30` tier uses Astra for its oracle. Council members and designers have separate per-tier assignments:
+The gpt-6 generation is the current OpenAI model line. Active roles vary by tier: `plus` uses Terra (high) for orchestration and Sol (high) for the oracle/synthesizer, while upstream-inspired OpenAI tiers use Sol for orchestration and the `$30`/`$40` tiers use Astra 6.3 for the oracle. Council members and designers have separate per-tier assignments:
 
 | Model | Role | Description |
 |-------|------|-------------|
-| `gpt-6.2-astra` | Flagship | Highest-capability reasoning/coding model (1.05M context, 128K max output); degraded-fallback head for orchestrator/oracle where chains exist. |
+| `gpt-6.3-astra` | Flagship | Current highest-capability reasoning/coding model (1.05M context, 128K max output); primary oracle in the `$30`/`$40` tiers and council astra seat. |
+| `gpt-6.2-astra` | Previous flagship | Previous-generation Astra (same context and output caps); retained as a fallback/rollback id, not the `plus` primary oracle. |
 | `gpt-6.2-sol` | Flagship | Oracle and council synthesizer for `plus`; orchestrator in upstream-inspired OpenAI presets. |
 | `gpt-6.1-terra` | Efficient reasoning | `plus` and `plus-anthropic` orchestrator (high), `plus` designer (medium) and observer (low); Terra council seats use high. |
 | `gpt-6-luna` | Efficient | Librarian/explorer/fixer and other tier-specific designer, observer and council roles. |
@@ -527,7 +538,7 @@ The gpt-6 generation is the current OpenAI model line. Active roles vary by tier
 | `gpt-5.6-luna` | Legacy lightweight | Retained only where explicitly configured as a degraded fallback; current librarian, explorer, and fixer primaries use `gpt-6-luna`. |
 | `gpt-5.6-terra` | Retired from OpenAI | Absent from OpenAI's live catalog (2026-10-01); Zen still serves it. OpenAI references have migrated to gpt-6.2-sol or gpt-6-luna by role. |
 
-**Fallback chain**: `plus` Terra orchestrator falls back to `gpt-6.2-sol`, while its Sol oracle falls back to `gpt-6.2-astra`; `pro-plus` orchestrator falls back to `gpt-6.2-sol`, while `pro-plus-anthropic` uses `gpt-6.2-sol` before its retained Ollama Cloud fallback. The `omo-slim-openai` and `omo-slim-thirty-dollars` orchestrators fall back to verified Zen `big-pickle`; `omo-slim-opencode-zen-free` has empty configured fallback chains. Legacy gpt-5.5 references were curated out on 2026-10-26 (ChatGPT OAuth verification returns DEFERRED-entitlement; consumer retirement announced 2026-10-14); gpt-5.6-sol/luna references remain where explicitly configured. The remaining omo-slim-* observer and fixer fallbacks were retargeted off gpt-5.4-mini/gpt-5.3-codex on 2026-10-08 (gateway-unserved ids).
+**Fallback chain**: `plus` Terra orchestrator falls back to `gpt-6.2-sol`, while its Sol oracle falls back to `gpt-6.3-astra`; `pro-plus` orchestrator falls back to `gpt-6.2-sol`, while `pro-plus-anthropic` uses `gpt-6.2-sol` before its retained Ollama Cloud fallback. The `omo-slim-openai` and `omo-slim-thirty-dollars` orchestrators fall back to verified Zen `big-pickle`; `omo-slim-opencode-zen-free` has empty configured fallback chains. Legacy gpt-5.5 references were curated out on 2026-10-26 (ChatGPT OAuth verification returns DEFERRED-entitlement; consumer retirement announced 2026-10-14); gpt-5.6-sol/luna references remain where explicitly configured. The remaining omo-slim-* observer and fixer fallbacks were retargeted off gpt-5.4-mini/gpt-5.3-codex on 2026-10-08 (gateway-unserved ids).
 
 gpt-5.4 and gpt-5.4-mini were retired from Codex with ChatGPT sign-in on 2026-08-31 (OpenAI-directed replacement: gpt-5.4→gpt-5.6-terra, gpt-5.4-mini→gpt-5.6-luna). OpenAI API-key authentication is unaffected. As of 2026-10-01, gpt-5.6-terra is absent from OpenAI's live catalog and has been retired there; OpenCode Zen continues to serve it. Its OpenAI-side assignments have moved to gpt-6.2-sol/luna. The gpt-5.6-sol and gpt-5.6-luna entries remain legacy references.
 
@@ -564,7 +575,7 @@ The LiteLLM generator defaults to a **free catalogue scope** (`DOTFILES_LITELLM_
 
 **Design rules that keep churn survivable** (already enforced):
 
-- Invariant 1 keeps a primary out of its own chain, invariant 3 prevents repeats within a chain, and invariant 7 permits at most one fallback entry per provider. Chains may be empty, in which case static degraded mode is unavailable without local fallbacks; runtime local alternatives are appended by default.
+- Invariant 1 keeps a primary out of its own chain, invariant 3 prevents repeats within a chain, and invariant 7 permits at most one fallback entry per provider. Local presets instead materialize ordered `model` arrays (also checked for duplicates and admission) so a failed local model can advance without a provider-diverse chain.
 - Free-tier roles degrade to paid capacity rather than breaking.
 - `muse-spark-1.3-contributor-free` and other contributor tiers may train on prompts, images and completions upstream — documented in the tier section above and [docs/opencode.md](opencode.md); treat contributor presets as non-confidential workflows.
 
@@ -576,9 +587,9 @@ The `council` key in each tier's `_tiers` block of `oh-my-opencode-slim.json` de
 - **pro-plus**: synthesizer `glm-5.4` (max variant)
 - **pro-plus-anthropic**: synthesizer `glm-5.4` (max variant)
 - **plus**: synthesizer `gpt-6.2-sol` (high variant)
-- **plus-anthropic**: synthesizer `claude-opus-5-5` (xhigh variant)
-- **anthropic**: synthesizer `claude-opus-5-5` (xhigh variant)
-- **omo-slim-openai / omo-slim-thirty-dollars**: synthesizer `gpt-6.2-sol` (high variant; councillors α sol, β astra, γ luna)
+- **plus-anthropic**: synthesizer `claude-opus-5-6` (xhigh variant)
+- **anthropic**: synthesizer `claude-opus-5-6` (xhigh variant)
+- **omo-slim-openai / omo-slim-thirty-dollars**: synthesizer `gpt-6.2-sol` (high variant; councillors α sol, β 6.3 astra, γ luna)
 - **omo-slim-opencode-zen-free**: synthesizer `big-pickle` (max variant; councillors α big-pickle, β mimo-v2.6-flash-free, γ deepseek-v4.1-flash-free)
 - **free**: synthesizer `big-pickle` (max variant; councillors α big-pickle, β gemini-3.8-flash, γ nemotron-3.5-lightning-free)
 
@@ -609,10 +620,12 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 |-------|-----------------|----------------|-------|
 | `nemotron-3-ultra` | retired | — | Replaced in cloud council seats by `deepseek-v4.1-flash` |
 | `minimax-m3` | standard | `low` | Vision+reasoning; last-resort fallback for observer |
-| `claude-opus-5-5` | `high` | `xhigh` | Opus defaults to high reasoning; council gamma/synthesizer (xhigh), anthropic-opus profile |
+| `claude-opus-5-6` | `high` | `xhigh` | Current Opus; defaults to high reasoning; anthropic council gamma/synthesizer (xhigh), anthropic-opus profile, `$40` orchestrator/designer |
+| `claude-opus-5-5` | `high` | `xhigh` | Previous Opus; retained as the anthropic orchestrator/oracle rollback and a manually selectable legacy option |
 | `claude-opus-4-8` | `high` | `xhigh` | Legacy model retained as a degraded fallback |
 | `claude-opus-4-6` | standard | — | Legacy model retained in registry only; no active Anthropic preset roles |
-| `claude-sonnet-5-5` | standard | — | Used for orchestrator (no variant), designer (medium), council beta (no variant), plus-anthropic council fallback; no synth role (opus-5-5) |
+| `claude-sonnet-5-6` | standard | — | Current Sonnet; orchestrator (no variant), designer (medium), anthropic/pro-plus-anthropic council beta or gamma (no variant), plus-anthropic council fallback |
+| `claude-sonnet-5-5` | standard | — | Previous Sonnet; retained as a fallback/rollback id |
 | `claude-fable-5-2` | adaptive thinking | `xhigh` | Oracle and council alpha; Fable 5.1 remains a manually selectable legacy option. Avoid non-default sampling and forced tool choice; check installed client requests. |
 | `claude-haiku-4-5` | standard | `low/high` | Legacy model retained in the catalogue; no active preset roles |
 | `claude-haiku-5-5` | standard | `low/high` | 1M context, 128K max output; librarian/explorer/observer use low, fixer uses high |
@@ -633,7 +646,8 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | `kimi-k2.6` | standard | none | Legacy model retained as a degraded fallback; upstream uses no variant for observer, `medium` for designer |
 | `kimi-k2.7-code` | standard | none | Active pro-tier fixer and fallback in the other cloud presets; mandatory thinking (cannot disable) |
 | `gpt-5.5` | retired | — | Flagship retired from the consumer API 2026-10-14; ChatGPT OAuth verification returns DEFERRED (entitlement). Preset β/γ and plus fixer/designer references retargeted to `gpt-5.6-sol` on 2026-10-26 |
-| `gpt-6.2-astra` | standard | — | `plus` oracle fallback and council gamma; primary oracle in `omo-slim-thirty-dollars` and `omo-slim-forty-dollars`; not the `plus` primary oracle |
+| `gpt-6.3-astra` | standard | — | Current Astra; primary oracle in `omo-slim-thirty-dollars` and `omo-slim-forty-dollars`; council astra seats; `plus` oracle fallback; not the `plus` primary oracle |
+| `gpt-6.2-astra` | standard | — | Previous-generation Astra retained as a fallback/rollback id |
 | `deepseek-v4.1-flash` | standard | — | Active Ollama Cloud council/fallback model |
 | `glm-5.1` | retired | — | Historical catalogue entry; removed from active registry |
 | `nemotron-3-super` | standard | — | 120B total/12B active MoE; catalogue-only addition |
