@@ -44,7 +44,7 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 | **local-quiet** | Local profile — resource-first ranking | Picks the smallest qualified model per category (one candidate) using measured size, with no hardware or latency guarantee |
 | **local-loud** | Local profile — quality-first ranking | Picks MoE code-gen, dense reasoning and the largest qualified vision candidate by measured size; no hardware-fit, latency or concurrency guarantee |
 
-These profile tiers share the same placeholder map: orchestrator uses `_local:thinking-code-gen` (a code-gen model with proven thinking), designer/fixer use `_local:code-gen`, oracle/council use `_local:reasoning`, librarian/explorer use `_local:lightweight`, and observer uses `_local:vision`. Profile policy ranks and admits discovered models at resolution time; the placeholders remain the source-configuration contract. `configure-opencode-tier.py` materializes every local preset in the deployed Slim config, not just the active one, so the OMO-Slim preset picker and editor show and run real model IDs after a runtime switch. Each preset is resolved with its own profile, and every named council definition is retained. Inactive presets are left as placeholders only when local discovery fails, is skipped for a dynamic-free switch, or returns no usable local models. OMO-Slim 3.0.10 resolves an unnamed council from `council.default_preset`; its runtime `/preset` switch does not update that field, so either regenerate the tier with `configure-opencode-tier.py --preset <name>` or name the council explicitly.
+These profile tiers share the same placeholder map: orchestrator/designer/fixer use `_local:code-gen`, oracle/council use `_local:reasoning`, librarian/explorer use `_local:lightweight`, and observer uses `_local:vision`. Profile policy ranks and admits discovered models at resolution time; the placeholders remain the source-configuration contract. `configure-opencode-tier.py` materializes every local preset in the deployed Slim config, not just the active one, so the OMO-Slim preset picker and editor show and run real model IDs after a runtime switch. Each preset is resolved with its own profile, and every named council definition is retained. Inactive presets are left as placeholders only when local discovery fails, is skipped for a dynamic-free switch, or returns no usable local models. OMO-Slim 3.0.10 resolves an unnamed council from `council.default_preset`; its runtime `/preset` switch does not update that field, so either regenerate the tier with `configure-opencode-tier.py --preset <name>` or name the council explicitly.
 
 **Alias-first local identities.** oMLX serves *aliases*, not canonical checkpoint names: the served ids are `qwen4`, `flint`, `embeddinggemma-2`, `cohere-transcribe`, `jina-reranker`, `lfm3-omni`, `d1-omni`, `mistral-5-nano` and friends. Generated OpenCode, Junie, Pi and LiteLLM entries use the served alias. A canonical checkpoint name still resolves through `/v1/models/status`'s `model_alias`, so an older override or generated file keeps working; the resolver maps it to the alias before availability checks. The canonical id is retained in discovery only for dedupe and diagnostics.
 
@@ -318,7 +318,7 @@ Balanced offline preset using reasoning + code-gen + lightweight + vision:
 
 | Role | Placeholder | Variant | Resolves to |
 |------|-------------|---------|-------------|
-| orchestrator | `_local:thinking-code-gen` | medium | Best local thinking code-gen model |
+| orchestrator | `_local:code-gen` | medium | Best local code-gen model |
 | oracle | `_local:reasoning` | max | Best local reasoning model |
 | librarian | `_local:lightweight` | low | Best local lightweight model |
 | explorer | `_local:lightweight` | low | Best local lightweight model |
@@ -465,7 +465,7 @@ scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --pres
 scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --category-model reasoning=omlx/qwen4 --preset pro-plus
 ```
 
-Format: `--category-model <category>=<model>` where the left side is one of `reasoning`, `code-gen`, `thinking-code-gen`, `lightweight`, `vision` and the right side is a model name (e.g., `omlx/qwen4`).
+Format: `--category-model <category>=<model>` where the left side is one of `reasoning`, `code-gen`, `lightweight`, `vision` and the right side is a model name (e.g., `omlx/qwen4`).
 
 ### Role Model Overrides (`--role-model`)
 
