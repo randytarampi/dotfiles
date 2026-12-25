@@ -10,7 +10,7 @@ import artificial_analysis as aa
 import benchlm_evidence as bl
 from model_evidence import _manifest_sources
 
-NOW = datetime(2026, 11, 21, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc)
 
 AA_PAGE = {
     "tier": "free",
@@ -29,7 +29,7 @@ AA_PAGE = {
 
 BL_PAYLOAD = {
     "surface": "coding",
-    "dataAsOf": "2026-11-21",
+    "dataAsOf": NOW.strftime("%Y-%m-%d"),
     "methodologyVersion": "6.0",
     "rankingMode": "bench-align-v5",
     "availableSurfaces": [{"surface": "coding"}],
@@ -195,7 +195,11 @@ def test_benchlm_probe_refusals(monkeypatch):
 
 def test_benchlm_store_refuses_invalid_sets(tmp_path):
     snapshots = bl.fetch_snapshots(
-        "placeholder", opener=StubOpener(), request_interval=0, today=NOW.date()
+        "placeholder",
+        opener=StubOpener(),
+        request_interval=0,
+        coverage_mode="first-100",
+        today=NOW.date(),
     )
     with pytest.raises(bl.BenchlmError, match="partial BenchLM snapshot set"):
         bl.store_snapshots(snapshots[:2], tmp_path)
