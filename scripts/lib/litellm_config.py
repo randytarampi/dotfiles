@@ -1711,7 +1711,9 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
                 for model in raw_records
             )
             retained = []
-            if not models and (strict_records is None or metadata_unknown):
+            if not models and (
+                (not raw_records and strict_records is None) or metadata_unknown
+            ):
                 retained = [
                     item
                     for item in previous_entries
