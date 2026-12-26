@@ -2709,6 +2709,63 @@ def test_interrupted_route_migration_recognizes_pending_target(monkeypatch, tmp_
     assert "pending_route" not in openwebui._read_embedding_state()
 
 
+def test_interrupted_first_switch_keeps_the_native_restore_target(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        openwebui,
+        "_embedding_state_path",
+        lambda: str(tmp_path / "managed-embedding.json"),
+    )
+    old = openwebui.EMBEDDING_MODEL
+    new = openwebui.EMBEDDING_OMLX_MODEL
+    route = "http://127.0.0.1:11427/v1"
+    current = _embedding_config("openai", new)
+    current["openai_config"] = {"url": route, "key": "none"}
+    client = _EmbeddingClient(current)
+    state = {
+        "projection": {
+            "owned": {"RAG_EMBEDDING_ENGINE": "ollama", "RAG_EMBEDDING_MODEL": old},
+            "output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "ollama_config": {"url": "http://127.0.0.1:11434"},
+        },
+        "pending_route": {
+            "source_identity": {"engine": "ollama", "model": old},
+            "source_model": old,
+            "source_url": None,
+            "source_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "source_ollama_url": "http://127.0.0.1:11434",
+            "target_model": new,
+            "target_url": route,
+        },
+        "acknowledgement": {
+            "previous_engine": "ollama",
+            "previous_model": old,
+            "previous_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "new_engine": "openai",
+            "new_model": new,
+            "new_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "new_url": route,
+            "acknowledged_at": "operator-confirmed-direct-route",
+        },
+    }
+    wanted = {
+        "RAG_EMBEDDING_ENGINE": "openai",
+        "RAG_EMBEDDING_MODEL": new,
+        "openai_config": {"url": route},
+        "_key_reference": "OMLX_API_KEY",
+        "_credential_required": False,
+        "_served_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+    }
+    result = openwebui._reconcile_embedding_gateway(
+        client, state, current, wanted, logging.getLogger("test")
+    )
+    assert result["status"] == "verified"
+    saved = openwebui._read_embedding_state()["projection"]
+    assert saved["previous"] == {"engine": "ollama", "model": old}
+    assert saved["previous_output_dims"] == openwebui.EMBEDDING_OUTPUT_DIMS
+
+
 def test_gateway_route_migration_without_acknowledgement_is_refused(
     monkeypatch, tmp_path
 ):
