@@ -542,9 +542,16 @@ def append_pool_profile_specs(specs, pools=None):
             the next-*ranked* model of the same engine rather than on whichever
             record the engine happened to list next.
             """
+            checkpoint = (
+                record.get("canonical_model")
+                or record.get("model_alias")
+                or record.get("name", "")
+            )
+            checkpoint_count = extract_param_count(checkpoint)
             name_count = extract_param_count(record.get("name", ""))
-            if name_count > 0:
-                return (1, float(name_count))
+            for count in (checkpoint_count, name_count):
+                if count > 0:
+                    return (1, float(count))
             return (0, float(record.get("size_gb") or 0.0))
 
         chat_models = [

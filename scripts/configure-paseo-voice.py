@@ -181,7 +181,11 @@ def write_new(path, content):
     if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
         raise ValueError("Paseo speech directory must be private")
     if path.exists() or path.is_symlink():
-        current = private_env_contents(path)
+        # A probe run can take long enough for the owner to replace the adapter.
+        # Revalidate managed ownership immediately before backup/replacement.
+        current = _managed_adapter_content(path)
+        if current is None:
+            current = ""
         if current == content:
             return
         backup = path.with_suffix(path.suffix + ".bak")

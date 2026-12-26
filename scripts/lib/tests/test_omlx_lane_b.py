@@ -827,6 +827,20 @@ def test_voice_fixture_preference_is_host_scoped_and_deterministic():
     assert voice.VOICE_PREFERENCES == {"default": {"stt": [], "cleanup_llm": []}}
 
 
+def test_voice_curated_preference_breaks_equal_qualification_ties():
+    voice = load_script("configure-opencode-voice.py")
+    candidates = [
+        ("omlx", "z-model", Qualification.PROTOCOL_PROBED),
+        ("omlx", "a-model", Qualification.PROTOCOL_PROBED),
+    ]
+    selected = voice._select_voice_candidate(
+        Operation.STT,
+        candidates,
+        preference=[("omlx", "z-model"), ("omlx", "a-model")],
+    )
+    assert (selected.provider, selected.model) == ("omlx", "z-model")
+
+
 def test_voice_consumer_config_contains_only_supported_fields():
     voice = load_script("configure-opencode-voice.py")
     supported = {
