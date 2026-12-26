@@ -208,13 +208,15 @@
       "path": "scripts/configure-paseo-voice.py",
       "capabilities": [
         "public",
-        "mutates"
+        "mutates",
+        "backups"
       ],
       "enforcement": "strict",
       "accepted_flags": [
         "--help",
         "--dry-run",
         "--apply",
+        "--no-backup",
         "--probe-routes",
         "--stt-model",
         "--tts-model",
