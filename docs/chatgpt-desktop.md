@@ -73,9 +73,9 @@
 
 Run `pytest -q scripts/lib/tests/test_configure_codex.py`, `make check-env-coverage`, `make verify`, then inspect exact-head GitHub CI. The owner reports the installed Codex CLI gateway route working (2026-11-07, not independently replayed); recheck the CLI only after a relevant change or regression. A static TOML profile still does not qualify the desktop GUI; #216 is the independent acceptance task.
 
-**Upgrade:** without an explicit model, this change retires an older managed `[profiles.litellm]` and emits a warning. If you depend on the existing profile, set `DOTFILES_CODEX_LITELLM_MODEL` to its still-served alias before regeneration. Review the private config backup before rollback.
+**Upgrade:** Unsetting `DOTFILES_CODEX_LITELLM_MODEL` preserves an existing managed legacy profile. If its provider is disabled, regeneration refuses rather than orphaning it. To change the model, set the variable to an exact served alias before regeneration; review the private config backup first.
 
-**Rollback:** restore the private `~/.codex/config.toml` backup, or set `DOTFILES_CODEX_LITELLM_MODEL` to the previous served alias and regenerate the marked profile. Unsetting the variable preserves an existing managed profile but does not recreate a removed legacy profile. Never delete private Codex configuration, tokens, history or existing sessions automatically.
+**Rollback:** restore the private pre-change backup, including root `model`, `model_provider` and `model_catalog_json` if a launcher rewrote them. If regenerating instead, set `DOTFILES_CODEX_LITELLM_MODEL` to the previous served alias. Unsetting the variable preserves an existing managed profile but cannot recreate a removed legacy profile. Never delete private Codex configuration, tokens, history or existing sessions automatically.
 
 **Attribution:** Original ChatGPT (GPT-6) drafting, 2026-11-03. No actual ChatGPT Desktop operation, Codex CLI inference or owner credentials were exercised **by that drafting session**. The subsequent owner-reported Codex CLI success on 2026-11-07 is recorded above; Desktop remains unverified.
 
@@ -143,5 +143,3 @@ The separate opt-in profile wiring was subsequently implemented; this entry reco
 ### 2026-11-09 — Route-state receipts (#216)
 
 **#216 remains OPEN.** The owner reports that the ChatGPT Desktop Codex panel displays entries from its **static generated catalogue**. Displaying an entry is not proof that the LiteLLM gateway serves its slug or that a GUI task selected it. Separate authenticated **gateway-wire** receipts on `POST /v1/responses` with the dedicated `codex.key` returned `status=completed` for `gemma4:12b-mxfp8` and `ollama/glm-5.3-flash:cloud`; these do not establish GUI inference or tool-call acceptance. **Confirmed catalogue drift:** panel slugs `glm-5.3-flash:cloud`, `kimi-k3:cloud` and `qwen3.8:27b-mlx` disagree with served IDs `ollama/glm-5.3-flash:cloud`, `ollama/kimi-k3:cloud` and `Qwen3.8-27B-4bit`. Hosted ChatGPT-plan models such as `gpt-6-astra`/`gpt-5.6-*` are not gateway routes. The owner observed 400 failures for misnamed slugs. This receipt led to the repository-owned catalogue generator described below. Ordinary Chat and Work remain hosted and unaffected.
-
-
