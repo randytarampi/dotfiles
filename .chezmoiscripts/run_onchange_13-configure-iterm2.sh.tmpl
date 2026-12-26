@@ -64,17 +64,17 @@ except (OSError, subprocess.CalledProcessError, plistlib.InvalidFileException, V
 merged = merge_window_settings(rendered, existing, bookmarks)
 text = json.dumps(merged, indent=2, sort_keys=True) + "\n"
 current = target.read_text(encoding="utf-8") if target.exists() else None
+# A visible ``Default.json.bak`` can be picked up by iTerm2's DynamicProfiles
+# scan. Remove a legacy backup even on a no-op pass; new backups stay behind a
+# leading dot.
+legacy_backup = target.with_suffix(target.suffix + ".bak")
+if legacy_backup.exists():
+    legacy_backup.unlink()
 if current != text:
     if current is not None:
-        # A visible ``Default.json.bak`` can be picked up by iTerm2's
-        # DynamicProfiles scan. Keep the backup behind a leading dot and remove
-        # the legacy visible file once.
         backup = target.with_name("." + target.name + ".bak")
-        legacy_backup = target.with_suffix(target.suffix + ".bak")
         backup.write_text(current, encoding="utf-8")
         backup.chmod(0o600)
-        if legacy_backup != backup and legacy_backup.exists():
-            legacy_backup.unlink()
     fd, temp_name = tempfile.mkstemp(dir=target.parent, prefix=".Default.", text=True)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(text)
