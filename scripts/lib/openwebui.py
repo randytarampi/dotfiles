@@ -1484,6 +1484,10 @@ def _direct_omlx_embedding_settings(probe_routes, selection_records):
     }
     if evidence.get("route_evidence"):
         provenance["route_evidence"] = evidence["route_evidence"]
+    if evidence.get("recorded_at"):
+        # Preserve the probe timestamp; refreshing it would make stale
+        # evidence look current without a new probe.
+        provenance["recorded_at"] = evidence["recorded_at"]
     provenance["output_dims"] = measured
     if selection_records is not None:
         selection_records["embedding"] = provenance
@@ -3038,6 +3042,36 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         and live_url == route_url
         and identity == target_identity
     )
+    if pending_completed and isinstance(pending, dict):
+        # A first switch may have committed the live destination before the
+        # ledger write. Recover the source recorded in the pending marker.
+        pending_source = pending.get("source_identity")
+        if isinstance(pending_source, dict):
+            recorded_source = pending_source
+        if pending.get("source_dims") is not None:
+            recorded_dims = pending.get("source_dims")
+    if recorded_engine != "openai":
+        recorded_ollama_url = (
+            pending.get("source_ollama_url")
+            if pending_completed and isinstance(pending, dict)
+            else ((projection or {}).get("ollama_config") or {}).get("url")
+        )
+        live_ollama_url = (prewrite.get("ollama_config") or {}).get("url")
+
+        def _native_binding(url):
+            base = _ollama_native_base(url or "")
+            return base.replace("//localhost", "//127.0.0.1").rstrip("/")
+
+        recorded_native = _native_binding(recorded_ollama_url)
+        live_native = _native_binding(live_ollama_url)
+        if recorded_native and live_native != recorded_native:
+            logger.error(
+                "Refusing Open WebUI embedding engine switch: live native "
+                "Ollama URL %s does not match the recorded owned URL %s",
+                live_ollama_url or "<unset>",
+                recorded_ollama_url,
+            )
+            return {"status": "refused", "applied": False, "verified": False}
     if not pending_completed and identity != recorded_source:
         # A live source model this reconciler did not record may have written
         # vectors in the interval. Do not let a stale approval cover it.

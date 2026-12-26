@@ -1675,7 +1675,17 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
         )
     _include_openrouter_free_twins(environ)
     providers = active_engines()
-    engine_pools = {provider: _safe_models(provider) for provider in providers}
+    engine_pools = {}
+    for provider in providers:
+        records = _safe_models(provider)
+        if not records:
+            # A first-pass failure may still recover on the strict retry; use
+            # the recovered records before calculating engine equivalence so
+            # Ollama aliases are suppressed consistently with the final pool.
+            recovered = iter_engine_models_strict(provider)
+            if recovered:
+                records = recovered
+        engine_pools[provider] = records
     # An oMLX checkpoint replaces its Ollama copy by normalized identity. Only
     # publishable chat records may suppress the equivalent Ollama route: an
     # unknown-type oMLX record can be excluded later, and suppressing its
