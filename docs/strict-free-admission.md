@@ -1,6 +1,6 @@
 # Account-specific strict-free admission
 
-**Scope: policy/reference implementation only.** This is a pure, non-networked decision layer. It does not intercept OpenCode, OMO-Slim, LiteLLM or any client request. The dependent runtime work is [issue #211](https://github.com/randytarampi/dotfiles/issues/211). It must not be called an effective no-spend guarantee until that integration is independently verified.
+**Scope: policy/reference plus one default-off probe guard.** The pure decision layer does not intercept client requests. Its only shipped use is the default-off `DOTFILES_STRICTFREE_GATE=1` guard around the literal-loopback LiteLLM STT qualification probe (`scripts/lib/route_probes.py` and `scripts/lib/strictfree_guarded_send.py`), not gateway-wide enforcement. [Issue #211](https://github.com/randytarampi/dotfiles/issues/211) closed on that bounded scope. It must not be called an effective no-spend guarantee.
 
 ## Decision and trust boundary
 
@@ -36,6 +36,6 @@ Generation-time `free` labels and provider-local models remain untouched. A loca
 - Source: scripts/lib/strict_free_admission.py
 - Pure tests: scripts/lib/tests/test_strict_free_admission.py (PYTHONPATH=scripts/lib pytest -q scripts/lib/tests/test_strict_free_admission.py).
 - Full gate: make verify on the exact branch; then current-head CI and independent review.
-- #87 may reach policy completion once the evidence fields and provenance trust assumptions are accepted. Runtime enforcement, owner billing API proof, provider limits and OMO-Slim fallback are independently blocked in #211 until verified.
-- No model presets, routing, virtual keys, host files, existing free classifications or billing records are modified by this policy layer. Rollback is removing the spec/library and tests.
+- [#87](https://github.com/randytarampi/dotfiles/issues/87) closed on the policy/reference contract; [#211](https://github.com/randytarampi/dotfiles/issues/211) closed on the default-off, literal-loopback STT qualification guard. Neither closure establishes runtime enforcement, account-billing proof, provider limits or OMO-Slim fallback coverage; ordinary clients can still issue unguarded direct requests.
+- No model presets, routing, virtual keys, host files, existing free classifications or billing records are modified by this policy layer. The shipped probe guard imports this library, so rollback must disable the gate/probe path and revert the guard and library together; deleting only this module would break the guarded probe.
 - Authorship: ChatGPT (GPT-6) authored the reference implementation, tests and plan; repository owner established the zero-charge policy. No live account verification, installed-client tests or independent approval were performed.
