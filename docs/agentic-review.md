@@ -315,3 +315,8 @@ The lessons below complement, rather than override, `AGENTS.md`, the shared agen
 - **Apply a stop budget.** After two failed repair attempts in the same subsystem, inspect logs, reset the test seam or ask for a bounded scope decision rather than stacking speculative commits. Run the project formatter and executable contract before pushing a patch that changes a public script.
 - **Preserve user-owned state.** Prefer dry-run, private backup, compare-and-swap and explicit refusal to destructive reconciliation; verify real producer to consumer readback and deploy twice only with authorization.
 - **Close review findings deliberately.** Mark each as fixed with decisive evidence, owner-declined, tracked follow-up, advisory or still open. A green bot check is not a substitute for this review ledger.
+
+## Woofbot same-signer blocker protection
+
+The owner-dispatched Woofbot App is a single GitHub reviewer identity even when multiple local agents provide analyses. The preparatory [same-signer blocker guard](woofbot-review-guard.md) requires owner-bound review IDs and a concrete reason before a later Woofbot approval can supersede an earlier local change request; it does not confer independence or authorize production activation.
+
