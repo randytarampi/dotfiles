@@ -25,7 +25,7 @@
 
 ## Evidence and required maintainer checks
 
-**Source inspection:** upstream 1.0.0 documentation and CLI source support `basic-memory mcp` and local FastEmbed reranking; `BASIC_MEMORY_NO_PROMOS=1` disables Umami promo telemetry; Logfire is opt-in; the dotfiles central MCP generator supports command templates for all listed clients.
+**Historical source inspection (2 November 2026):** upstream 1.0.0 documentation and CLI source support `basic-memory mcp` and local FastEmbed reranking; `BASIC_MEMORY_NO_PROMOS=1` disables Umami promo telemetry; Logfire is opt-in; the dotfiles central MCP generator supports command templates for all listed clients.
 
 **Delivery evidence:** the repository integration merged as #147. **This documentation reconciliation did not run** the installed host, network-egress, semantic-ranking, cross-client or full local `make verify` checks. Record exact current-head CI separately from owner-host acceptance; do not infer a real memory consumer from merged templates or mock tests. The following historical checklist remains as a useful host-run reference; the *currently required* negative-case subset is tracked in [#214](https://github.com/randytarampi/dotfiles/issues/214), and previously working normal-flow cases need not be rerun without a reason.
 
