@@ -318,10 +318,15 @@ def _probe_wire_model(status, explicit=None):
     the served alias because oMLX may reject the checkpoint id on its own.
     """
     model_id = status["id"]
-    served = status.get("model_alias") or omlx.served_alias_for(model_id)
     if explicit and explicit != model_id:
         return explicit
-    return served or explicit or model_id
+    served = status.get("model_alias")
+    if served:
+        return served
+    advertised = omlx.advertised_alias_for(model_id)
+    if advertised:
+        return advertised
+    return omlx.served_alias_for(model_id) or explicit or model_id
 
 
 def _probe_attempts(wire_model, timeout, attempts):
