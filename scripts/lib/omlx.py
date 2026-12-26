@@ -28,12 +28,15 @@ def _choose_primary_alias(aliases):
     ``jina-reranker``). Modality preferences win when they name one of the
     configured aliases; chat models keep the first owner-defined alias.
     """
-    from ai_models import LOCAL_MODALITY_PREFERENCES
+    from ai_models import LOCAL_ALIAS_PREFERENCES, LOCAL_MODALITY_PREFERENCES
 
     for preference in LOCAL_MODALITY_PREFERENCES.values():
         for candidate in preference:
             if candidate in aliases:
                 return candidate
+    for candidate in LOCAL_ALIAS_PREFERENCES:
+        if candidate in aliases:
+            return candidate
     return aliases[0]
 
 
@@ -180,6 +183,15 @@ def _status_index():
             for key in (entry.get("id"), entry.get("model_alias")):
                 if key:
                     index[key] = entry
+        # Configured aliases are not always returned by /v1/models/status.
+        # Index every additional alias against its canonical status entry so
+        # an owner override naming a secondary alias still resolves.
+        for canonical, aliases in _model_settings_alias_entries().items():
+            entry = index.get(canonical)
+            if not entry:
+                continue
+            for alias in aliases:
+                index.setdefault(alias, entry)
         _STATUS_CACHE[base_url] = index
         return index
     except Exception as err:
@@ -193,14 +205,7 @@ def get_omlx_model_status(name):
     The all-model status response is cached so callers do not issue one HTTP
     request per model during a discovery pass.
     """
-    index = _status_index()
-    entry = index.get(name)
-    if entry:
-        return entry
-    for canonical, alias in _model_settings_alias_index().items():
-        if alias == name:
-            return index.get(canonical, {})
-    return {}
+    return _status_index().get(name, {})
 
 
 def _split_provider(model_ref):
@@ -238,9 +243,6 @@ def canonical_model_id(name):
     """Return the canonical checkpoint id behind a served alias (or the input)."""
     if not isinstance(name, str) or not name:
         return name
-    for canonical, alias in _model_settings_alias_index().items():
-        if name == alias:
-            return canonical
     entry = _status_index().get(name)
     if not entry:
         return name

@@ -280,6 +280,38 @@ def test_omlx_explicit_dense_status_wins_over_moe_config(tmp_path):
     omlx._STATUS_CACHE.clear()
 
 
+def test_choose_primary_alias_prefers_owner_chat_alias():
+    assert omlx._choose_primary_alias(("flint-v1", "flint", "flint-v1.1")) == "flint"
+
+
+def test_secondary_configured_alias_resolves_to_canonical_status(tmp_path, monkeypatch):
+    settings = tmp_path / "model_settings.json"
+    settings.write_text(
+        '{"models": {"Canonical-Model": '
+        '{"additional_aliases": ["primary", "secondary"]}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OMLX_MODEL_SETTINGS_PATH", str(settings))
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+    omlx._MODEL_ALIAS_CACHE["aliases"] = {}
+    omlx._STATUS_CACHE.clear()
+    payload = {
+        "models": [
+            {
+                "id": "Canonical-Model",
+                "model_alias": None,
+                "model_type": "llm",
+            }
+        ]
+    }
+    with patch.object(omlx, "_get_json", return_value=payload):
+        assert omlx.get_omlx_model_status("secondary")["id"] == "Canonical-Model"
+        assert omlx.canonical_model_id("secondary") == "Canonical-Model"
+        assert omlx.served_alias_for("secondary") == "secondary"
+        assert omlx.get_omlx_model_status("Canonical-Model")["id"] == "Canonical-Model"
+
+
 def test_list_omlx_models_marks_embedding_and_reranker_separately():
     models_payload = {
         "data": [
