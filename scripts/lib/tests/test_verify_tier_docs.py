@@ -192,6 +192,26 @@ def test_write_reference_replaces_stale_block(tmp_path):
     assert updated == document
 
 
+def test_write_reference_inserts_before_measured_section(tmp_path):
+    registry = {"presets": {"test": {"orchestrator": {"model": "openai/alpha"}}}}
+    docs = tmp_path / "tiers.md"
+    docs.write_text(
+        "# Tiers\n\n"
+        "| Tier | Providers | Best For |\n|---|---|---|\n"
+        "| **test** | OpenAI | Test |\n\n"
+        "Profile prose.\n\n"
+        "### Measured Local Profile Contracts\n\n"
+        "Measured body.\n",
+        encoding="utf-8",
+    )
+    MODULE.write_reference(registry, docs)
+    updated = docs.read_text(encoding="utf-8")
+    assert "Profile prose.\n\n<!-- BEGIN GENERATED TIER REFERENCE" in updated
+    assert "<!-- END GENERATED TIER REFERENCE -->\n\n### Measured" in updated
+    assert updated.index("Profile prose.") < updated.index("BEGIN GENERATED")
+    assert updated.index("BEGIN GENERATED") < updated.index("Measured Local")
+
+
 def test_check_reports_stale_reference(tmp_path):
     slim, docs = _write_fixtures(tmp_path)
     data = json.loads(slim.read_text(encoding="utf-8"))
