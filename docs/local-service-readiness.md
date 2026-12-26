@@ -1,6 +1,6 @@
 # Local-service dependency and readiness audit
 
-> P1 [#221](https://github.com/randytarampi/dotfiles/issues/221) · started 2026-11-07 at main@ab5077e30 · owner-reported successful Codex, Junie/IntelliJ, Xcode, Paseo, OpenCode and Pi LiteLLM use. **This report does not independently verify those host sessions.**
+> Bounded diagnostic and owner-host audit for [#221](https://github.com/randytarampi/dotfiles/issues/221). The owner reports successful Codex, Junie/IntelliJ, Xcode, Paseo, OpenCode and Pi LiteLLM use; **this report does not independently verify those host sessions.**
 
 ## Bounded diagnostic
 
@@ -26,8 +26,8 @@ The proof ladder is **configured → process/service reachable → authenticated
 - **Service ownership:** inspect macOS launchd versus shell/manual process, Linux daemon and Windows host conventions from [orchestration.md](orchestration.md); no second process supervisor or new registry.
 - **State preservation and recovery:** never alter persistent WebUI embeddings, Basic Memory data, user-home provider selection or public/tailnet Caddy routes while testing.
 
-**Dated implementation context:** PR #234 delivered the diagnostic without executing host probes. The subsequent bounded host audit recorded below closed #221 on 2026-11-09. Its loopback observations are not model inference or installed-consumer qualification; those remain owned by the applicable client-specific issues.
+**Implementation context:** PR #234 delivered the diagnostic without executing host probes. The bounded host audit recorded below closed #221 on 2026-11-09. Its loopback observations are not model inference or installed-consumer qualification; those remain owned by the applicable client-specific issues.
 
-## 2026-11-09 audit matrix capture (issue #221 closure evidence)
+## Owner-host audit evidence (#221)
 
 **Owner-host audit (2026-11-09):** No-HTTP baseline: Ollama (`http://localhost:11434`), oMLX (`http://127.0.0.1:11427`) and LiteLLM (`http://127.0.0.1:4000`) were configured but `NOT_PROBED`. The separately authorised anonymous loopback probe found Ollama/oMLX `REACHABLE_NOT_INFERENCE_QUALIFIED`, and LiteLLM `REACHABLE_AUTH_REQUIRED` (401 is the expected result for a protected model-list endpoint, **not** proof of an authenticated inference task). Codex CLI, Pi, OpenCode, Open WebUI and Basic Memory use was **OWNER-REPORTED**; consumer-level proof must be cited from the specific issue when it exists. Paseo's relay/WebUI posture was **configuration-audited**, not independently TLS/WebSocket-qualified. Paseo speech initially had successful LiteLLM gateway STT/TTS probes but was subsequently moved by owner direction to **direct oMLX** (`http://127.0.0.1:11427/v1`), with successful HTTP TTS and no completed in-app voice task (#222). The registered scoped gateway key may remain available without being the active speech route. Source #252 verifies LiteLLM-last restart ordering, not actual owner-host restart completion. The finite producer audit [#221](https://github.com/randytarampi/dotfiles/issues/221) is closed. Of the originally tracked client issues, only [ChatGPT Desktop #216](https://github.com/randytarampi/dotfiles/issues/216) remains open; #209, #210, #220, #222, #85 and #211 are closed with their own bounded evidence or accepted limitations. Source and producer readback do not qualify a real GUI or audio consumer; consult the individual issue closure records and the [capability matrix](capability-matrix.md) for each surface.
