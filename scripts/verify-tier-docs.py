@@ -218,7 +218,7 @@ def reference_messages(registry: dict, document: str) -> list[str]:
 
 
 def write_reference(registry: dict, docs_path: Path = DOCS_PATH) -> None:
-    """Replace the generated block in place, or insert it after the tier table."""
+    """Replace the block in place, or insert it before the measured-profile section."""
     document = docs_path.read_text(encoding="utf-8")
     block = reference_text(registry)
     if REFERENCE_PATTERN.search(document):
@@ -227,16 +227,26 @@ def write_reference(registry: dict, docs_path: Path = DOCS_PATH) -> None:
         lines = document.splitlines()
         insert_at = len(lines)
         for index, line in enumerate(lines):
-            if re.match(r"^\|\s*Tier\s*\|\s*Providers\s*\|\s*Best For\s*\|\s*$", line):
-                cursor = index + 1
-                while cursor < len(lines) and lines[cursor].startswith("|"):
-                    cursor += 1
-                insert_at = cursor
+            if line == "### Measured Local Profile Contracts":
+                insert_at = index
                 break
-        updated = (
-            "\n".join([*lines[:insert_at], "", block, "", *lines[insert_at:]]).rstrip()
-            + "\n"
-        )
+        else:
+            for index, line in enumerate(lines):
+                if re.match(
+                    r"^\|\s*Tier\s*\|\s*Providers\s*\|\s*Best For\s*\|\s*$", line
+                ):
+                    cursor = index + 1
+                    while cursor < len(lines) and lines[cursor].startswith("|"):
+                        cursor += 1
+                    insert_at = cursor
+                    break
+        prefix = lines[:insert_at]
+        suffix = lines[insert_at:]
+        while prefix and not prefix[-1]:
+            prefix.pop()
+        while suffix and not suffix[0]:
+            suffix.pop(0)
+        updated = "\n".join([*prefix, "", block, "", *suffix]).rstrip() + "\n"
     docs_path.write_text(updated, encoding="utf-8")
 
 
