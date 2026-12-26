@@ -611,7 +611,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 |------|---------|-----------|
 | orchestrator | model/tier-specific; Terra uses `high` | Coordination uses each preset's configured effort; Terra orchestration explicitly needs high |
 | oracle | `max` or `xhigh` | Strategic advisor, needs deepest reasoning |
-| council | same as oracle | Configured as a preset agent; drives multi-model consensus |
+| council | same as oracle; GLM-5.4 councils use `high` | Configured as a preset agent; GLM-5.4 forces thinking, so its council synthesizer/councillor use `high` to control deliberation spend even when the oracle is `max` |
 | librarian | `low` | Lookup/search, lightweight |
 | explorer | `low` | Pattern matching, lightweight |
 | designer | `medium` | Needs balance of creativity and precision |
