@@ -109,7 +109,7 @@ OPENAI_SERVICE_LANE_MODELS = {
 }
 # 18 November 2026: these two new OpenAI families have authoritative prices
 # including their cache-retention and long-context variants.
-GPT62_OFFICIAL_PRICE_BASES = ("gpt-6.2-sol", "gpt-6.2-astra")
+GPT62_OFFICIAL_PRICE_BASES = ("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra")
 # 6 December 2026: the Fable 5.2 one-hour cache-write rate is official and is
 # absent from current models.dev snapshots. Treat the checked-in row as
 # authoritative for direct Anthropic and Meridian gateways.
@@ -235,8 +235,10 @@ def builtin_rates(wire_model):
     if (
         provider in {"anthropic", "meridian"}
         and model_id in ANTHROPIC_OFFICIAL_PRICE_BASES
-    ):
-        entry = cost_map.get(model_id)
+    ) or (provider == "openai" and model_id in GPT62_OFFICIAL_PRICE_BASES):
+        # The reviewed snapshot is authoritative and carries the long-context
+        # and cache variants; an older installed namespaced row may omit them.
+        entry = cost_map.get(model_id) or cost_map.get(wire_model)
     else:
         entry = cost_map.get(wire_model) or cost_map.get(model_id)
     if not isinstance(entry, dict):
@@ -1293,6 +1295,44 @@ def _safe_models(provider):
         return []
 
 
+def _chat_model_names(provider, raw_records, suppressed_ollama):
+    """Names that pass the chat-publication filters for one engine pool."""
+    raw_models = [
+        _model_name(model)
+        for model in raw_records
+        if not isinstance(model, dict)
+        or model.get("model_type") in (None, "llm", "vlm")
+    ]
+    if provider == "ollama":
+        raw_models = [name for name in raw_models if name not in suppressed_ollama]
+    return sorted(
+        name for name in raw_models if name and not is_specialized_model_name(name)
+    )
+
+
+def _publishable_chat_record(provider, model):
+    """True when a replacement record can itself become a chat route."""
+    if isinstance(model, str):
+        name = model
+        model_type = None
+    elif isinstance(model, dict):
+        name = model.get("name")
+        model_type = model.get("model_type")
+    else:
+        return False
+    if not isinstance(name, str) or not name:
+        return False
+    if model_type not in (None, "llm", "vlm"):
+        return False
+    if is_specialized_model_name(name):
+        return False
+    # An unknown oMLX type means classification metadata was unavailable; it
+    # must not suppress a healthy Ollama route that may still be published.
+    if provider == "omlx" and isinstance(model, dict) and model_type is None:
+        return False
+    return True
+
+
 def _modality_include(name, model_type):
     return (
         model_type == "audio_stt"
@@ -1636,31 +1676,21 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
     _include_openrouter_free_twins(environ)
     providers = active_engines()
     engine_pools = {provider: _safe_models(provider) for provider in providers}
-    # An oMLX checkpoint replaces its Ollama copy by normalized identity. The
-    # chat catalogue enumerates engines independently, so drop the Ollama
-    # spelling here as well; otherwise removing that model would leave a dead
-    # gateway alias. Modality rows keep their curated fallback semantics.
-    suppressed_ollama = engine_equivalent_names(list(engine_pools.items()))
+    # An oMLX checkpoint replaces its Ollama copy by normalized identity. Only
+    # publishable chat records may suppress the equivalent Ollama route: an
+    # unknown-type oMLX record can be excluded later, and suppressing its
+    # healthy Ollama alternative would remove both routes.
+    publishable_pools = [
+        (
+            provider,
+            [model for model in records if _publishable_chat_record(provider, model)],
+        )
+        for provider, records in engine_pools.items()
+    ]
+    suppressed_ollama = engine_equivalent_names(publishable_pools)
     for provider in providers:
         raw_records = engine_pools.get(provider, [])
-        raw_models = [
-            _model_name(model)
-            for model in raw_records
-            if not isinstance(model, dict)
-            or model.get("model_type") in (None, "llm", "vlm")
-        ]
-        models = list(raw_models)
-        if provider == "ollama":
-            models = [name for name in models if name not in suppressed_ollama]
-        # Known specialized models are never published as chat candidates.
-        # Typed audio/conversion records are already dropped above; this
-        # name-level guard covers the untyped production Ollama discovery
-        # shape (name/size/provider only — no model_type to filter on).
-        # Gateway modality exposure is a separately approved milestone.
-        models = [
-            name for name in models if name and not is_specialized_model_name(name)
-        ]
-        models = sorted(models)
+        models = _chat_model_names(provider, raw_records, suppressed_ollama)
         # Local-family shrink guard (R6 recovery discipline): a gate-ON
         # engine's discovery outage is UNKNOWN evidence, never a removal
         # decision — the ledger's served family entries are retained and the
@@ -1672,8 +1702,16 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
             # entries from the ledger. Only a strict discovery failure may do
             # that, so a healthy engine with no local models is not mistaken for
             # an outage.
+            strict_records = iter_engine_models_strict(provider)
+            if strict_records:
+                raw_records = strict_records
+                models = _chat_model_names(provider, raw_records, suppressed_ollama)
+            metadata_unknown = provider == "omlx" and any(
+                isinstance(model, dict) and model.get("model_type") == "unknown"
+                for model in raw_records
+            )
             retained = []
-            if not raw_records and iter_engine_models_strict(provider) is None:
+            if not models and (strict_records is None or metadata_unknown):
                 retained = [
                     item
                     for item in previous_entries
@@ -1695,7 +1733,7 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
                     }
                     for item in retained
                 )
-            if provider != "ollama":
+            if not models and provider != "ollama":
                 # Other engines publish nothing else from local discovery.
                 continue
             # ollama falls through: daemon cloud stubs publish separately.

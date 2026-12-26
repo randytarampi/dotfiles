@@ -57,6 +57,36 @@ def test_failed_sight_removes_vision_and_solo_candidacy(monkeypatch):
     assert "flint" not in (resolved.get("vision") or "")
 
 
+def test_failed_sight_does_not_restore_failed_hearing(monkeypatch):
+    models = [{"name": "omni", "provider": "ollama", "size_gb": 3.0}]
+    monkeypatch.setattr(
+        media_probe,
+        "cached_media_evidence",
+        evidence(
+            {
+                "omni": {
+                    "vision": False,
+                    "audio": False,
+                    "reasons": {
+                        "vision": "fabricated colours",
+                        "audio": "fabricated silence",
+                    },
+                }
+            }
+        ),
+    )
+    with patch.object(
+        tier_resolve,
+        "get_model_details",
+        return_value={
+            "param_count": 2,
+            "capabilities": ["completion", "tools", "vision", "audio"],
+        },
+    ):
+        resolved = tier_resolve.resolve_roles_from_list(models)
+    assert resolved.get("audio") is None
+
+
 def test_cached_pass_never_adds_a_missing_capability(monkeypatch):
     models = [{"name": "plain", "provider": "omlx", "size_gb": 20.0}]
     monkeypatch.setattr(

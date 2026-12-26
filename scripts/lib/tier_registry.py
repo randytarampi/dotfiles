@@ -238,8 +238,11 @@ def materialize_role_models(
             role_models[role] = model
             continue
         category = preset_roles.get(role)
-        local_hint = servable_routes is not None and (
-            category is not None or is_local_provider_ref(model)
+        remote_override = "/" in model and not is_local_provider_ref(model)
+        local_hint = (
+            servable_routes is not None
+            and not remote_override
+            and (category is not None or is_local_provider_ref(model))
         )
         if local_hint:
             resolved_hint = resolve_local_hint(model, servable_routes)
