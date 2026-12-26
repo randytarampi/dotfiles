@@ -824,8 +824,15 @@ def engine_identity(provider, endpoint, model, *, api_key_env=None):
                 )
             status = _IDENTITY_CACHE[key]
             entries = status.get("data", status.get("models", []))
+            from omlx import is_served_alias_of
+
             entry = next(
-                (x for x in entries if model in {x.get("id"), x.get("model_alias")}),
+                (
+                    x
+                    for x in entries
+                    if model in {x.get("id"), x.get("model_alias")}
+                    or is_served_alias_of(model, x.get("id"))
+                ),
                 {},
             )
             result = identity_from_record(provider, entry, endpoint)

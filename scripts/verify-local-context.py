@@ -32,6 +32,7 @@ sys.path.insert(0, str(SCRIPT_DIR / "lib"))
 
 local_engines = importlib.import_module("local_engines")
 paseo_http = importlib.import_module("paseo_http")
+omlx = importlib.import_module("omlx")
 local_capabilities = importlib.import_module("local_capabilities")
 local_context_metrics = importlib.import_module("local_context_metrics")
 
@@ -153,7 +154,13 @@ def model_status(model, origin, api_key, timeout, status_fn=None):
             ),
             None,
         )
-    if not isinstance(status, dict) or status.get("id") != model:
+    if not isinstance(status, dict):
+        return None, "model status unavailable or id mismatch"
+    if (
+        status.get("id") != model
+        and model != status.get("model_alias")
+        and not omlx.is_served_alias_of(model, status.get("id"))
+    ):
         return None, "model status unavailable or id mismatch"
     if status.get("model_type") not in {"llm", "vlm"}:
         return None, "model is not a chat model"

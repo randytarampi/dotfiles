@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+import omlx
+
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "verify_local_context", ROOT / "scripts/verify-local-context.py"
@@ -332,6 +334,33 @@ def test_probe_rejects_live_status_before_sending(monkeypatch):
 def test_probe_requires_positive_budgets():
     with pytest.raises(ValueError, match="positive"):
         probe.probe_context(_config(prompt_tokens=0), request_fn=lambda payload: {})
+
+
+def test_model_status_accepts_a_served_alias_without_status_alias(
+    tmp_path, monkeypatch
+):
+    settings = tmp_path / "model_settings.json"
+    settings.write_text(
+        '{"models": {"Qwen4-35B-A3B-oQ4h-mtp": '
+        '{"additional_aliases": ["qwen4", "qwen4-35b-a3b"]}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OMLX_MODEL_SETTINGS_PATH", str(settings))
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+    omlx._MODEL_ALIAS_CACHE["aliases"] = {}
+    status = {
+        "id": "Qwen4-35B-A3B-oQ4h-mtp",
+        "model_alias": None,
+        "model_type": "vlm",
+    }
+    monkeypatch.setattr(probe.local_capabilities, "fingerprint", lambda *_: "abc")
+    assert probe.model_status(
+        "qwen4", "http://127.0.0.1:1/v1", None, 5, lambda _: status
+    ) == (status, None)
+    assert probe.model_status(
+        "other", "http://127.0.0.1:1/v1", None, 5, lambda _: status
+    )[1]
 
 
 def test_model_status_rejects_id_type_and_fingerprint_mismatches(monkeypatch):

@@ -305,6 +305,25 @@ def test_list_omlx_models_marks_embedding_and_reranker_separately():
     assert "thinking" in models[0]["capabilities"]
 
 
+def test_list_omlx_models_skips_anthropic_family_aliases():
+    models_payload = {
+        "data": [
+            {"id": "chat", "max_model_len": 4096},
+            {
+                "id": "claude-opus",
+                "max_model_len": 4096,
+                "display_name": "chat",
+                "anthropic_family_tier": "opus",
+            },
+        ]
+    }
+    status_payload = {"models": [{"id": "chat", "model_type": "vlm"}]}
+    omlx._STATUS_CACHE.clear()
+    with patch.object(omlx, "_get_json", side_effect=[models_payload, status_payload]):
+        models = omlx.list_omlx_models()
+    assert [model["name"] for model in models] == ["chat"]
+
+
 def test_omlx_speech_preference_orders_pinned_then_favourite_stably():
     models = [
         {"name": "ordinary", "model_type": "audio_stt"},

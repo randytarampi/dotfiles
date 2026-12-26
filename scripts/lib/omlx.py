@@ -37,6 +37,29 @@ def _choose_primary_alias(aliases):
     return aliases[0]
 
 
+def _parse_model_alias_records(models):
+    """Parse canonical -> primary alias and canonical -> all aliases."""
+    mapping = {}
+    aliases_by_canonical = {}
+    if not isinstance(models, dict):
+        return mapping, aliases_by_canonical
+    for canonical, settings in models.items():
+        if not isinstance(canonical, str) or not isinstance(settings, dict):
+            continue
+        aliases = settings.get("additional_aliases")
+        if not isinstance(aliases, list):
+            continue
+        valid = tuple(
+            item
+            for item in aliases
+            if isinstance(item, str) and item and item != canonical
+        )
+        if valid:
+            mapping[canonical] = _choose_primary_alias(valid)
+            aliases_by_canonical[canonical] = valid
+    return mapping, aliases_by_canonical
+
+
 def _model_settings_alias_index():
     """Read oMLX's per-model ``additional_aliases`` as canonical->alias.
 
@@ -58,23 +81,7 @@ def _model_settings_alias_index():
             return _MODEL_ALIAS_CACHE["mapping"]
         data = json.loads(path.read_text(encoding="utf-8"))
         models = data.get("models") if isinstance(data, dict) else None
-        mapping = {}
-        aliases_by_canonical = {}
-        if isinstance(models, dict):
-            for canonical, settings in models.items():
-                if not isinstance(canonical, str) or not isinstance(settings, dict):
-                    continue
-                aliases = settings.get("additional_aliases")
-                if not isinstance(aliases, list):
-                    continue
-                valid = tuple(
-                    item
-                    for item in aliases
-                    if isinstance(item, str) and item and item != canonical
-                )
-                if valid:
-                    mapping[canonical] = _choose_primary_alias(valid)
-                    aliases_by_canonical[canonical] = valid
+        mapping, aliases_by_canonical = _parse_model_alias_records(models)
         _MODEL_ALIAS_CACHE["stamp"] = stamp
         _MODEL_ALIAS_CACHE["mapping"] = mapping
         _MODEL_ALIAS_CACHE["aliases"] = aliases_by_canonical
@@ -261,6 +268,15 @@ def is_served_omlx_model(name):
     return _split_provider(name)[1] in _status_index()
 
 
+def is_served_alias_of(name, canonical):
+    """True when ``name`` is ``canonical`` or one of its configured aliases."""
+    if not isinstance(name, str) or not name or not isinstance(canonical, str):
+        return False
+    if name == canonical:
+        return True
+    return name in _model_settings_alias_entries().get(canonical, ())
+
+
 def served_alias_index():
     """Return ``{canonical id: served alias}`` for every aliased served model."""
     mapping = dict(_model_settings_alias_index())
@@ -364,6 +380,13 @@ def list_omlx_models(strict=False):
         seen_canonicals = set()
         for entry in entries:
             if not isinstance(entry, dict) or not entry.get("id"):
+                continue
+            # Anthropic family aliases (``claude-opus``/``sonnet``/``haiku``)
+            # are protocol compatibility names for an underlying local model,
+            # not independent checkpoints. Keep them out of role discovery so
+            # they neither duplicate a model nor fail capability probes when
+            # /v1/models/status has no entry for the alias.
+            if entry.get("anthropic_family_tier"):
                 continue
             model_type = entry.get("model_type")
             status = status_by_id.get(entry["id"], {})
