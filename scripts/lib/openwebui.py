@@ -3183,8 +3183,11 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
     if not no_op:
         pending_state = dict(state)
         pending_state["pending_route"] = {
-            "source_model": identity.get("model"),
+            "source_identity": recorded_source,
+            "source_model": recorded_source.get("model"),
             "source_url": recorded_url,
+            "source_dims": recorded_dims,
+            "source_ollama_url": (prewrite.get("ollama_config") or {}).get("url"),
             "target_model": alias,
             "target_url": route_url,
         }
@@ -3211,6 +3214,22 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         baseline_identity = carry.get("previous")
         baseline_dims = carry.get("previous_output_dims")
         preserved_ollama_url = (carry.get("ollama_config") or {}).get("url")
+    elif pending_completed:
+        # A first switch accepted the live write before finalization. Restore
+        # from the source captured before that write, not the new destination.
+        baseline_identity = (
+            pending.get("source_identity")
+            if isinstance(pending, dict)
+            else recorded_source
+        ) or recorded_source
+        baseline_dims = (
+            pending.get("source_dims")
+            if isinstance(pending, dict) and pending.get("source_dims") is not None
+            else recorded_dims
+        )
+        preserved_ollama_url = (
+            pending.get("source_ollama_url") if isinstance(pending, dict) else None
+        ) or (prewrite.get("ollama_config") or {}).get("url")
     else:
         baseline_identity = identity
         baseline_dims = (
