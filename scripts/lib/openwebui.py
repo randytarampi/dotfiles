@@ -79,6 +79,9 @@ EMBEDDING_ROUTE_ALIASES = (
     f"ollama/{EMBEDDING_OMLX_MODEL}",
     f"ollama/{EMBEDDING_MODEL}",
 )
+# The direct oMLX route is selected with the bare served alias, not the
+# gateway namespace. Keep the namespaced set for gateway routes.
+EMBEDDING_DIRECT_ROUTE_ALIASES = (EMBEDDING_OMLX_MODEL,)
 LITELLM_OPENWEBUI_KEY_PATH = "~/.local/share/litellm/clients/openwebui.key"
 
 
@@ -2996,12 +2999,13 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
     alias = wanted.get("RAG_EMBEDDING_MODEL")
     route_url = (wanted.get("openai_config") or {}).get("url")
     key_reference = wanted.get("_key_reference") or LITELLM_OPENWEBUI_KEY_PATH
-    if alias not in EMBEDDING_ROUTE_ALIASES or not route_url:
+    allowed_aliases = EMBEDDING_ROUTE_ALIASES + EMBEDDING_DIRECT_ROUTE_ALIASES
+    if alias not in allowed_aliases or not route_url:
         logger.error(
             "Refusing Open WebUI embedding alias %r; only a managed embedding "
             "alias (%s) is reconciled over an OpenAI-compatible route",
             alias,
-            ", ".join(EMBEDDING_ROUTE_ALIASES),
+            ", ".join(allowed_aliases),
         )
         return {"status": "refused", "applied": False, "verified": False}
     projection = state.get("projection")
@@ -3074,14 +3078,15 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
             old_dims,
             {"engine": "openai", "model": alias},
             EMBEDDING_OUTPUT_DIMS,
+            new_url=route_url,
         ):
             logger.error(
                 "Refusing Open WebUI embedding engine switch to the gateway "
                 "route without the required acknowledgement; edit %s with the "
                 "previous_engine/previous_model/previous_output_dims, "
-                "new_engine=new_model and acknowledged_at fields matching this "
-                "transition, after resetting/re-embedding the vector store if "
-                "its representation changes",
+                "new_engine/new_model/new_url and acknowledged_at fields "
+                "matching this transition, after resetting/re-embedding the "
+                "vector store if its representation changes",
                 _embedding_state_path(),
             )
             return {"status": "refused", "applied": False, "verified": False}
