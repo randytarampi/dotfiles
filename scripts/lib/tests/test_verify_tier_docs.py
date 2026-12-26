@@ -14,12 +14,28 @@ SPEC.loader.exec_module(MODULE)
 def _write_fixtures(tmp_path):
     slim = tmp_path / "slim.json"
     docs = tmp_path / "tiers.md"
-    slim.write_text(
-        json.dumps({"presets": {"test": {"orchestrator": {"model": "openai/alpha"}}}}),
-        encoding="utf-8",
-    )
+    registry = {
+        "presets": {"test": {"orchestrator": {"model": "openai/alpha"}}},
+        "_tiers": {
+            "test": {
+                "council": {
+                    "presets": {
+                        "test": {
+                            "alpha": {"model": "openai/alpha"},
+                            "beta": {"model": "openai/beta", "variant": "high"},
+                        }
+                    }
+                },
+                "fallback": {"orchestrator": ["openai/beta", "openai/gamma"]},
+            }
+        },
+    }
+    slim.write_text(json.dumps(registry), encoding="utf-8")
     docs.write_text(
-        "### Test Tier (`test`)\n\n"
+        "# Tiers\n\n"
+        "| Tier | Providers | Best For |\n|---|---|---|\n| **test** | OpenAI | Test |\n\n"
+        + MODULE.reference_text(registry)
+        + "\n\n### Test Tier (`test`)\n\n"
         "| Role | Model | Variant |\n|------|-------|---------|\n"
         "| orchestrator | `alpha` | high |\n",
         encoding="utf-8",
@@ -72,3 +88,112 @@ def test_documented_tiers_ignores_bold_cells_outside_definition_table():
         MODULE.tier_set_messages({"presets": {"local": {}, "plus": {}}}, document) == []
     )
     assert MODULE.documented_tiers("| **unrelated** | Not a tier |\n") == set()
+
+
+def test_generated_reference_is_deterministic_and_complete(tmp_path):
+    slim, docs = _write_fixtures(tmp_path)
+    registry = json.loads(slim.read_text(encoding="utf-8"))
+    first = MODULE.reference_text(registry)
+    second = MODULE.reference_text(json.loads(json.dumps(registry)))
+    assert first == second
+    assert "### Generated role assignments" in first
+    assert "### Generated council seats" in first
+    assert "### Generated ordered fallbacks" in first
+    assert "`openai/alpha`" in first
+    assert "`openai/beta`, `openai/gamma`" in first
+    assert MODULE.reference_messages(registry, docs.read_text(encoding="utf-8")) == []
+
+
+def test_generated_reference_detects_stale_mapping(tmp_path):
+    slim, docs = _write_fixtures(tmp_path)
+    base = json.loads(slim.read_text(encoding="utf-8"))
+    document = docs.read_text(encoding="utf-8")
+    mutations = []
+
+    swapped = json.loads(json.dumps(base))
+    swapped["presets"]["test"]["orchestrator"]["model"] = "openai/omega"
+    mutations.append(swapped)
+
+    same_leaf = json.loads(json.dumps(base))
+    same_leaf["presets"]["test"]["orchestrator"]["model"] = "ollama-cloud/alpha"
+    mutations.append(same_leaf)
+
+    variant = json.loads(json.dumps(base))
+    variant["presets"]["test"]["orchestrator"]["variant"] = "low"
+    mutations.append(variant)
+
+    fallback_order = json.loads(json.dumps(base))
+    fallback_order["_tiers"]["test"]["fallback"]["orchestrator"] = [
+        "openai/gamma",
+        "openai/beta",
+    ]
+    mutations.append(fallback_order)
+
+    council = json.loads(json.dumps(base))
+    council["_tiers"]["test"]["council"]["presets"]["test"]["beta"][
+        "model"
+    ] = "openai/omega"
+    mutations.append(council)
+
+    extra_tier = json.loads(json.dumps(base))
+    extra_tier["presets"]["other"] = {"orchestrator": {"model": "openai/alpha"}}
+    mutations.append(extra_tier)
+
+    local_placeholder = json.loads(json.dumps(base))
+    local_placeholder["presets"]["test"]["orchestrator"]["model"] = "_local:reasoning"
+    mutations.append(local_placeholder)
+
+    for mutated in mutations:
+        messages = MODULE.reference_messages(mutated, document)
+        assert messages, mutated
+
+
+def test_generated_reference_detects_role_model_swap():
+    registry = {
+        "presets": {
+            "test": {
+                "oracle": {"model": "openai/alpha"},
+                "fixer": {"model": "openai/beta"},
+            }
+        }
+    }
+    document = MODULE.reference_text(registry)
+    swapped = {
+        "presets": {
+            "test": {
+                "oracle": {"model": "openai/beta"},
+                "fixer": {"model": "openai/alpha"},
+            }
+        }
+    }
+    assert MODULE.reference_messages(swapped, document)
+
+
+def test_generated_reference_missing_block_is_an_error():
+    registry = {"presets": {"test": {"orchestrator": {"model": "openai/alpha"}}}}
+    messages = MODULE.reference_messages(registry, "# Tiers\n")
+    assert any(
+        "Missing generated tier reference block" in message for message in messages
+    )
+
+
+def test_write_reference_replaces_stale_block(tmp_path):
+    slim, docs = _write_fixtures(tmp_path)
+    registry = json.loads(slim.read_text(encoding="utf-8"))
+    document = docs.read_text(encoding="utf-8")
+    stale = document.replace("`openai/alpha`", "`openai/omega`", 1)
+    docs.write_text(stale, encoding="utf-8")
+    assert MODULE.reference_messages(registry, stale)
+
+    MODULE.write_reference(registry, docs)
+    updated = docs.read_text(encoding="utf-8")
+    assert MODULE.reference_messages(registry, updated) == []
+    assert updated == document
+
+
+def test_check_reports_stale_reference(tmp_path):
+    slim, docs = _write_fixtures(tmp_path)
+    data = json.loads(slim.read_text(encoding="utf-8"))
+    data["presets"]["test"]["orchestrator"]["model"] = "openai/omega"
+    slim.write_text(json.dumps(data), encoding="utf-8")
+    assert MODULE.check(slim, docs) == 2
