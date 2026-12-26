@@ -264,6 +264,35 @@ def materialize_role_models(
 LOCAL_CHAIN_LENGTH = 3
 
 
+def _service_kind(model_type):
+    if model_type in {"embedding", "embeddings"}:
+        return "embedding"
+    if model_type in {"reranker", "rerank", "reranking"}:
+        return "reranker"
+    if model_type == "decision":
+        return "decision"
+    return None
+
+
+def _group_service_routes(models):
+    grouped = {}
+    for model in models or []:
+        if not isinstance(model, dict):
+            continue
+        kind = _service_kind(str(model.get("model_type") or "").lower())
+        name = model.get("name")
+        provider = model.get("provider", "ollama")
+        if kind and isinstance(name, str) and name:
+            grouped.setdefault(kind, set()).add(f"{provider}/{name}")
+    return grouped
+
+
+def _ordered_service(values, modality):
+    from ai_models import ordered_by_modality_preference
+
+    return ordered_by_modality_preference(sorted(values or ()), modality)
+
+
 def service_assignment_summary(models, candidate_pools=None, speech_services=None):
     """Summarize non-chat local service assignments for operator logs.
 
@@ -271,41 +300,34 @@ def service_assignment_summary(models, candidate_pools=None, speech_services=Non
     families: audio-input chat candidates, speech services, embeddings,
     rerankers and decision models. It is read-only and never changes routing.
     """
-    grouped = {}
-    for model in models or []:
-        if not isinstance(model, dict):
-            continue
-        model_type = str(model.get("model_type") or "").lower()
-        if model_type in {"embedding", "embeddings"}:
-            kind = "embedding"
-        elif model_type in {"reranker", "rerank", "reranking"}:
-            kind = "reranker"
-        elif model_type == "decision":
-            kind = "decision"
-        else:
-            continue
-        name = model.get("name")
-        provider = model.get("provider", "ollama")
-        if isinstance(name, str) and name:
-            grouped.setdefault(kind, set()).add(f"{provider}/{name}")
-
-    from ai_models import ordered_by_modality_preference
-
-    def ordered(values, modality):
-        return ordered_by_modality_preference(sorted(values or ()), modality)
-
+    grouped = _group_service_routes(models)
     pools = candidate_pools or {}
     speech = speech_services or {}
     summary = {
         "audio_input": sorted(pools.get("audio") or []),
-        "stt": ordered(speech.get("stt"), "audio_stt"),
-        "tts": ordered(speech.get("tts"), "audio_tts"),
+        "stt": _ordered_service(speech.get("stt"), "audio_stt"),
+        "tts": _ordered_service(speech.get("tts"), "audio_tts"),
         "sts": sorted(speech.get("sts") or []),
-        "embedding": ordered(grouped.get("embedding"), "embedding"),
-        "reranker": ordered(grouped.get("reranker"), "reranker"),
-        "decision": ordered(grouped.get("decision"), "decision"),
+        "embedding": _ordered_service(grouped.get("embedding"), "embedding"),
+        "reranker": _ordered_service(grouped.get("reranker"), "reranker"),
+        "decision": _ordered_service(grouped.get("decision"), "decision"),
     }
     return {key: value for key, value in summary.items() if value}
+
+
+def _role_chain(primary, category, category_pools, servable_routes):
+    if not category or not isinstance(primary, str) or not primary:
+        return primary
+    chain = [primary]
+    for candidate in category_pools.get(category) or []:
+        if len(chain) >= LOCAL_CHAIN_LENGTH:
+            break
+        if candidate in chain:
+            continue
+        if servable_routes is not None and candidate not in servable_routes:
+            continue
+        chain.append(candidate)
+    return chain if len(chain) > 1 else primary
 
 
 def build_role_model_chains(
@@ -348,19 +370,7 @@ def build_role_model_chains(
             if isinstance(role_config, dict)
             else None
         )
-        if not category or not isinstance(primary, str) or not primary:
-            chains[role] = primary
-            continue
-        chain = [primary]
-        for candidate in category_pools.get(category) or []:
-            if len(chain) >= LOCAL_CHAIN_LENGTH:
-                break
-            if candidate in chain:
-                continue
-            if servable_routes is not None and candidate not in servable_routes:
-                continue
-            chain.append(candidate)
-        chains[role] = chain if len(chain) > 1 else primary
+        chains[role] = _role_chain(primary, category, category_pools, servable_routes)
     return chains
 
 

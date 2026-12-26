@@ -184,7 +184,7 @@ def modality_preference_rank(model_name, modality):
     return len(preference)
 
 
-def preferred_modality_replacements(modality="audio_stt", available_names=()):
+def preferred_modality_replacements(available_names=()):
     """Return ``{predecessor: replacement}`` pairs whose replacement is present.
 
     Suppression only applies when the replacement itself is served, so a

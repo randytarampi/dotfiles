@@ -1377,17 +1377,8 @@ def _persist_embedding_selection(selection):
     _write_embedding_state(state)
 
 
-def _direct_omlx_embedding_settings(probe_routes, selection_records):
-    """Build owned embedding settings on the direct oMLX route, or None.
-
-    oMLX serves the embedding alias ``embeddinggemma-2`` on its
-    OpenAI-compatible endpoint; the WebUI payload therefore uses the ``openai``
-    engine against that endpoint instead of the Ollama native collection. The
-    route is only emitted when the alias is served AND the vector width is
-    measured (or previously measured and still fresh) at the managed 768, so a
-    representation change can never be applied on an assumption. Returning None
-    keeps the caller on the Ollama fallback.
-    """
+def _direct_omlx_embedding_route():
+    """Return the loopback oMLX endpoint when the managed embedding alias is served."""
     if "omlx" in _disabled() or "omlx" not in active_engines():
         return None
     endpoint = local_endpoint_for("omlx", "openai")
@@ -1401,7 +1392,22 @@ def _direct_omlx_embedding_settings(probe_routes, selection_records):
         }
     except Exception:
         return None
-    if EMBEDDING_OMLX_MODEL not in served:
+    return endpoint if EMBEDDING_OMLX_MODEL in served else None
+
+
+def _direct_omlx_embedding_settings(probe_routes, selection_records):
+    """Build owned embedding settings on the direct oMLX route, or None.
+
+    oMLX serves the embedding alias ``embeddinggemma-2`` on its
+    OpenAI-compatible endpoint; the WebUI payload therefore uses the ``openai``
+    engine against that endpoint instead of the Ollama native collection. The
+    route is only emitted when the alias is served AND the vector width is
+    measured (or previously measured and still fresh) at the managed 768, so a
+    representation change can never be applied on an assumption. Returning None
+    keeps the caller on the Ollama fallback.
+    """
+    endpoint = _direct_omlx_embedding_route()
+    if endpoint is None:
         return None
     key_reference = endpoint[1] or "OMLX_API_KEY"
     key_value = os.environ.get(key_reference, "").strip() or None

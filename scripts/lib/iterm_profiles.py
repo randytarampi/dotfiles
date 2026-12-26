@@ -48,6 +48,22 @@ def _profiles(value):
     return [profile for profile in profiles or [] if isinstance(profile, dict)]
 
 
+def _sources_by_guid(collections, targets):
+    sources = {}
+    for collection in collections:
+        for profile in _profiles(collection):
+            guid = profile.get("Guid")
+            if isinstance(guid, str) and guid in targets:
+                sources.setdefault(guid, []).append(profile)
+    return sources
+
+
+def _apply_source(profile, source):
+    for key, value in source.items():
+        if key not in profile or key in WINDOW_KEYS:
+            profile[key] = copy.deepcopy(value)
+
+
 def merge_window_settings(rendered, existing_target=None, bookmarks=None):
     """Return ``rendered`` with owner Window-tab edits preserved.
 
@@ -63,16 +79,10 @@ def merge_window_settings(rendered, existing_target=None, bookmarks=None):
         for profile in _profiles(merged)
         if isinstance(profile.get("Guid"), str)
     }
-    sources = {}
-    for collection in (existing_target, {"Profiles": bookmarks or []}):
-        for profile in _profiles(collection):
-            guid = profile.get("Guid")
-            if isinstance(guid, str) and guid in targets:
-                sources.setdefault(guid, []).append(profile)
-
+    sources = _sources_by_guid(
+        (existing_target, {"Profiles": bookmarks or []}), targets
+    )
     for guid, profile in targets.items():
         for source in sources.get(guid, []):
-            for key, value in source.items():
-                if key not in profile or key in WINDOW_KEYS:
-                    profile[key] = copy.deepcopy(value)
+            _apply_source(profile, source)
     return merged

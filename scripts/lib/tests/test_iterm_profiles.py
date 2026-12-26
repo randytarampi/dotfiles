@@ -40,7 +40,7 @@ def test_merge_preserves_window_and_unmanaged_keys_only():
     assert profile["Window Type"] == 2
     assert profile["Columns"] == 120
     assert profile["Rows"] == 48
-    assert profile["Transparency"] == 0.5
+    assert abs(profile["Transparency"] - 0.5) < 1e-9
     assert profile["Disable Window Resizing"] is True
     assert profile["Use Separate Colors for Light and Dark Mode"] is True
     # Managed identity, command and appearance stay on the template.

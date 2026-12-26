@@ -1357,5 +1357,6 @@ def _apply_profile_policy(
             classified[category] = classified[category][:1]
         else:
             classified[category].sort(
-                key=lambda model: _loud_key(model, category), reverse=True
+                key=lambda model, category=category: _loud_key(model, category),
+                reverse=True,
             )
