@@ -1,6 +1,6 @@
-# Account-specific strict-free admission (E1.0)
+# Account-specific strict-free admission
 
-**Status: policy/reference implementation only, 2026-11-07.** This is a pure, non-networked decision layer. It does not intercept OpenCode, OMO-Slim, LiteLLM or any client request. The dependent runtime work is [issue #211](https://github.com/randytarampi/dotfiles/issues/211). It must not be called an effective no-spend guarantee until that integration is independently verified.
+**Scope: policy/reference implementation only.** This is a pure, non-networked decision layer. It does not intercept OpenCode, OMO-Slim, LiteLLM or any client request. The dependent runtime work is [issue #211](https://github.com/randytarampi/dotfiles/issues/211). It must not be called an effective no-spend guarantee until that integration is independently verified.
 
 ## Decision and trust boundary
 
@@ -21,7 +21,7 @@ Negative cases: absent/stale/future evidence, public price list only, nonzero/Na
 
 The repository's existing catalogue and generation-time resolver may list the following candidates, but **none is account-admitted by this new policy without current account/credential-bound evidence and a trusted request-time guard**.
 
-| Candidate family | Account-specific zero-charge status in this PR | Missing acceptance |
+| Candidate family | Account-specific zero-charge status in this reference | Missing acceptance |
 |---|---|---|
 | OpenCode Console / Zen free models | UNKNOWN | Effective account entitlement, credential scope, quota, privacy and no paid fallback |
 | Direct OpenRouter / Poolside / Cohere | UNKNOWN | Authoritative account billing, exact endpoint and model/backend, hard free capacity |
@@ -37,5 +37,5 @@ Generation-time `free` labels and provider-local models remain untouched. A loca
 - Pure tests: scripts/lib/tests/test_strict_free_admission.py (PYTHONPATH=scripts/lib pytest -q scripts/lib/tests/test_strict_free_admission.py).
 - Full gate: make verify on the exact branch; then current-head CI and independent review.
 - #87 may reach policy completion once the evidence fields and provenance trust assumptions are accepted. Runtime enforcement, owner billing API proof, provider limits and OMO-Slim fallback are independently blocked in #211 until verified.
-- No model presets, routing, virtual keys, host files, existing free classifications or billing records are modified by this PR. Rollback is removing the spec/library and tests.
+- No model presets, routing, virtual keys, host files, existing free classifications or billing records are modified by this policy layer. Rollback is removing the spec/library and tests.
 - Authorship: ChatGPT (GPT-6) authored the reference implementation, tests and plan; repository owner established the zero-charge policy. No live account verification, installed-client tests or independent approval were performed.
