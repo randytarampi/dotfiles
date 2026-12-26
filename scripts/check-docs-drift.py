@@ -47,6 +47,8 @@ RETIRED_DOCS = {
         "docs/model-updates.md",
         "local-utility-and-decision-model-qualification",
     ),
+    "docs/modernization-roadmap.md": ("docs/history.md", "retired-documents"),
+    "docs/delivery-ledger-2026-11.md": ("docs/history.md", "retired-documents"),
 }
 # Paths that exist only on machines with gates enabled (generated at runtime,
 # gitignored): a fresh CI checkout cannot verify them, so references to them
