@@ -434,13 +434,17 @@ def resolve_local_hint(model_ref, servable_routes):
     if not ref or not servable_routes:
         return None
     advertised = advertised_alias_for(strip_provider_prefix(ref))
-    for candidate in (advertised, resolve_served_alias(ref), ref):
+    prefix = ref.split("/", 1)[0] if "/" in ref else "omlx"
+    advertised_ref = f"{prefix}/{advertised}" if advertised else None
+    for candidate in (advertised_ref, resolve_served_alias(ref), ref):
         if candidate in servable_routes:
             return candidate
     bare_names = {
         strip_provider_prefix(ref),
         strip_provider_prefix(resolve_served_alias(ref)),
     }
+    if advertised_ref:
+        bare_names.add(strip_provider_prefix(advertised_ref))
     matches = [
         route for route in servable_routes if strip_provider_prefix(route) in bare_names
     ]

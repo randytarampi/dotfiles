@@ -980,6 +980,43 @@ def test_read_only_route_evaluation_skips_build_lookup(monkeypatch):
     assert builds == []
 
 
+def test_keyless_direct_embedding_route_reuses_saved_evidence(monkeypatch):
+    endpoint = "http://127.0.0.1:11427/v1"
+    model = openwebui.EMBEDDING_OMLX_MODEL
+    record = {
+        "operation": "embedding",
+        "provider": "omlx",
+        "model": model,
+        "qualification": "protocol_probed",
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "route_evidence": openwebui._route_binding(
+            "omlx",
+            model,
+            openwebui.Operation.EMBEDDING,
+            endpoint,
+            "OMLX_API_KEY",
+            "test-build",
+            credential_digest=None,
+        ),
+    }
+    monkeypatch.setattr(openwebui, "_read_audio_selection", lambda: None)
+    monkeypatch.setattr(
+        openwebui, "_read_embedding_state", lambda: {"selection": record}
+    )
+    monkeypatch.setattr(openwebui, "_route_engine_build", lambda *_: "test-build")
+    candidates, _ = openwebui._qualify_candidates(
+        [("omlx", model, openwebui.Qualification.DISCOVERED)],
+        openwebui.Operation.EMBEDDING,
+        endpoint,
+        "OMLX_API_KEY",
+        lambda *_a, **_kw: pytest.fail("keyless qualified route should reuse"),
+        full_probe=False,
+        key_value=None,
+        credential_required=False,
+    )
+    assert candidates[0][2] is openwebui.Qualification.PROTOCOL_PROBED
+
+
 def test_route_build_fetch_is_gated_by_probe_mode(monkeypatch):
     monkeypatch.setattr(openwebui, "_ROUTE_BUILD_CACHE", {})
     requests = []

@@ -563,6 +563,16 @@ def test_canonical_override_promotes_through_the_alias(served_status):
     assert chains["orchestrator"][0] == "omlx/qwen4"
 
 
+def test_resolve_local_hint_uses_advertised_alias_with_provider_prefix(monkeypatch):
+    import omlx
+
+    monkeypatch.setattr(omlx, "advertised_alias_for", lambda _name: "qwen4-custom")
+    hint = tier_resolve.resolve_local_hint(
+        "omlx/Qwen4-35B-A3B-4bit", {"omlx/qwen4-custom"}
+    )
+    assert hint == "omlx/qwen4-custom"
+
+
 def test_servable_local_routes_carry_only_served_names(served_status):
     routes = tier_resolve.servable_local_routes(omlx.list_omlx_models())
     assert {"omlx/qwen4", "omlx/cohere-transcribe"} <= routes
