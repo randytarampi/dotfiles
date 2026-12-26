@@ -64,7 +64,7 @@
       },
       "council": {
         "model": "ollama-cloud/glm-5.4",
-        "variant": "max"
+        "variant": "high"
       },
       "marketplace": {
         "agents": [
@@ -138,7 +138,7 @@
       },
       "council": {
         "model": "ollama-cloud/glm-5.4",
-        "variant": "max"
+        "variant": "high"
       },
       "marketplace": {
         "agents": [
@@ -211,7 +211,7 @@
       },
       "council": {
         "model": "ollama-cloud/glm-5.4",
-        "variant": "max"
+        "variant": "high"
       },
       "marketplace": {
         "agents": [
@@ -1136,7 +1136,8 @@
           "model": "ollama-cloud/deepseek-v4.1-flash"
         },
         "beta": {
-          "model": "ollama-cloud/glm-5.4"
+          "model": "ollama-cloud/glm-5.4",
+          "variant": "high"
         },
         "gamma": {
           "model": "ollama-cloud/kimi-k3.1-pro"
@@ -1273,14 +1274,15 @@
               "model": "ollama-cloud/deepseek-v4.1-flash"
             },
             "beta": {
-              "model": "ollama-cloud/glm-5.4"
+              "model": "ollama-cloud/glm-5.4",
+              "variant": "high"
             },
             "gamma": {
               "model": "ollama-cloud/kimi-k3.1-pro"
             },
             "council": {
               "model": "ollama-cloud/glm-5.4",
-              "variant": "max"
+              "variant": "high"
             }
           }
         }
@@ -1326,7 +1328,7 @@
             },
             "council": {
               "model": "ollama-cloud/glm-5.4",
-              "variant": "max"
+              "variant": "high"
             }
           }
         }
@@ -1372,7 +1374,7 @@
             },
             "council": {
               "model": "ollama-cloud/glm-5.4",
-              "variant": "max"
+              "variant": "high"
             }
           }
         }

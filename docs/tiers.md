@@ -224,7 +224,7 @@ Both `pro` and `pro-plus` now select `deepseek-v4.1-flash` as the orchestrator a
 | designer | `glm-5.4` | medium |
 | fixer | `kimi-k2.7-code` | high |
 | observer | `gemma4:31b` | low |
-| council | `glm-5.4` | max |
+| council | `glm-5.4` | high |
 
 Kimi K3.1 Pro replaces K3 in the oracle and council-gamma seats. Ollama's published pricing is $2 input / $0.20 cached / $10 output per million tokens, versus K3 at $3 / $0.30 / $15. Ollama advertises 1M context, text/image input and tools, but installed OpenCode inference and gateway twins still require authenticated checks. K3 remains catalogued for manual rollback; it is not a strict-free or automatic fallback.
 
@@ -240,7 +240,7 @@ Fallbacks are provider-deduplicated and retain one best alternative per role. Th
 | designer | `gpt-6-luna` | medium |
 | fixer | `gpt-6-luna` | medium |
 | observer | `gpt-6-luna` | low |
-| council | `glm-5.4` | max |
+| council | `glm-5.4` | high |
 
 Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `openai/gpt-6-luna` (model-default variants). Fallbacks are `openai/gpt-6.2-sol` for orchestrator, `ollama-cloud/glm-5.4` for oracle, `ollama-cloud/deepseek-v4.1-flash` for librarian/explorer, `ollama-cloud/kimi-k2.7-code` for fixer, and `ollama-cloud/glm-5.4` for designer/observer.
 
@@ -255,7 +255,7 @@ Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`
 | designer | `claude-sonnet-5-6` | medium |
 | fixer | `gpt-6-luna` | high |
 | observer | `claude-haiku-5-5` | low |
-| council | `glm-5.4` | max |
+| council | `glm-5.4` | high |
 
 Council seats are α `ollama-cloud/deepseek-v4.1-flash`, β `openai/gpt-6.2-sol`, and γ `anthropic/claude-sonnet-5-6` (model-default variants). Fallbacks follow the configured cross-provider chains: `gpt-6.2-sol` then `ollama-cloud/glm-5.4` for orchestrator; Sol then `ollama-cloud/glm-5.4` for oracle; Haiku 5.5 then `ollama-cloud/deepseek-v4.1-flash` for librarian; Luna then `ollama-cloud/deepseek-v4.1-flash` for explorer; Haiku 5.5 then `ollama-cloud/kimi-k2.7-code` for fixer; Luna then `ollama-cloud/glm-5.4` for designer; and Luna then `ollama-cloud/glm-5.4` for observer.
 
@@ -587,9 +587,9 @@ The LiteLLM generator defaults to a **free catalogue scope** (`DOTFILES_LITELLM_
 
 The `council` key in each tier's `_tiers` block of `oh-my-opencode-slim.json` defines councillor presets and the council synthesizer model per tier. There is no separate council fallback key — synthesizer availability follows the provider:
 
-- **pro**: synthesizer `glm-5.4` (max variant)
-- **pro-plus**: synthesizer `glm-5.4` (max variant)
-- **pro-plus-anthropic**: synthesizer `glm-5.4` (max variant)
+- **pro**: synthesizer `glm-5.4` (high variant)
+- **pro-plus**: synthesizer `glm-5.4` (high variant)
+- **pro-plus-anthropic**: synthesizer `glm-5.4` (high variant)
 - **plus**: synthesizer `gpt-6.2-sol` (high variant)
 - **plus-anthropic**: synthesizer `claude-opus-5-6` (xhigh variant)
 - **anthropic**: synthesizer `claude-opus-5-6` (xhigh variant)
@@ -642,7 +642,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | `gpt-5.6-sol` | standard | `high` | Retained legacy flagship fallback generation |
 | `gpt-5.6-luna` | standard | `high` | Retained legacy efficient/high-volume fallback generation |
 | `deepseek-v4-flash` | retired | — | Historical catalogue entry; removed from active registry |
-| `glm-5.4` | standard | `max` | Active paid Ollama Cloud design, council synthesis and fallback model; GLM 5.3/Flash remain manually selectable from its catalogue. Z.ai documents a 744B Loop Transformer, `thinking.type` as `enabled`-only, and recommends `reasoning_effort: max`; output is $4.40/1M. `max` is retained deliberately for council synthesis/fallbacks pending an owner-approved cost/quality probe; changing to `high` is a separate policy decision, not catalogue drift. |
+| `glm-5.4` | standard | `high` | Active paid Ollama Cloud design, council synthesis and fallback model; GLM 5.3/Flash remain manually selectable from its catalogue. Z.ai documents a 744B Loop Transformer, `thinking.type` as `enabled`-only, and recommends `reasoning_effort: max`; output is $4.40/1M. Council synthesis and the GLM councillor now use `high` by owner decision to reduce deliberation spend; `max` remains available for targeted escalation. |
 | `glm-5.2` | legacy manual | — | Retained for explicit model selection; no active paid preset role or automatic fallback |
 | `glm-5.3` | legacy manual | — | Retained for explicit model selection; no active paid OMO-Slim preset or automatic fallback |
 | `glm-5.3-flash` | legacy manual | — | Retained for explicit model selection and the Junie `ollama-cloud-glm` faster exception; no active paid OMO-Slim fallback |

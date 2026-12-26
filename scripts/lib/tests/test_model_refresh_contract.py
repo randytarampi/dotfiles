@@ -198,10 +198,34 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
     assert "ollama-cloud/glm-5.4" in active
     for tier in ("pro", "pro-plus", "pro-plus-anthropic"):
         assert registry["presets"][tier]["council"]["model"] == ("ollama-cloud/glm-5.4")
+        assert registry["presets"][tier]["council"]["variant"] == "high"
         assert (
             registry["_tiers"][tier]["council"]["presets"][tier]["council"]["model"]
             == "ollama-cloud/glm-5.4"
         )
+        assert (
+            registry["_tiers"][tier]["council"]["presets"][tier]["council"]["variant"]
+            == "high"
+        )
+    assert registry["presets"]["pro"]["designer"]["model"] == "ollama-cloud/glm-5.4"
+    assert registry["presets"]["pro"]["designer"]["variant"] == "medium"
+    assert registry["council"]["presets"]["pro"]["beta"] == {
+        "model": "ollama-cloud/glm-5.4",
+        "variant": "high",
+    }
+    assert (
+        registry["_tiers"]["pro"]["council"]["presets"]["pro"]["beta"]["variant"]
+        == "high"
+    )
+    assert "glm-5.4" in json.dumps(registry)
+    assert '"variant": "max"' not in json.dumps(
+        {
+            "presets": {
+                tier: registry["presets"][tier]["council"]
+                for tier in ("pro", "pro-plus", "pro-plus-anthropic")
+            }
+        }
+    )
     assert (
         registry["presets"]["omo-slim-opencode-zen-free"]["orchestrator"]["model"]
         == "opencode/mimo-v2.6-flash-free"
