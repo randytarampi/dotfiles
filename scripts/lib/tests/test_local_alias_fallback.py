@@ -164,6 +164,34 @@ def test_merge_matches_an_alias_through_its_canonical_id():
     assert merged[0]["equivalent_ollama_names"] == ["lfm3-omni:2b-mxfp8"]
 
 
+def test_merge_records_every_ollama_spelling_replaced_by_one_omlx_alias():
+    pools = [
+        (
+            "omlx",
+            [
+                {
+                    "name": "lfm3-omni",
+                    "provider": "omlx",
+                    "model_alias": "lfm3-omni",
+                    "canonical_model": "LFM3-Omni-2B-MLX-8bit",
+                }
+            ],
+        )
+    ]
+    merged = local_engines.merge_local_pools(
+        [
+            {"name": "lfm3-omni:2b-mxfp8", "size_gb": 2.0, "provider": "ollama"},
+            {"name": "lfm3-omni:2b-mlx", "size_gb": 2.0, "provider": "ollama"},
+        ],
+        pools,
+    )
+    assert [model["name"] for model in merged] == ["lfm3-omni"]
+    assert merged[0]["equivalent_ollama_names"] == [
+        "lfm3-omni:2b-mlx",
+        "lfm3-omni:2b-mxfp8",
+    ]
+
+
 def test_merge_matches_the_d1_omni_alias_through_its_canonical_id():
     pools = [
         (
@@ -505,6 +533,18 @@ def test_unservable_local_override_degrades_to_the_ranked_winner():
         servable_routes=SERVABLE,
     )
     assert chains["orchestrator"][0] == "omlx/flint"
+
+
+def test_remote_override_keeps_explicit_cloud_model_in_local_preset():
+    chains = tier_registry.build_role_model_chains(
+        REGISTRY,
+        "local",
+        CATEGORY_POOLS,
+        CATEGORY_MODELS,
+        ["orchestrator=openai/gpt-6.3-astra"],
+        servable_routes=SERVABLE,
+    )
+    assert chains["orchestrator"][0] == "openai/gpt-6.3-astra"
 
 
 def test_canonical_override_promotes_through_the_alias(served_status):

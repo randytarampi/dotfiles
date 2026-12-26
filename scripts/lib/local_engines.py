@@ -396,20 +396,23 @@ def iter_engine_discovery(provider, include_cloud=False):
 
 
 def iter_engine_models_strict(provider, include_cloud=False):
-    """Return models, or None when an active engine is unavailable/error."""
+    """Return models, or None when an active engine is unavailable/error.
+
+    Uses the typed discovery outcome so an Ollama outage is not mistaken for
+    a confirmed empty inventory. An inactive gate still means "not selected",
+    which is an empty pool rather than a failure.
+    """
     if not engine_gate_active(provider):
         return []
     engine = resolve_engine(provider)
     if engine is None:
         return []
-    health_check = engine.get("health_check")
-    if health_check and not health_check()[0]:
-        return None
-    try:
-        return engine.get("list_models_strict", engine["list_models"])(include_cloud)
-    except Exception as err:
-        logger.info("Local engine %s listing failed: %s", provider, err)
-        return None
+    outcome = iter_engine_discovery(provider, include_cloud)
+    if outcome.status == "ok_models":
+        return list(outcome.records)
+    if outcome.status == "ok_empty":
+        return []
+    return None
 
 
 def active_engine_pools(include_cloud=False):
@@ -622,18 +625,30 @@ def merge_local_pools(ollama_models, provider_pools):
                         None,
                     )
                 # Drop every Ollama entry this record replaces: the exact
-                # served name, plus each matched checkpoint identity.
+                # served name, plus each matched checkpoint identity. Keep
+                # every dropped spelling on the kept record so the LiteLLM
+                # suppression set can remove all of them.
                 replaced = set(matched) | {_model_identity(model.get("name", ""))}
+                replaced_names = {
+                    item.get("name")
+                    for item in models
+                    if item.get("name")
+                    and (
+                        item.get("name") == model.get("name")
+                        or _model_identity(item.get("name", "")) in replaced
+                    )
+                }
                 models[:] = [
                     item
                     for item in models
                     if _model_identity(item.get("name", "")) not in replaced
                     and item.get("name") != model.get("name")
                 ]
-                if equivalent_name:
+                if replaced_names:
                     equivalents = model.setdefault("equivalent_ollama_names", [])
-                    if equivalent_name not in equivalents:
-                        equivalents.append(equivalent_name)
+                    for replaced_name in sorted(replaced_names):
+                        if replaced_name not in equivalents:
+                            equivalents.append(replaced_name)
                 models.append(model)
                 logger.info(
                     "Local model equivalent for %s; keeping %s entry (ollama equivalent: %s)",

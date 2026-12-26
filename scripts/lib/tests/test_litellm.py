@@ -1790,6 +1790,133 @@ def test_engine_equivalent_ollama_alias_leaves_omlx_bare_alias(monkeypatch):
     assert generated[0] == generated[1]
 
 
+def test_unpublishable_omlx_replacement_does_not_suppress_ollama(monkeypatch):
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: ["ollama", "omlx"])
+    monkeypatch.setattr(
+        litellm_config,
+        "_safe_models",
+        lambda provider: (
+            ["same"]
+            if provider == "ollama"
+            else [{"name": "same", "model_type": "unknown"}]
+        ),
+    )
+    monkeypatch.setattr(litellm_config, "iter_engine_models_strict", lambda *_: None)
+    monkeypatch.setattr(litellm_config, "list_cloud_ollama_models", lambda: [])
+    monkeypatch.setattr(
+        litellm_config,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", None),
+    )
+    monkeypatch.setattr(
+        litellm_config,
+        "get_ollama_local_base_url",
+        lambda: "http://127.0.0.1:11434/v1",
+    )
+    entries = litellm_config.compute_model_list({})
+    names = {entry["model_name"] for entry in entries}
+    assert "ollama/same" in names
+    assert "omlx/same" not in names
+
+
+def test_strict_retry_publishes_recovered_omlx_models(monkeypatch):
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: ["omlx"])
+    monkeypatch.setattr(litellm_config, "_safe_models", lambda provider: [])
+    monkeypatch.setattr(
+        litellm_config,
+        "iter_engine_models_strict",
+        lambda *_: [{"name": "qwen4", "model_type": "vlm"}],
+    )
+    monkeypatch.setattr(
+        litellm_config,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", None),
+    )
+    entries = litellm_config.compute_model_list({})
+    names = {entry["model_name"] for entry in entries}
+    assert "omlx/qwen4" in names
+
+
+def test_unknown_omlx_type_retains_ledger(monkeypatch):
+    ledger = [
+        {
+            "model_name": "omlx/old",
+            "litellm_params": {
+                "model": "openai/old",
+                "api_base": "http://127.0.0.1:11427/v1",
+            },
+        }
+    ]
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: ["omlx"])
+    monkeypatch.setattr(
+        litellm_config,
+        "_safe_models",
+        lambda provider: [{"name": "mystery", "model_type": "unknown"}],
+    )
+    monkeypatch.setattr(litellm_config, "iter_engine_models_strict", lambda *_: None)
+    monkeypatch.setattr(
+        litellm_config,
+        "local_endpoint_for",
+        lambda *_: ("http://127.0.0.1:11427/v1", None),
+    )
+    entries = litellm_config.compute_model_list({}, previous_entries=ledger)
+    names = {entry["model_name"] for entry in entries}
+    assert "omlx/old" in names
+    assert any(
+        "ledger family retained" in note
+        for note in litellm_config.last_generation_notes
+    )
+
+
+def test_ollama_strict_outage_retains_ledger(monkeypatch):
+    ledger = [
+        {
+            "model_name": "ollama/old",
+            "litellm_params": {
+                "model": "ollama/old",
+                "api_base": "http://127.0.0.1:11434/v1",
+            },
+        }
+    ]
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: ["ollama"])
+    monkeypatch.setattr(litellm_config, "_safe_models", lambda provider: [])
+    monkeypatch.setattr(litellm_config, "iter_engine_models_strict", lambda *_: None)
+    monkeypatch.setattr(litellm_config, "list_cloud_ollama_models", lambda: [])
+    monkeypatch.setattr(
+        litellm_config,
+        "get_ollama_local_base_url",
+        lambda: "http://127.0.0.1:11434/v1",
+    )
+    entries = litellm_config.compute_model_list({}, previous_entries=ledger)
+    names = {entry["model_name"] for entry in entries}
+    assert "ollama/old" in names
+
+
+def test_gpt_6_3_astra_keeps_reviewed_long_context_rates(monkeypatch, tmp_path):
+    monkeypatch.setattr(litellm_config, "_BUILTIN_COST_MAP_LOADED", False)
+    monkeypatch.setattr(litellm_config, "BUILTIN_COST_MAP", {})
+    monkeypatch.setenv("LITELLM_ROOT", str(tmp_path / "missing-litellm"))
+    monkeypatch.setattr(
+        litellm_config,
+        "_models_dev_rates",
+        lambda environ=None: {
+            "openai": {
+                "gpt-6.3-astra": {
+                    "cost": {
+                        "input": 8.0,
+                        "output": 40.0,
+                        "cache_read": 0.4,
+                    }
+                }
+            }
+        },
+    )
+    info = litellm_config.model_rates("openai", "gpt-6.3-astra", "openai/gpt-6.3-astra")
+    assert info["input_cost_per_token_above_272k_tokens"] == pytest.approx(1.6e-5)
+    assert info["output_cost_per_token_above_272k_tokens"] == pytest.approx(6e-5)
+    assert info["cache_read_input_token_cost_above_272k_tokens"] == pytest.approx(8e-7)
+
+
 def test_legacy_litellm_canaries_or_migrate_idempotently_and_explicit_wins():
     old_names = MIGRATE.LITELLM_PROXY_OR_MIGRATION[0]
     lines = [f"{name}='0'\n" for name in old_names]

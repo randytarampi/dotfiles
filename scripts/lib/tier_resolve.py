@@ -426,14 +426,15 @@ def resolve_local_hint(model_ref, servable_routes):
     instead of emitting a broken primary.
     """
     from ai_models import strip_provider_prefix
-    from omlx import resolve_served_alias
+    from omlx import advertised_alias_for, resolve_served_alias
 
     if not isinstance(model_ref, str):
         return None
     ref = model_ref.strip()
     if not ref or not servable_routes:
         return None
-    for candidate in (resolve_served_alias(ref), ref):
+    advertised = advertised_alias_for(strip_provider_prefix(ref))
+    for candidate in (advertised, resolve_served_alias(ref), ref):
         if candidate in servable_routes:
             return candidate
     bare_names = {
@@ -642,6 +643,7 @@ def resolve_roles_from_list(
                 ),
                 "code_name_qualified": category == "code-gen"
                 and code_family is not None,
+                "code_family": code_family,
                 "strict_code_caps": (
                     code_family is True
                     and category in {"reasoning", "code-gen", "vision"}
@@ -781,11 +783,12 @@ def resolve_roles_from_list(
                         api_key_env=endpoint_info[1],
                     )
                     if "audio" in capabilities and evidence.get("audio") is False:
-                        model["capabilities"] = [
+                        capabilities = [
                             capability
                             for capability in capabilities
                             if capability != "audio"
                         ]
+                        model["capabilities"] = capabilities
                         model["media_audio_rejected"] = (
                             evidence.get("reasons", {}).get("audio")
                             or "behavioural acoustic check failed"
@@ -795,11 +798,12 @@ def resolve_roles_from_list(
                 if not endpoint_info:
                     continue
                 if evidence.get("vision") is False:
-                    model["capabilities"] = [
+                    capabilities = [
                         capability
                         for capability in capabilities
                         if capability != "vision"
                     ]
+                    model["capabilities"] = capabilities
                     model["media_vision_rejected"] = (
                         evidence.get("reasons", {}).get("vision")
                         or "behavioural sight check failed"
@@ -985,14 +989,18 @@ def resolve_roles_from_list(
         for model in classified.get(category, []):
             anchor_models.setdefault(route(model), model)
     for model_route, model in anchor_models.items():
-        details = get_cached_model_details(
-            model["name"], model.get("provider", "ollama")
-        )
-        caps = set(details.get("capabilities") or model.get("capabilities") or ())
+        # This map is for explicit overrides, but it must still respect the
+        # effective post-media capabilities and the reasoning embedding floor.
+        caps = set(model.get("capabilities") or ())
         categories = qualified_categories.setdefault(model_route, set())
         if "tools" in caps:
             categories.add("lightweight")
-        if {"thinking", "tools"}.issubset(caps):
+        embedding = model.get("embedding_length")
+        if {"thinking", "tools"}.issubset(caps) and (
+            not min_reasoning_embedding
+            or embedding is None
+            or embedding >= min_reasoning_embedding
+        ):
             categories.add("reasoning")
         if {"tools", "vision"}.issubset(caps):
             categories.add("vision")
