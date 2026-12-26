@@ -1,6 +1,6 @@
 # Ollama package ownership and headless service cutover
 
-**Status (2026-11-12):** Source-level, default-off **package selection only**. The new `local_ai_headless` category installs the Homebrew `ollama` formula on macOS or Linux when `DOTFILES_RUN_PACKAGES_SETUP=1`; it does **not** start, stop, configure or migrate a daemon. A real host cutover has **not** been executed.
+**Current scope:** Source-level, default-off **package selection only**. The `local_ai_headless` category installs the Homebrew `ollama` formula on macOS or Linux when `DOTFILES_RUN_PACKAGES_SETUP=1`; it does **not** start, stop, configure or migrate a daemon. A real host cutover has **not** been executed.
 
 ## Ownership contract
 
@@ -26,6 +26,6 @@ The Homebrew formula and desktop cask may both expose an `ollama` executable. Ha
 
 If the manual headless pilot fails, stop only the Homebrew-owned user service with `brew services stop ollama`, restore the previously recorded service owner and settings using the owner's backup, and verify inference/health. Do **not** delete `~/.ollama`, pull models, alter `OLLAMA_HOST` exposure, remove credentials, or restart the desktop app without operator intent.
 
-The next independent PR should implement and test the actual macOS Homebrew `ollama.env` lane, explicit service-owner detection, conflict/rollback checks, and a guarded `make ollama-restart` contract. A subsequent LiteLLM packaging comparison must preserve its pinned Python/Prisma runtime, provider mapping and virtual keys; none of those are changed here.
+The actual macOS Homebrew `ollama.env` lane, explicit service-owner detection, conflict/rollback checks and a guarded restart contract remain unimplemented. Any future LiteLLM packaging comparison must preserve its pinned Python/Prisma runtime, provider mapping and virtual keys; none of those are changed here.
 
 Upstream: [Homebrew Ollama formula](https://formulae.brew.sh/formula/ollama), [Ollama app cask](https://formulae.brew.sh/cask/ollama-app), [Homebrew services](https://docs.brew.sh/Manpage#services-subcommand).
