@@ -1,6 +1,6 @@
 # Strict-free runtime execution handoff
 
-**Scope: test-only dispatch seam, not connected to production.** The seam builds on the account-policy work for [#87](https://github.com/randytarampi/dotfiles/issues/87). Nothing prevents an installed OpenCode/OMO-Slim or LiteLLM client from issuing an unguarded paid request today. Do not describe strict-free as enforced by this layer.
+**Scope: test-only dispatch seam plus one default-off probe caller.** The seam builds on the account-policy work for [#87](https://github.com/randytarampi/dotfiles/issues/87). Its only shipped caller is the default-off, literal-loopback LiteLLM STT qualification probe guard; it is not gateway-wide enforcement. Nothing prevents an installed OpenCode/OMO-Slim or LiteLLM client from issuing an unguarded paid request today. Do not describe strict-free as enforced by this layer.
 
 ## Implementation entry point
 
@@ -18,7 +18,7 @@ scripts/lib/strict_free_executor.py wraps an injected send function with the pur
 
 ## Constraints and rollback
 
-Do not rewrite the external plugin, create an independent router, force every tool through LiteLLM, change existing live presets or claim no spending from displayed prices. Unknown account quota and stale entitlements are hard denials. This layer changes only a pure library, synthetic tests and documentation; revert these files to roll back. For a future runtime integration, rollback must preserve the prior owner-approved configuration without silently relaxing a promised strict-free mode.
+Do not rewrite the external plugin, create an independent router, force every tool through LiteLLM, change existing live presets or claim no spending from displayed prices. Unknown account quota and stale entitlements are hard denials. This layer changes only a pure library, synthetic tests and documentation; the only shipped caller is the default-off STT qualification probe guard. Roll back the guard, gate and probe together; do not delete a module that a live import still references. For a future runtime integration, rollback must preserve the prior owner-approved configuration without silently relaxing a promised strict-free mode.
 
 ## Tests and evidence
 
