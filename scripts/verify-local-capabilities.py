@@ -30,6 +30,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.insert(0, str(SCRIPT_DIR / "lib"))
 
 local_capabilities = importlib.import_module("local_capabilities")
+omlx = importlib.import_module("omlx")
 logger = importlib.import_module("logger")
 paseo_http = importlib.import_module("paseo_http")
 local_endpoint_for = importlib.import_module("local_engines").local_endpoint_for
@@ -51,7 +52,7 @@ TOOL = {
 
 
 def _load_omlx():
-    return importlib.import_module("omlx")
+    return omlx
 
 
 def _endpoint():
@@ -257,14 +258,18 @@ def probe_model(model_id, *, request_fn=None, timeout=120, marker=None):
 
 
 def _status_for(name, origin):
-    omlx = _load_omlx()
-    status = omlx.get_omlx_model_status(name)
+    engine = _load_omlx()
+    status = engine.get_omlx_model_status(name)
     if not isinstance(status, dict):
         return None
     # oMLX serves aliases; /v1/models/status returns the canonical ``id`` and
-    # the ``model_alias``. Accept either spelling so the probe works with the
-    # alias-first generated configuration and with old canonical overrides.
-    if name not in {status.get("id"), status.get("model_alias")}:
+    # may omit ``model_alias`` for newer multi-alias records. Accept the
+    # canonical id, the status-reported alias, or any configured additional
+    # alias so the probe works with alias-first configurations and old
+    # canonical overrides.
+    if name not in {status.get("id"), status.get("model_alias")} and not (
+        omlx.is_served_alias_of(name, status.get("id"))
+    ):
         return None
     if status.get("model_type") not in {"llm", "vlm"}:
         return None
@@ -306,16 +311,19 @@ def _preview_one(status, origin, cache_path):
     print(f"  cache: {state}; preview only (use --apply to probe and write)")
 
 
-def _apply_one(status, origin, cache_path, ttl_days, timeout, attempts=None):
+def _probe_wire_model(status, explicit=None):
+    """Pick the served alias the probe should request."""
     model_id = status["id"]
-    expected = local_capabilities.fingerprint(status, origin)
-    print(
-        f"{model_id}  fingerprint={str(expected)[:12]}  type={status.get('model_type')}"
+    return (
+        explicit
+        or status.get("model_alias")
+        or omlx.served_alias_for(model_id)
+        or model_id
     )
-    # Request the served alias, not the canonical checkpoint id: oMLX's
-    # /v1/models lists the alias and a client must use it.
-    wire_model = status.get("model_alias") or model_id
-    attempts = attempts or DEFAULT_PROBE_ATTEMPTS
+
+
+def _probe_attempts(wire_model, timeout, attempts):
+    """Run the bounded probe attempts, preserving evidence on transport loss."""
     qualified, capabilities, reason = False, [], ""
     for attempt in range(1, attempts + 1):
         qualified, capabilities, reason = probe_model(wire_model, timeout=timeout)
@@ -330,9 +338,28 @@ def _apply_one(status, origin, cache_path, ttl_days, timeout, attempts=None):
             print(
                 "  probe transport unavailable; existing capability evidence preserved"
             )
-            return True
+            return None
         if attempt < attempts:
             print(f"  probe attempt {attempt} failed ({reason}); retrying")
+    return qualified, capabilities, reason
+
+
+def _apply_one(
+    status, origin, cache_path, ttl_days, timeout, attempts=None, wire_model=None
+):
+    model_id = status["id"]
+    expected = local_capabilities.fingerprint(status, origin)
+    print(
+        f"{model_id}  fingerprint={str(expected)[:12]}  type={status.get('model_type')}"
+    )
+    # Request the selected served alias, not the canonical checkpoint id:
+    # oMLX's /v1/models lists aliases and a client must use one.
+    wire_model = _probe_wire_model(status, wire_model)
+    attempts = attempts or DEFAULT_PROBE_ATTEMPTS
+    result = _probe_attempts(wire_model, timeout, attempts)
+    if result is None:
+        return True
+    qualified, capabilities, reason = result
     worker_qualified = qualified and local_capabilities.TOOL_CAPABILITIES.issubset(
         capabilities
     )
@@ -404,7 +431,14 @@ def _run_models(args, models, origin, cache_path):
         elif args.apply:
             failures += (
                 0
-                if _apply_one(status, origin, cache_path, args.ttl_days, args.timeout)
+                if _apply_one(
+                    status,
+                    origin,
+                    cache_path,
+                    args.ttl_days,
+                    args.timeout,
+                    wire_model=name,
+                )
                 else 1
             )
         else:

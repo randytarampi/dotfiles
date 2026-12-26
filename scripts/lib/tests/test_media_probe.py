@@ -163,6 +163,39 @@ def test_engine_identity_uses_the_engine_root_and_is_complete(monkeypatch):
     assert identity["digest"] == "abc123def456"
 
 
+def test_engine_identity_resolves_additional_omlx_alias(tmp_path, monkeypatch):
+    import omlx
+
+    settings = tmp_path / "model_settings.json"
+    settings.write_text(
+        '{"models": {"Canonical-Model": '
+        '{"additional_aliases": ["served-alias", "served-alias-2"]}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OMLX_MODEL_SETTINGS_PATH", str(settings))
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+    omlx._MODEL_ALIAS_CACHE["aliases"] = {}
+    mp._IDENTITY_CACHE.clear()
+    monkeypatch.setattr(
+        mp,
+        "_get_json",
+        lambda *args, **kwargs: {
+            "models": [
+                {
+                    "id": "Canonical-Model",
+                    "model_alias": None,
+                    "model_path": "/models/model",
+                    "estimated_size": 1,
+                }
+            ]
+        },
+    )
+    identity = mp.engine_identity("omlx", "http://127.0.0.1:11427/v1", "served-alias-2")
+    assert identity["identity_complete"] is True
+    assert identity["id"] == "Canonical-Model"
+
+
 def test_cache_roundtrip_requires_a_complete_matching_identity(tmp_path):
     path = tmp_path / "media.json"
     assert (

@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 
 import local_capabilities
+import omlx
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
@@ -263,6 +264,35 @@ def test_status_for_accepts_the_served_alias_and_its_canonical_id():
         assert probe._status_for("other", "http://omlx") is None
 
 
+def test_status_for_accepts_additional_configured_alias_without_status_alias(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "model_settings.json"
+    path.write_text(
+        '{"models": {"Qwen4-35B-A3B-oQ4h-mtp": '
+        '{"additional_aliases": ["qwen4", "qwen4-35b-a3b"]}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OMLX_MODEL_SETTINGS_PATH", str(path))
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+    omlx._MODEL_ALIAS_CACHE["aliases"] = {}
+    status = dict(
+        _valid_status(),
+        id="Qwen4-35B-A3B-oQ4h-mtp",
+        model_alias=None,
+    )
+
+    class FakeOMLX:
+        def get_omlx_model_status(self, name):
+            return status
+
+    with patch.object(probe, "_load_omlx", return_value=FakeOMLX()):
+        assert probe._status_for("qwen4", "http://omlx") == status
+        assert probe._status_for("qwen4-35b-a3b", "http://omlx") == status
+        assert probe._status_for("other", "http://omlx") is None
+
+
 def test_apply_one_probes_with_the_served_alias(tmp_path, monkeypatch):
     status = dict(
         _valid_status(),
@@ -277,6 +307,28 @@ def test_apply_one_probes_with_the_served_alias(tmp_path, monkeypatch):
 
     monkeypatch.setattr(probe, "probe_model", fake_probe)
     assert probe._apply_one(status, "http://omlx", tmp_path / "cache.json", 7, 120)
+    assert probed == ["qwen4"]
+
+
+def test_apply_one_probes_the_selected_alias_when_status_omits_it(
+    tmp_path, monkeypatch
+):
+    status = dict(_valid_status(), id="Qwen4-35B-A3B-oQ4h-mtp", model_alias=None)
+    probed = []
+
+    def fake_probe(model_id, timeout):
+        probed.append(model_id)
+        return True, ["completion", "tools", "thinking"], ""
+
+    monkeypatch.setattr(probe, "probe_model", fake_probe)
+    assert probe._apply_one(
+        status,
+        "http://omlx",
+        tmp_path / "cache.json",
+        7,
+        120,
+        wire_model="qwen4",
+    )
     assert probed == ["qwen4"]
 
 
