@@ -40,7 +40,7 @@ Owner-only acceptance must prove correct and incorrect password, missing allowli
 
 ### Pre-apply settings preview
 
-`configure-paseo-web.py --dry-run` currently reports the *number* of proposed changes, not their keys and values. Before native `--apply`, in the exact same owner-controlled environment as the eventual apply, inspect the **read-only** proposed keys `features.webUi.enabled`, `daemon.relay.enabled` and `daemon.hostnames` with the repository's own policy functions:
+`configure-paseo-web.py --dry-run` reports the *number* of proposed changes, not their keys and values. Before native `--apply`, in the exact same owner-controlled environment as the eventual apply, inspect the **read-only** proposed keys `features.webUi.enabled`, `daemon.relay.enabled` and `daemon.hostnames` with the repository's own policy functions:
 
 ```sh
 python3 - <<'PY'
@@ -179,7 +179,7 @@ A reported phone banner, `Realtime voice is unavailable: turn-detection service 
 
 Paseo **v0.15.4** upstream source has an independent turn-detection provider resolver (environment `PASEO_VOICE_TURN_DETECTION_PROVIDER`, default `local`) and a bundled worker-backed local Sherpa/Silero ONNX VAD provider. Upstream references: [speech-config-resolver.ts at v0.15.4](https://github.com/getpaseo/paseo/blob/v0.15.4/packages/server/src/server/speech/speech-config-resolver.ts), [local/runtime.ts](https://github.com/getpaseo/paseo/blob/v0.15.4/packages/server/src/server/speech/providers/local/runtime.ts), [Silero provider](https://github.com/getpaseo/paseo/blob/v0.15.4/packages/server/src/server/speech/providers/local/sherpa/silero-vad-provider.ts).
 
-The generated **private** `dotfiles-voice.env` now explicitly requests **`PASEO_VOICE_TURN_DETECTION_PROVIDER=local`**, plus the required **`PASEO_LOCAL_MODELS_DIR`**. Upstream `shouldIncludeLocalProviderConfig()` does **not** count local turn detection alone when STT/TTS all use `openai`; without a local model directory (or persisted `providers.local.modelsDir`) Paseo creates no local worker and VAD remains unavailable. The adapter therefore **refuses `--apply` without an explicit absolute `--local-vad-models-dir` (or `PASEO_LOCAL_MODELS_DIR`)**, and refuses symlinked paths. Supply the resolved local-speech model directory from the installed Paseo home; do not guess or create/download model data from this tool. It continues to request `PASEO_DICTATION_STT_PROVIDER=openai`, `PASEO_VOICE_STT_PROVIDER=openai`, and `PASEO_VOICE_TTS_PROVIDER=openai` because *those* OpenAI-shaped audio endpoints point at the already-qualified **direct loopback oMLX** server. No remote turn-detection API, cloud route or replacement STT/TTS model is introduced. Setting all three providers to `local` would switch transcription and synthesis to Paseo's bundled ONNX models and is **not** this integration.
+The generated **private** `dotfiles-voice.env` explicitly requests **`PASEO_VOICE_TURN_DETECTION_PROVIDER=local`**, plus the required **`PASEO_LOCAL_MODELS_DIR`**. Upstream `shouldIncludeLocalProviderConfig()` does **not** count local turn detection alone when STT/TTS all use `openai`; without a local model directory (or persisted `providers.local.modelsDir`) Paseo creates no local worker and VAD remains unavailable. The adapter therefore **refuses `--apply` without an explicit absolute `--local-vad-models-dir` (or `PASEO_LOCAL_MODELS_DIR`)**, and refuses symlinked paths. Supply the resolved local-speech model directory from the installed Paseo home; do not guess or create/download model data from this tool. It continues to request `PASEO_DICTATION_STT_PROVIDER=openai`, `PASEO_VOICE_STT_PROVIDER=openai`, and `PASEO_VOICE_TTS_PROVIDER=openai` because *those* OpenAI-shaped audio endpoints point at the already-qualified **direct loopback oMLX** server. No remote turn-detection API, cloud route or replacement STT/TTS model is introduced. Setting all three providers to `local` would switch transcription and synthesis to Paseo's bundled ONNX models and is **not** this integration.
 
 **Owner-host acceptance and safe cutover (NOT RUN by this source PR):**
 
@@ -194,7 +194,7 @@ The generated **private** `dotfiles-voice.env` now explicitly requests **`PASEO_
 
 ### Gateway key
 
-Paseo must not borrow the Pi, OpenCode, Xcode or Open WebUI virtual key. The existing LiteLLM registry now owns a separate `paseo` client identity, `LITELLM_PASEO_KEY`, and canonical private key file `~/.local/share/litellm/clients/paseo.key`.
+Paseo must not borrow the Pi, OpenCode, Xcode or Open WebUI virtual key. The existing LiteLLM registry owns a separate `paseo` client identity, `LITELLM_PASEO_KEY`, and canonical private key file `~/.local/share/litellm/clients/paseo.key`.
 
 The key is **eligible for provisioning only when all gates are enabled**: `DOTFILES_RUN_LITELLM_SETUP=1`, `DOTFILES_RUN_PASEO_VOICE_SETUP=1` and `DOTFILES_USE_LITELLM_PROXY=1`, with an installed Paseo CLI. Enabling these gates may cause the existing LiteLLM provisioning flow to create a virtual key; review current remote key records and store private backups first. A generated virtual key alone does not prove that the gateway accepts `/v1/audio/transcriptions` or `/v1/audio/speech`.
 
@@ -204,7 +204,7 @@ Owner: Randy Tarampi; implementation: ChatGPT (GPT-6). Live gateway provisioning
 
 ## Metadata
 
-[Paseo upstream](https://paseo.sh/docs/metadata-generation) now documents **Manual** metadata selection using a non-empty `agents.metadataGeneration.providers` list. Only those entries are tried, and failure produces placeholders rather than a cloud/default-agent fallback. This is the contract in current upstream documentation; owner must verify the installed Paseo version behaves accordingly before deployment.
+[Paseo upstream](https://paseo.sh/docs/metadata-generation) documents **Manual** metadata selection using a non-empty `agents.metadataGeneration.providers` list. Only those entries are tried, and failure produces placeholders rather than a cloud/default-agent fallback. This is the contract in current upstream documentation; owner must verify the installed Paseo version behaves accordingly before deployment.
 
 `configure-paseo-metadata.py --preset local --dry-run` derives the effective `orchestrator` through the *same* `tier_registry.classify_models_for_preset` and `materialize_role_models` pipeline as `configure-opencode-tier.py`. It refuses unresolved placeholders, cloud providers, absent local models, a non-loopback Pi endpoint, models not advertised in Pi's private `~/.pi/agent/models.json`, and a Pi current default that disagrees with the derived model. These checks prevent silently selecting a different cloud or gateway route.
 

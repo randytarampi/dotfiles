@@ -142,7 +142,7 @@ Pi uses a fixed sherpa-onnx Whisper model under `~/.pi/models/whisper-base/`. Th
 
 ### Piper TTS
 
-Piper is currently OpenCode-only (via `@renjfk/opencode-voice`). No other tool in this repo has Piper integration. The Piper voice model is configured via `DOTFILES_PIPER_VOICE` and managed by `scripts/configure-opencode-voice.py`.
+Piper is OpenCode-only (via `@renjfk/opencode-voice`). No other tool in this repo has Piper integration. The Piper voice model is configured via `DOTFILES_PIPER_VOICE` and managed by `scripts/configure-opencode-voice.py`.
 
 ### i18n / locale
 
