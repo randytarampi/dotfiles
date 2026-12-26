@@ -202,13 +202,22 @@ VOICE_PREFERENCES = {
 
 
 def _select_voice_candidate(
-    operation, candidates, host="default", previously_selected=None
+    operation,
+    candidates,
+    host="default",
+    previously_selected=None,
+    preference=None,
 ):
-    """Select with host-specific fixture preferences and honest evidence."""
+    """Select with curated order, host fixture preferences and honest evidence."""
+    effective_preference = (
+        list(preference)
+        if preference is not None
+        else list(VOICE_PREFERENCES.get(host, {}).get(operation.value, []))
+    )
     return select(
         operation,
         candidates,
-        preference=list(VOICE_PREFERENCES.get(host, {}).get(operation.value, [])),
+        preference=effective_preference,
         previously_selected=(
             (
                 previously_selected["provider"],
@@ -1209,7 +1218,10 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
             candidates = probed
         previous = state.get("selections", {}).get(Operation.STT.value)
         selection = _select_voice_candidate(
-            Operation.STT, candidates, previously_selected=previous
+            Operation.STT,
+            candidates,
+            previously_selected=previous,
+            preference=[(provider, model) for provider, model, _ in candidates],
         )
         if selection.provider is None:
             if selection.qualification is Qualification.UNKNOWN:

@@ -1786,7 +1786,8 @@
         "--json",
         "--provider",
         "--model",
-        "--cache"
+        "--cache",
+        "--allow-empty"
       ],
       "positional_operand": {
         "shape": "routes|qualify"
