@@ -354,6 +354,29 @@ def test_apply_one_translates_explicit_canonical_id_to_served_alias(
     assert probed == ["qwen4"]
 
 
+def test_apply_one_prefers_advertised_alias_over_unserved_preference(
+    tmp_path, monkeypatch
+):
+    status = dict(_valid_status(), id="Flint-Canonical", model_alias=None)
+    probed = []
+
+    def fake_probe(model_id, timeout):
+        probed.append(model_id)
+        return True, ["completion", "tools", "thinking"], ""
+
+    monkeypatch.setattr(probe, "probe_model", fake_probe)
+    monkeypatch.setattr(probe.omlx, "advertised_alias_for", lambda _: "flint-v1")
+    assert probe._apply_one(
+        status,
+        "http://omlx",
+        tmp_path / "cache.json",
+        7,
+        120,
+        wire_model="Flint-Canonical",
+    )
+    assert probed == ["flint-v1"]
+
+
 def test_invalid_status_never_runs_inference():
     args = SimpleNamespace(apply=True, model=["bad"], all=False)
     with (

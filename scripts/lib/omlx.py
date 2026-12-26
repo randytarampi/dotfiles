@@ -254,6 +254,22 @@ def canonical_model_id(name):
     return name
 
 
+def advertised_alias_for(name):
+    """Return the served alias advertised by /v1/models for a checkpoint.
+
+    ``model_settings.json`` can list aliases the running server has not
+    published. Generated configs and explicit canonical probes must use an
+    advertised spelling instead.
+    """
+    canonical = canonical_model_id(name)
+    for model in list_omlx_models():
+        if model.get("canonical_model") == canonical:
+            alias = model.get("name")
+            if isinstance(alias, str) and alias:
+                return alias
+    return None
+
+
 def resolve_served_alias(model_ref):
     """Map a canonical or aliased model reference to the served alias.
 
