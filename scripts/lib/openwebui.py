@@ -674,6 +674,7 @@ def _qualify_candidates(
     *,
     full_probe=False,
     key_value=None,
+    credential_required=True,
     **probe_options,
 ):
     """Reuse exact route-bound evidence; probe selected stale/missing routes.
@@ -706,7 +707,7 @@ def _qualify_candidates(
         evidence = prior.get("route_evidence")
         reuse_candidate = (
             not should_probe
-            and bool(key_value)
+            and (bool(key_value) or not credential_required)
             and isinstance(evidence, dict)
             and _selection_record_fresh(prior)
         )
@@ -1424,6 +1425,7 @@ def _direct_omlx_embedding_settings(probe_routes, selection_records):
         probe_embeddings,
         full_probe=probe_routes,
         key_value=key_value,
+        credential_required=False,
     )
     if not candidates:
         return None
@@ -3021,6 +3023,11 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
     if _embedding_identity(current) != identity:
         logger.error("Refusing Open WebUI embedding write after concurrent edit")
         return {"status": "refused", "applied": False, "verified": False}
+    recorded_source = {
+        "engine": recorded_engine or identity.get("engine", ""),
+        "model": recorded.get("RAG_EMBEDDING_MODEL") or identity.get("model", ""),
+    }
+    target_identity = {"engine": "openai", "model": alias}
     recorded_url = ((projection or {}).get("route") or {}).get("url")
     live_url = (prewrite.get("openai_config") or {}).get("url")
     pending = state.get("pending_route")
@@ -3029,7 +3036,18 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         and pending.get("target_model") == alias
         and pending.get("target_url") == route_url
         and live_url == route_url
+        and identity == target_identity
     )
+    if not pending_completed and identity != recorded_source:
+        # A live source model this reconciler did not record may have written
+        # vectors in the interval. Do not let a stale approval cover it.
+        logger.error(
+            "Refusing Open WebUI embedding migration: live source %s does not "
+            "match the recorded owned source %s",
+            identity,
+            recorded_source,
+        )
+        return {"status": "refused", "applied": False, "verified": False}
     if recorded_engine == "openai":
         if live_url != recorded_url and not pending_completed:
             logger.error(
@@ -3042,7 +3060,7 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         route_mismatch = (
             recorded.get("RAG_EMBEDDING_MODEL") != alias
             or recorded_url != route_url
-            or identity != {"engine": "openai", "model": alias}
+            or identity != target_identity
             or live_url != route_url
         )
         if route_mismatch:
@@ -3061,7 +3079,7 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
                 state.get("acknowledgement"),
                 acknowledged_source,
                 recorded_dims,
-                {"engine": "openai", "model": alias},
+                target_identity,
                 EMBEDDING_OUTPUT_DIMS,
                 old_url=recorded_url,
                 new_url=route_url,
@@ -3086,9 +3104,9 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         )
         if not _embedding_acknowledges(
             state.get("acknowledgement"),
-            identity,
+            recorded_source,
             old_dims,
-            {"engine": "openai", "model": alias},
+            target_identity,
             EMBEDDING_OUTPUT_DIMS,
             new_url=route_url,
         ):
