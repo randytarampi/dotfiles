@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -197,3 +198,132 @@ def test_check_reports_stale_reference(tmp_path):
     data["presets"]["test"]["orchestrator"]["model"] = "openai/omega"
     slim.write_text(json.dumps(data), encoding="utf-8")
     assert MODULE.check(slim, docs) == 2
+
+
+def test_check_success_and_error_paths(tmp_path):
+    slim, docs = _write_fixtures(tmp_path)
+    assert MODULE.check(slim, docs) == 0
+    assert MODULE.check(tmp_path / "missing.json", docs) == 1
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text("{", encoding="utf-8")
+    assert MODULE.check(invalid, docs) == 1
+
+
+def test_registry_models_skips_non_mapping_preset():
+    assert MODULE.registry_models({"presets": {"bad": [], "also-bad": "x"}}) == set()
+
+
+def test_reference_text_skips_malformed_entries():
+    registry = {
+        "presets": {
+            "bad": ["not-a-dict"],
+            "bad-meta": {"orchestrator": {"model": "openai/alpha"}},
+            "test": {
+                "orchestrator": {"model": "openai/alpha"},
+                "nameless": {"variant": "high"},
+                "not-a-model": "string",
+            },
+        },
+        "_tiers": {
+            "bad-meta": [],
+            "test": {
+                "council": {
+                    "presets": {
+                        "test": {
+                            "alpha": {"model": "openai/alpha"},
+                            "bad": "string",
+                            "missing": {"variant": "high"},
+                        },
+                        "bad-preset": "string",
+                    }
+                },
+                "fallback": {
+                    "orchestrator": "not-a-list",
+                    "empty": [],
+                    "good": ["openai/alpha"],
+                },
+            },
+        },
+    }
+    text = MODULE.reference_text(registry)
+    assert "`openai/alpha`" in text
+    assert "| `bad-meta` | `orchestrator` | `openai/alpha` | — |" in text
+
+
+def test_tier_set_messages_reports_mismatch():
+    document = "| Tier | Providers | Best For |\n|---|---|---|\n| **other** | X | Y |\n"
+    messages = MODULE.tier_set_messages({"presets": {"test": {}}}, document)
+    assert messages
+    assert "Tier count mismatch" in messages[0]
+
+
+def test_write_reference_inserts_block_when_markers_absent(tmp_path):
+    registry = {"presets": {"test": {"orchestrator": {"model": "openai/alpha"}}}}
+    docs = tmp_path / "tiers.md"
+    docs.write_text(
+        "| Tier | Providers | Best For |\n|---|---|---|\n| **test** | OpenAI | Test |\n"
+        "\n## Next\n",
+        encoding="utf-8",
+    )
+    MODULE.write_reference(registry, docs)
+    text = docs.read_text(encoding="utf-8")
+    assert MODULE.REFERENCE_START in text
+    assert "## Next" in text
+    assert MODULE.reference_messages(registry, text) == []
+
+
+def test_main_check_write_and_error_paths(tmp_path, monkeypatch):
+    slim, docs = _write_fixtures(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["verify-tier-docs.py", "--slim", str(slim), "--docs", str(docs)],
+    )
+    assert MODULE.main() == 0
+
+    data = json.loads(slim.read_text(encoding="utf-8"))
+    data["presets"]["test"]["orchestrator"]["model"] = "openai/omega"
+    slim.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "verify-tier-docs.py",
+            "--slim",
+            str(slim),
+            "--docs",
+            str(docs),
+            "--write",
+        ],
+    )
+    assert MODULE.main() == 0
+    assert (
+        MODULE.reference_messages(json.loads(slim.read_text()), docs.read_text()) == []
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "verify-tier-docs.py",
+            "--slim",
+            str(tmp_path / "missing.json"),
+            "--docs",
+            str(docs),
+            "--write",
+        ],
+    )
+    assert MODULE.main() == 1
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "verify-tier-docs.py",
+            "--slim",
+            str(slim),
+            "--docs",
+            str(tmp_path / "missing-dir" / "tiers.md"),
+            "--write",
+        ],
+    )
+    assert MODULE.main() == 1
