@@ -172,7 +172,7 @@ def validate_persisted_routes(config, selections, endpoint, key, voice):
                 )
 
 
-def write_new(path, content):
+def write_new(path, content, *, no_backup=False):
     directory = path.parent
     if any(part.is_symlink() for part in (path, *path.parents)):
         raise ValueError("refusing symlink in Paseo speech path")
@@ -188,14 +188,15 @@ def write_new(path, content):
             current = ""
         if current == content:
             return
-        backup = path.with_suffix(path.suffix + ".bak")
-        fd, temp_name = tempfile.mkstemp(
-            dir=directory, prefix=".voice-backup.", text=True
-        )
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(current)
-        os.chmod(temp_name, 0o600)
-        os.replace(temp_name, backup)
+        if not no_backup:
+            backup = path.with_suffix(path.suffix + ".bak")
+            fd, temp_name = tempfile.mkstemp(
+                dir=directory, prefix=".voice-backup.", text=True
+            )
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(current)
+            os.chmod(temp_name, 0o600)
+            os.replace(temp_name, backup)
     fd, temp_name = tempfile.mkstemp(dir=directory, prefix=".voice.", text=True)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(content)
@@ -205,7 +206,7 @@ def write_new(path, content):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    add_common_args(parser)
+    add_common_args(parser, no_backup=True)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--probe-routes", action="store_true")
     parser.add_argument("--stt-model")
@@ -338,6 +339,7 @@ def main(argv=None):
         write_new(
             settings_path(),
             render(selection, endpoint, key, args.voice, local_vad_models_dir),
+            no_backup=args.no_backup,
         )
         print("Private speech adapter written; inspect daemon env inheritance")
         return 0

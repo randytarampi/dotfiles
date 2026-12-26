@@ -101,6 +101,17 @@ def test_existing_private_adapter_is_replaced_with_backup(tmp_path):
     assert backup.stat().st_mode & 0o777 == 0o600
 
 
+def test_existing_private_adapter_can_skip_backup(tmp_path):
+    path = tmp_path / "dotfiles-voice.env"
+    original = "# Managed Paseo speech adapter (owner-only)\n"
+    path.write_text(original, encoding="utf-8")
+    path.chmod(0o600)
+    updated = original + "PASEO_VOICE_TURN_DETECTION_PROVIDER=local\n"
+    voice.write_new(path, updated, no_backup=True)
+    assert path.read_text(encoding="utf-8") == updated
+    assert not path.with_suffix(path.suffix + ".bak").exists()
+
+
 @pytest.mark.parametrize(
     "value",
     [None, "", "relative/path", "https://example.org/models", "/tmp/models\nBAD=1"],
