@@ -139,7 +139,11 @@ LOCAL_MODALITY_PREFERENCES = {
 # case-insensitively on the trailing path segment so both an alias
 # (``qwen3-asr``) and a canonical checkpoint id (``Qwen3-ASR-1.7B-8bit``) match.
 LOCAL_MODALITY_PREDECESSORS = {
-    "cohere-transcribe": ("qwen3-asr", "Qwen3-ASR-1.7B-8bit"),
+    # ``qwen3-asr`` is a distinct checkpoint and stays published as the STT
+    # fallback; only its canonical spelling is suppressed while Cohere is
+    # served. Removing the fallback on catalogue presence alone would strand
+    # clients when Cohere is listed but fails qualification.
+    "cohere-transcribe": ("Qwen3-ASR-1.7B-8bit",),
     "jina-reranker": ("jina-reranker-v3-mlx",),
     "qwen3-tts": ("qwen3-tts-12hz", "Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit"),
 }

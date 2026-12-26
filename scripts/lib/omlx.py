@@ -244,10 +244,14 @@ def canonical_model_id(name):
     if not isinstance(name, str) or not name:
         return name
     entry = _status_index().get(name)
-    if not entry:
-        return name
-    canonical = entry.get("id")
-    return canonical if isinstance(canonical, str) and canonical else name
+    if entry:
+        canonical = entry.get("id")
+        if isinstance(canonical, str) and canonical:
+            return canonical
+    for canonical, aliases in _model_settings_alias_entries().items():
+        if name == canonical or name in aliases:
+            return canonical
+    return name
 
 
 def resolve_served_alias(model_ref):
@@ -408,7 +412,8 @@ def list_omlx_models(strict=False):
             models.append(
                 {
                     "name": (
-                        configured_aliases.get(entry["id"])
+                        configured_aliases.get(canonical)
+                        or configured_aliases.get(entry["id"])
                         or status.get("model_alias")
                         or merged.get("model_alias")
                         or entry["id"]
@@ -421,7 +426,8 @@ def list_omlx_models(strict=False):
                     # references. ``discovery_source`` records where the record
                     # came from without colliding with unrelated "source" keys.
                     "model_alias": (
-                        configured_aliases.get(entry["id"])
+                        configured_aliases.get(canonical)
+                        or configured_aliases.get(entry["id"])
                         or status.get("model_alias")
                         or merged.get("model_alias")
                         or entry["id"]

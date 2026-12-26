@@ -1353,12 +1353,13 @@ def _modality_endpoint_entries(provider, base_url, key_env, environ):
 def _suppress_modality_predecessors(entries):
     """Drop a curated predecessor once its replacement alias is served.
 
-    Alias-first publication is not additive: when oMLX serves both
-    ``cohere-transcribe`` and the older ``qwen3-asr`` checkpoint (or both
-    ``jina-reranker`` and ``jina-reranker-v3-mlx``), the catalogue must expose
-    the curated choice only, so selection cannot silently drift back to the
-    predecessor. Suppression is conditional on the replacement actually being
-    present, which keeps an outage from removing the last usable model.
+    Alias-first publication drops duplicate spellings of one checkpoint and
+    avoids silently drifting back to a curated predecessor. Distinct
+    checkpoints stay published as fallbacks: ``cohere-transcribe`` remains the
+    preferred STT route, while ``qwen3-asr`` stays available when Cohere is
+    listed but fails qualification. Suppression is conditional on the
+    replacement actually being present, which keeps an outage from removing the
+    last usable model.
     """
     suppressed = preferred_modality_replacements(
         available_names=[item["model_name"] for item in entries]
