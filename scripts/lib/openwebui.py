@@ -3021,11 +3021,17 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
     if _embedding_identity(current) != identity:
         logger.error("Refusing Open WebUI embedding write after concurrent edit")
         return {"status": "refused", "applied": False, "verified": False}
+    recorded_url = ((projection or {}).get("route") or {}).get("url")
+    live_url = (prewrite.get("openai_config") or {}).get("url")
+    pending = state.get("pending_route")
+    pending_completed = bool(
+        isinstance(pending, dict)
+        and pending.get("target_model") == alias
+        and pending.get("target_url") == route_url
+        and live_url == route_url
+    )
     if recorded_engine == "openai":
-        route_record = (projection or {}).get("route") or {}
-        recorded_url = route_record.get("url")
-        live_url = (prewrite.get("openai_config") or {}).get("url")
-        if live_url != recorded_url:
+        if live_url != recorded_url and not pending_completed:
             logger.error(
                 "Refusing Open WebUI embedding route migration: live route %s "
                 "does not match the recorded owned route %s",
@@ -3044,10 +3050,16 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
             # gateway/direct URL change) only through an explicit
             # acknowledgement covering the OLD and NEW identities. This keeps
             # unrelated concurrent edits refused while allowing a deliberate
-            # managed-route migration.
+            # managed-route migration. On a retry after an interrupted write,
+            # the live identity may already be the new one; the acknowledgement
+            # still names the recorded owned identity as its source.
+            acknowledged_source = {
+                "engine": recorded_engine,
+                "model": recorded.get("RAG_EMBEDDING_MODEL", ""),
+            }
             if not _embedding_acknowledges(
                 state.get("acknowledgement"),
-                identity,
+                acknowledged_source,
                 recorded_dims,
                 {"engine": "openai", "model": alias},
                 EMBEDDING_OUTPUT_DIMS,
@@ -3057,7 +3069,7 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
                 logger.error(
                     "Refusing Open WebUI embedding route migration from %s to %s "
                     "without an acknowledgement matching the old and new route",
-                    identity.get("model"),
+                    acknowledged_source.get("model"),
                     alias,
                 )
                 return {"status": "refused", "applied": False, "verified": False}
@@ -3111,12 +3123,13 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
             EMBEDDING_OUTPUT_DIMS,
         )
         return {"status": "refused", "applied": False, "verified": False}
-    if (
+    no_op = (
         recorded_engine == "openai"
         and prewrite.get("RAG_EMBEDDING_MODEL") == alias
         and (prewrite.get("openai_config") or {}).get("url") == route_url
         and (prewrite.get("openai_config") or {}).get("key") == key_value
-    ):
+    )
+    if no_op and not pending_completed:
         # Already-managed route with a matching effective configuration: no-op.
         # The comparison uses the resolved credential, so a keyless direct
         # oMLX route compares against the same ``none`` placeholder it wrote.
@@ -3144,7 +3157,21 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         # passes through so replacement-style server stores keep it and the
         # reverse transition's prewrite checks stay truthful.
         candidate["ollama_config"] = copy.deepcopy(prewrite["ollama_config"])
-    client.update_embedding_config(candidate)
+    # Record the intended destination before the live write. If the process is
+    # interrupted after Open WebUI accepts the new route, the next run can
+    # recognize its own completed write instead of refusing the live URL as an
+    # unrelated edit. This does not assert vector provenance; the existing
+    # acknowledgement still governs any representation change.
+    if not no_op:
+        pending_state = dict(state)
+        pending_state["pending_route"] = {
+            "source_model": identity.get("model"),
+            "source_url": recorded_url,
+            "target_model": alias,
+            "target_url": route_url,
+        }
+        _write_embedding_state(pending_state)
+        client.update_embedding_config(candidate)
     try:
         _verify_embedding_readback(client, candidate)
     except OpenWebUIError as failure:

@@ -2620,6 +2620,58 @@ def test_direct_omlx_bare_alias_route_migration_is_allowed(monkeypatch, tmp_path
     assert client.config["RAG_EMBEDDING_MODEL"] == new
 
 
+def test_interrupted_route_migration_recognizes_pending_target(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        openwebui,
+        "_embedding_state_path",
+        lambda: str(tmp_path / "managed-embedding.json"),
+    )
+    old = "ollama/embeddinggemma-2:740m-mxfp8"
+    new = openwebui.EMBEDDING_OMLX_MODEL
+    route = "http://127.0.0.1:11427/v1"
+    current = _embedding_config("openai", new)
+    current["openai_config"] = {"url": route, "key": "none"}
+    client = _EmbeddingClient(current)
+    state = {
+        "projection": {
+            "owned": {"RAG_EMBEDDING_ENGINE": "openai", "RAG_EMBEDDING_MODEL": old},
+            "output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "route": {"engine": "openai", "url": route},
+        },
+        "pending_route": {
+            "source_model": old,
+            "source_url": route,
+            "target_model": new,
+            "target_url": route,
+        },
+        "acknowledgement": {
+            "previous_engine": "openai",
+            "previous_model": old,
+            "previous_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "previous_url": route,
+            "new_engine": "openai",
+            "new_model": new,
+            "new_output_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+            "new_url": route,
+            "acknowledged_at": "operator-confirmed-direct-route",
+        },
+    }
+    wanted = {
+        "RAG_EMBEDDING_ENGINE": "openai",
+        "RAG_EMBEDDING_MODEL": new,
+        "openai_config": {"url": route},
+        "_key_reference": "OMLX_API_KEY",
+        "_credential_required": False,
+        "_served_dims": openwebui.EMBEDDING_OUTPUT_DIMS,
+    }
+    result = openwebui._reconcile_embedding_gateway(
+        client, state, current, wanted, logging.getLogger("test")
+    )
+    assert result["status"] == "verified"
+    assert client.writes == 0
+    assert "pending_route" not in openwebui._read_embedding_state()
+
+
 def test_gateway_route_migration_without_acknowledgement_is_refused(
     monkeypatch, tmp_path
 ):
