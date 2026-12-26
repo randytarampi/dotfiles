@@ -38,6 +38,27 @@ def test_generated_profiles_include_canonical_method_and_all_references(generato
             assert reference in outputs[target]
 
 
+def test_code_ready_and_final_merge_ready_are_distinct(generator):
+    outputs = generator.generated()
+    for key in (
+        generator.COMPACT,
+        generator.PROMPT,
+        generator.GITHUB,
+        generator.OPENCODE,
+    ):
+        review = outputs[key]
+        assert "code-review verdict" in review.lower()
+        assert (
+            "final merge readiness" in review.lower()
+            or "final merge-readiness" in review.lower()
+        )
+        assert "required" in review.lower() and "pending" in review.lower()
+    engineering = (generator.REFERENCES / "engineering.md").read_text()
+    assert "UNKNOWN" in engineering
+    assert "A **failed** decision-relevant check" in engineering
+    assert "the authenticated trusted publisher" in engineering
+
+
 def test_missing_canonical_method_marker_is_rejected(generator, tmp_path, monkeypatch):
     source = tmp_path / "SKILL.md"
     source.write_text("# Not a review method\n")
