@@ -150,14 +150,13 @@ The reconciler owns only `RAG_EMBEDDING_ENGINE` and `RAG_EMBEDDING_MODEL`, plus 
 
 Changing from the built-in MiniLM model (384 dimensions) to any 768-dimension embedding route changes the vector representation. The gateway prefers `omlx/embeddinggemma-2`; the direct oMLX route uses the bare `embeddinggemma-2` alias; namespaced Ollama aliases are the explicit gateway fallback. The reconciler refuses the migration until an operator has used Open WebUI's own data-management paths to reset/re-embed the vector store and, where needed, reindex knowledge files. Dotfiles never calls reset or reindex operations; determine the sequence for the installed version and confirm the resulting store before consenting.
 
-After the operator action, edit the acknowledgement in the state file. The `projection` (if present) is reconciler-owned; the operator-maintained sibling `acknowledgement` is the explicit consent affordance. The acknowledgement is validated against the transition the reconciler will perform: `previous_*` fields must equal the live identity observed at apply time and `new_*` must equal the reconciler's target. Under proxy mode the target is the gateway route (`engine: openai`, canonical namespaced alias `ollama/<model>`), and a legacy acknowledgement without `new_engine` cannot authorize a gateway switch:
+After the operator action, edit the acknowledgement in the state file. The `projection` (if present) is reconciler-owned; the operator-maintained sibling `acknowledgement` is the explicit consent affordance. The acknowledgement is validated against the transition the reconciler will perform: `previous_*` fields must equal the live identity observed at apply time and `new_*` must equal the reconciler's target. Under proxy mode the target is the gateway route (`engine: openai`, preferred `omlx/embeddinggemma-2`, namespaced Ollama aliases as fallback), and a legacy acknowledgement without `new_engine` cannot authorize a gateway switch:
 
 ```json
 {
   "acknowledgement": {
     "previous_engine": "ollama",
     "previous_model": "embeddinggemma-2:740m-mxfp8",
-    "previous_url": "http://127.0.0.1:11434",
     "new_engine": "openai",
     "new_model": "omlx/embeddinggemma-2",
     "new_output_dims": 768,
@@ -167,7 +166,7 @@ After the operator action, edit the acknowledgement in the state file. The `proj
 }
 ```
 
-`previous_output_dims` must equal the dimensions the reconciler derives: 384 while the built-in MiniLM default is still live, the recorded projection's baseline when a projection exists, or omitted (`null`) once the operator has migrated the identity through WebUI's own paths with no projection recorded. A managed OpenAI-compatible route migration is bound to both route URLs: the acknowledgement must include `previous_url` and `new_url`, and the live `openai_config.url` must still equal the recorded owned route before the write. Use the exact selected alias and URL reported by the installed client: the gateway prefers `omlx/embeddinggemma-2`, while a direct oMLX route uses bare `embeddinggemma-2`. A route migration without those fields is refused as a legacy acknowledgement.
+`previous_output_dims` must equal the dimensions the reconciler derives: 384 while the built-in MiniLM default is still live, the recorded projection's baseline when a projection exists, or omitted (`null`) once the operator has migrated the identity through WebUI's own paths with no projection recorded. For a first switch with no recorded managed route, omit `previous_url`. For an already-managed OpenAI-compatible route migration, the acknowledgement must include both `previous_url` and `new_url`, and the live `openai_config.url` must still equal the recorded owned route before the write. Use the exact selected alias and URL reported by the installed client: the gateway prefers `omlx/embeddinggemma-2`, while a direct oMLX route uses bare `embeddinggemma-2`. A route migration without the required URL fields is refused as a legacy acknowledgement.
 
 Before the live write, the reconciler records a private `pending_route` marker; if the process is interrupted after Open WebUI accepts the target, a retry recognizes its own completed route and finalizes the ledger without rewriting the live settings. The marker does not assert vector provenance, so the representation acknowledgement still governs any migration. Dimensions are captured when the projection is recorded; mismatch between the acknowledgement and current model identity or dimensions blocks the switch. Gate-off restores the pre-switch engine/model and any recorded Ollama URL, then clears only this projection; it never touches vector data. Rollback from Ollama embeddings is also a dimension-changing data migration and requires the same reset/re-embed and reverse acknowledgement. Reads use `GET /api/v1/retrieval/embedding`; writes use `POST /api/v1/retrieval/embedding/update`.
 
