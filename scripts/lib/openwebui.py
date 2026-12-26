@@ -3019,11 +3019,21 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
         return {"status": "refused", "applied": False, "verified": False}
     if recorded_engine == "openai":
         route_record = (projection or {}).get("route") or {}
+        recorded_url = route_record.get("url")
+        live_url = (prewrite.get("openai_config") or {}).get("url")
+        if live_url != recorded_url:
+            logger.error(
+                "Refusing Open WebUI embedding route migration: live route %s "
+                "does not match the recorded owned route %s",
+                live_url or "<unset>",
+                recorded_url or "<unset>",
+            )
+            return {"status": "refused", "applied": False, "verified": False}
         route_mismatch = (
             recorded.get("RAG_EMBEDDING_MODEL") != alias
-            or route_record.get("url") != route_url
+            or recorded_url != route_url
             or identity != {"engine": "openai", "model": alias}
-            or (prewrite.get("openai_config") or {}).get("url") != route_url
+            or live_url != route_url
         )
         if route_mismatch:
             # An already-managed OpenAI route may move to a new alias (or a
@@ -3037,6 +3047,8 @@ def _reconcile_embedding_gateway(client, state, current, wanted, logger):
                 recorded_dims,
                 {"engine": "openai", "model": alias},
                 EMBEDDING_OUTPUT_DIMS,
+                old_url=recorded_url,
+                new_url=route_url,
             ):
                 logger.error(
                     "Refusing Open WebUI embedding route migration from %s to %s "
@@ -3406,7 +3418,9 @@ def _reconcile_embedding(client, current, wanted):
     return {"status": "noop", "applied": False, "verified": False}
 
 
-def _embedding_acknowledges(acknowledgement, old, old_dims, new, new_dims):
+def _embedding_acknowledges(
+    acknowledgement, old, old_dims, new, new_dims, *, old_url=None, new_url=None
+):
     if not isinstance(acknowledgement, dict):
         return False
     expected = {
@@ -3416,6 +3430,12 @@ def _embedding_acknowledges(acknowledgement, old, old_dims, new, new_dims):
         "new_model": new["model"],
         "new_output_dims": new_dims,
     }
+    if old_url is not None or new_url is not None:
+        # A managed OpenAI-compatible route migration is bound to both URLs:
+        # equal dimensions do not prove that the index belongs to the new
+        # backend, and a stale approval must not authorize a later URL edit.
+        expected["previous_url"] = old_url
+        expected["new_url"] = new_url
     new_engine = new.get("engine", "ollama")
     if "new_engine" in acknowledgement:
         # Engine-aware transitions (e.g. the R6.7 gateway route) carry the new

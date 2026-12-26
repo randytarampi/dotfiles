@@ -325,9 +325,14 @@ def test_modality_predecessor_is_suppressed_only_while_replacement_is_served():
         item["model_name"]
         for item in litellm_config._suppress_modality_predecessors(entries)
     ]
-    # cohere-transcribe is served, so both ASR predecessors go; jina-reranker is
-    # not served here, so its predecessor legitimately stays published.
-    assert kept == ["omlx/cohere-transcribe", "omlx/jina-reranker-v3-mlx"]
+    # cohere-transcribe is served, so the canonical ASR spelling is dropped;
+    # the distinct qwen3-asr checkpoint stays as the STT fallback. jina-reranker
+    # is not served here, so its predecessor legitimately stays published.
+    assert kept == [
+        "omlx/cohere-transcribe",
+        "omlx/qwen3-asr",
+        "omlx/jina-reranker-v3-mlx",
+    ]
 
 
 def test_modality_predecessor_suppression_keeps_the_last_resort():
