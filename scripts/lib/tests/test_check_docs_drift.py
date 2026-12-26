@@ -95,6 +95,8 @@ def test_retired_doc_successor_mapping_is_exact():
             "docs/model-updates.md",
             "local-utility-and-decision-model-qualification",
         ),
+        "docs/modernization-roadmap.md": ("docs/history.md", "retired-documents"),
+        "docs/delivery-ledger-2026-11.md": ("docs/history.md", "retired-documents"),
     }
 
 
@@ -144,6 +146,63 @@ def test_valid_immutable_historical_link_passes(tmp_path):
         + "/docs/multiplexer.md)\n"
     )
     assert module.check_documentation(tmp_path, roots=(tmp_path / "README.md",)) == []
+
+
+@pytest.mark.parametrize(
+    "retired",
+    ("docs/modernization-roadmap.md", "docs/delivery-ledger-2026-11.md"),
+)
+def test_retired_history_path_rejects_mutable_main_link(tmp_path, retired):
+    module = load_script()
+    (tmp_path / "README.md").write_text(
+        "[history](https://github.com/randytarampi/dotfiles/blob/main/"
+        + retired
+        + ")\n"
+    )
+    errors = module.check_documentation(tmp_path, roots=(tmp_path / "README.md",))
+    assert any("must use an immutable 40-hex SHA" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    "retired",
+    ("docs/modernization-roadmap.md", "docs/delivery-ledger-2026-11.md"),
+)
+def test_retired_history_path_rejects_relative_link(tmp_path, retired):
+    module = load_script()
+    (tmp_path / "README.md").write_text("[history](" + retired + ")\n")
+    errors = module.check_documentation(tmp_path, roots=(tmp_path / "README.md",))
+    assert any("retired path reintroduced" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    "retired",
+    ("docs/modernization-roadmap.md", "docs/delivery-ledger-2026-11.md"),
+)
+def test_retired_history_path_accepts_immutable_link(tmp_path, retired):
+    module = load_script()
+    (tmp_path / "README.md").write_text(
+        "[history](https://github.com/randytarampi/dotfiles/blob/"
+        + "a" * 40
+        + "/"
+        + retired
+        + ")\n"
+    )
+    assert module.check_documentation(tmp_path, roots=(tmp_path / "README.md",)) == []
+
+
+@pytest.mark.parametrize(
+    "retired",
+    ("docs/modernization-roadmap.md", "docs/delivery-ledger-2026-11.md"),
+)
+def test_retired_history_file_must_remain_absent(tmp_path, retired):
+    module = load_script()
+    (tmp_path / "AGENTS.md").write_text("", encoding="utf-8")
+    (tmp_path / "README.md").write_text("", encoding="utf-8")
+    path = tmp_path / retired
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# Reintroduced\n", encoding="utf-8")
+    errors = module.check_documentation(tmp_path)
+    assert any("retired document must remain absent" in error for error in errors)
 
 
 def test_document_anchors_ignore_fenced_pseudo_headings(tmp_path):
