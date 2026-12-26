@@ -150,7 +150,10 @@ def model_status(model, origin, api_key, timeout, status_fn=None):
                 entry
                 for entry in entries
                 if isinstance(entry, dict)
-                and model in (entry.get("id"), entry.get("model_alias"))
+                and (
+                    model in (entry.get("id"), entry.get("model_alias"))
+                    or omlx.is_served_alias_of(model, entry.get("id"))
+                )
             ),
             None,
         )

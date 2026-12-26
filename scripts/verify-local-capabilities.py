@@ -312,14 +312,16 @@ def _preview_one(status, origin, cache_path):
 
 
 def _probe_wire_model(status, explicit=None):
-    """Pick the served alias the probe should request."""
+    """Pick the served alias the probe should request.
+
+    An explicit alias is respected; an explicit canonical id is translated to
+    the served alias because oMLX may reject the checkpoint id on its own.
+    """
     model_id = status["id"]
-    return (
-        explicit
-        or status.get("model_alias")
-        or omlx.served_alias_for(model_id)
-        or model_id
-    )
+    served = status.get("model_alias") or omlx.served_alias_for(model_id)
+    if explicit and explicit != model_id:
+        return explicit
+    return served or explicit or model_id
 
 
 def _probe_attempts(wire_model, timeout, attempts):

@@ -332,6 +332,28 @@ def test_apply_one_probes_the_selected_alias_when_status_omits_it(
     assert probed == ["qwen4"]
 
 
+def test_apply_one_translates_explicit_canonical_id_to_served_alias(
+    tmp_path, monkeypatch
+):
+    status = dict(_valid_status(), id="Qwen4-35B-A3B-oQ4h-mtp", model_alias="qwen4")
+    probed = []
+
+    def fake_probe(model_id, timeout):
+        probed.append(model_id)
+        return True, ["completion", "tools", "thinking"], ""
+
+    monkeypatch.setattr(probe, "probe_model", fake_probe)
+    assert probe._apply_one(
+        status,
+        "http://omlx",
+        tmp_path / "cache.json",
+        7,
+        120,
+        wire_model="Qwen4-35B-A3B-oQ4h-mtp",
+    )
+    assert probed == ["qwen4"]
+
+
 def test_invalid_status_never_runs_inference():
     args = SimpleNamespace(apply=True, model=["bad"], all=False)
     with (

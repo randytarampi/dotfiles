@@ -113,6 +113,19 @@ def is_ollama_decision_model_name(model_name):
 # flag) because discovery order changes whenever a model directory is
 # unmounted. A name earlier in the list wins even when a later, still-served
 # model is pinned.
+# Owner-selected chat aliases. oMLX stores ``additional_aliases`` in admin
+# order, which is not the curated contract: for example the Flint checkpoint
+# lists ``flint-v1`` before the shorter ``flint`` alias. Keep the named aliases
+# stable when the owner reorders or adds aliases.
+LOCAL_ALIAS_PREFERENCES = (
+    "flint",
+    "qwen4",
+    "lfm3-omni",
+    "mellum-2-thinking",
+    "mistral-5-nano",
+)
+
+
 LOCAL_MODALITY_PREFERENCES = {
     "audio_stt": ("cohere-transcribe", "qwen3-asr", "whisper", "parakeet"),
     "audio_tts": ("qwen3-tts", "chatterbox", "macos-say"),

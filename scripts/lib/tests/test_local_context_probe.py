@@ -363,6 +363,37 @@ def test_model_status_accepts_a_served_alias_without_status_alias(
     )[1]
 
 
+def test_model_status_get_lookup_accepts_settings_alias(tmp_path, monkeypatch):
+    settings = tmp_path / "model_settings.json"
+    settings.write_text(
+        '{"models": {"Qwen4-35B-A3B-oQ4h-mtp": '
+        '{"additional_aliases": ["qwen4", "qwen4-35b-a3b"]}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OMLX_MODEL_SETTINGS_PATH", str(settings))
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+    omlx._MODEL_ALIAS_CACHE["aliases"] = {}
+    omlx._STATUS_CACHE.clear()
+    monkeypatch.setattr(
+        probe,
+        "_get_json",
+        lambda *args, **kwargs: {
+            "models": [
+                {
+                    "id": "Qwen4-35B-A3B-oQ4h-mtp",
+                    "model_alias": None,
+                    "model_type": "vlm",
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(probe.local_capabilities, "fingerprint", lambda *_: "abc")
+    status, error = probe.model_status("qwen4", "http://127.0.0.1:1/v1", None, 5)
+    assert error is None
+    assert status["id"] == "Qwen4-35B-A3B-oQ4h-mtp"
+
+
 def test_model_status_rejects_id_type_and_fingerprint_mismatches(monkeypatch):
     status = {"id": "Qwen4", "model_type": "llm"}
 
