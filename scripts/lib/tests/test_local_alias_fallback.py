@@ -335,6 +335,18 @@ def test_modality_predecessor_is_suppressed_only_while_replacement_is_served():
     ]
 
 
+def test_cohere_keeps_canonical_qwen_asr_when_alias_is_absent():
+    entries = [
+        {"model_name": "omlx/cohere-transcribe"},
+        {"model_name": "omlx/Qwen3-ASR-1.7B-8bit"},
+    ]
+    kept = [
+        item["model_name"]
+        for item in litellm_config._suppress_modality_predecessors(entries)
+    ]
+    assert kept == ["omlx/cohere-transcribe", "omlx/Qwen3-ASR-1.7B-8bit"]
+
+
 def test_modality_predecessor_suppression_keeps_the_last_resort():
     entries = [{"model_name": "omlx/jina-reranker-v3-mlx"}]
     kept = [

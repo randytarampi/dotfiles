@@ -382,8 +382,8 @@ def list_omlx_models(strict=False):
             for canonical, aliases in _model_settings_alias_entries().items()
             for alias in aliases
         }
-        models = []
-        seen_canonicals = set()
+        records = []
+        advertised = {}
         for entry in entries:
             if not isinstance(entry, dict) or not entry.get("id"):
                 continue
@@ -406,18 +406,25 @@ def list_omlx_models(strict=False):
                 or merged.get("id")
                 or entry["id"]
             )
+            records.append((entry, merged, canonical))
+            advertised.setdefault(canonical, []).append(entry["id"])
+
+        models = []
+        seen_canonicals = set()
+        for entry, merged, canonical in records:
             if canonical in seen_canonicals:
                 continue
             seen_canonicals.add(canonical)
+            # Prefer the owner alias only when /v1/models actually advertises
+            # it for this checkpoint. Settings may list an alias that the
+            # running server has not loaded or published; emitting it would
+            # put a dead primary into generated configurations.
+            aliases = advertised.get(canonical) or [entry["id"]]
+            preferred = configured_aliases.get(canonical)
+            name = preferred if preferred in aliases else aliases[0]
             models.append(
                 {
-                    "name": (
-                        configured_aliases.get(canonical)
-                        or configured_aliases.get(entry["id"])
-                        or status.get("model_alias")
-                        or merged.get("model_alias")
-                        or entry["id"]
-                    ),
+                    "name": name,
                     "size_gb": round((merged.get("estimated_size") or 0) / 1e9, 2),
                     "provider": "omlx",
                     # Alias-first identity: the served id IS the alias when the
@@ -425,22 +432,16 @@ def list_omlx_models(strict=False):
                     # upstream checkpoint reachable for dedupe and legacy
                     # references. ``discovery_source`` records where the record
                     # came from without colliding with unrelated "source" keys.
-                    "model_alias": (
-                        configured_aliases.get(canonical)
-                        or configured_aliases.get(entry["id"])
-                        or status.get("model_alias")
-                        or merged.get("model_alias")
-                        or entry["id"]
-                    ),
+                    "model_alias": name,
                     "canonical_model": canonical,
                     "model_path": merged.get("model_path"),
                     "discovery_source": "omlx",
-                    "model_type": merged.get("model_type") or model_type,
+                    "model_type": merged.get("model_type"),
                     # Sorted list (not set): model dicts cross process
                     # boundaries as JSON (configure-jetbrains-ai.py wrapper)
                     # and sets are not JSON-serializable.
                     "capabilities": sorted(map_omlx_capabilities(merged)),
-                    "primary_category": effective_type,
+                    "primary_category": merged.get("model_type"),
                     "pinned": merged.get("pinned") is True,
                     "is_favorite": merged.get("is_favorite") is True,
                     "loaded": merged.get("loaded") is True,

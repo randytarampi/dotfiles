@@ -138,6 +138,14 @@ LOCAL_MODALITY_PREFERENCES = {
 # predecessor is no longer published or selected. Keys and values are compared
 # case-insensitively on the trailing path segment so both an alias
 # (``qwen3-asr``) and a canonical checkpoint id (``Qwen3-ASR-1.7B-8bit``) match.
+# A distinct fallback checkpoint may share a replacement's modality. Keep the
+# fallback checkpoint itself published; only a duplicate spelling is suppressed,
+# and only when the fallback alias is also present.
+LOCAL_MODALITY_FALLBACK_ALIASES = {
+    "cohere-transcribe": "qwen3-asr",
+}
+
+
 LOCAL_MODALITY_PREDECESSORS = {
     # ``qwen3-asr`` is a distinct checkpoint and stays published as the STT
     # fallback; only its canonical spelling is suppressed while Cohere is
@@ -211,6 +219,11 @@ def preferred_modality_replacements(available_names=()):
     suppressed = {}
     for replacement, predecessors in LOCAL_MODALITY_PREDECESSORS.items():
         if replacement.lower() not in present:
+            continue
+        fallback = LOCAL_MODALITY_FALLBACK_ALIASES.get(replacement)
+        if fallback and fallback.lower() not in present:
+            # Without the served fallback alias, the canonical spelling is the
+            # only remaining STT alternative; do not remove it.
             continue
         for predecessor in predecessors:
             suppressed[predecessor.lower()] = replacement

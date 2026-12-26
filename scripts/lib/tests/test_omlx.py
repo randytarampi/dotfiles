@@ -294,9 +294,9 @@ def test_list_omlx_models_prefers_alias_before_deduplicating(tmp_path, monkeypat
     omlx._STATUS_CACHE.clear()
     models_payload = {
         "data": [
-            {"id": "flint-v1.1-UD-Q4_K_XL", "model_type": "llm"},
             {"id": "flint-v1", "model_type": "llm"},
             {"id": "flint", "model_type": "llm"},
+            {"id": "flint-v1.1", "model_type": "llm"},
         ]
     }
     status_payload = {
@@ -311,6 +311,36 @@ def test_list_omlx_models_prefers_alias_before_deduplicating(tmp_path, monkeypat
     with patch.object(omlx, "_get_json", side_effect=[models_payload, status_payload]):
         models = omlx.list_omlx_models()
     assert [model["name"] for model in models] == ["flint"]
+    assert models[0]["canonical_model"] == "flint-v1.1-UD-Q4_K_XL"
+
+
+def test_list_omlx_models_falls_back_when_preferred_alias_is_not_advertised(
+    tmp_path, monkeypatch
+):
+    settings = tmp_path / "model_settings.json"
+    settings.write_text(
+        '{"models": {"flint-v1.1-UD-Q4_K_XL": '
+        '{"additional_aliases": ["flint-v1", "flint"]}}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("OMLX_MODEL_SETTINGS_PATH", str(settings))
+    omlx._MODEL_ALIAS_CACHE["stamp"] = None
+    omlx._MODEL_ALIAS_CACHE["mapping"] = {}
+    omlx._MODEL_ALIAS_CACHE["aliases"] = {}
+    omlx._STATUS_CACHE.clear()
+    models_payload = {"data": [{"id": "flint-v1", "model_type": "llm"}]}
+    status_payload = {
+        "models": [
+            {
+                "id": "flint-v1.1-UD-Q4_K_XL",
+                "model_alias": None,
+                "model_type": "llm",
+            }
+        ]
+    }
+    with patch.object(omlx, "_get_json", side_effect=[models_payload, status_payload]):
+        models = omlx.list_omlx_models()
+    assert [model["name"] for model in models] == ["flint-v1"]
     assert models[0]["canonical_model"] == "flint-v1.1-UD-Q4_K_XL"
 
 
