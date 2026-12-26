@@ -1,6 +1,6 @@
 # Strict-free outbound interception inventory
 
-**Inventory version: 1.0.0 (2026-11-11).** This is a read-only, host-specific snapshot of installed producer/configuration surfaces. It describes hookability, not account eligibility, request-time enforcement or verified no-spend behaviour. Anything without a proven hook at the final send boundary is **NOT ENFORCEABLE** and must not inherit a strict-free badge. Re-run the documented inspection after client/plugin/config upgrades.
+**Inventory version 1.0.0.** The machine-readable `observed_at` field records the host snapshot date. This is a read-only, host-specific snapshot of installed producer/configuration surfaces. It describes hookability, not account eligibility, request-time enforcement or verified no-spend behaviour. Anything without a proven hook at the final send boundary is **NOT ENFORCEABLE** and must not inherit a strict-free badge. Re-run the documented inspection after client/plugin/config upgrades.
 
 The matrix records exact installed paths and relevant keys. Hookability means an installed, synchronous hook immediately before network dispatch that can deny the request; ordinary session, tool or lifecycle hooks do not qualify. A gateway is a centralized chokepoint only for traffic actually routed through it. It does not intercept client-native endpoints or OAuth-backed direct provider routes.
 
