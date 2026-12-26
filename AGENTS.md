@@ -26,6 +26,8 @@ Credit substantive work by humans **and** AI agents at the point of delivery. Do
 
 **Markdown prose is soft-wrapped.** Keep each ordinary paragraph or list-item sentence on one physical source line instead of inserting newlines at a column limit; let the editor wrap visually. Preserve deliberate hard breaks and structural lines (headings, lists, blockquotes, tables, fenced/indented code and front matter). See [Markdown layout](docs/conventions.md#markdown-layout).
 
+**Living guides and dated evidence.** Component guides describe the present contract; retain dates only for real measurements, versioned observations, effective-date rules, provenance, migration boundaries or model changes, and link removed history to an immutable source. See [documentation voice and single-fact ownership](docs/conventions.md#documentation-voice-and-single-fact-ownership) and [dates and retained evidence](docs/conventions.md#dates-and-retained-evidence).
+
 The repo is a chezmoi source directory. For the full directory tree and script inventory, see [docs/orchestration.md](docs/orchestration.md). For package management details, see `README.md`.
 
 ---
