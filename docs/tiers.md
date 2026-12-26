@@ -398,7 +398,7 @@ OpenAI-only preset adopted from [upstream oh-my-opencode-slim](https://github.co
 | observer | `openai/gpt-6-luna` | low |
 | council | `gpt-6.2-sol` | high (α sol, β 6.3 astra, γ luna) |
 
-Fallbacks cross to OpenCode Zen: orchestrator → `opencode/big-pickle`; oracle → `google/gemini-3.8-flash`; librarian, explorer, designer and fixer → `opencode/nemotron-3.5-lightning-free`; observer → `openai/gpt-5.6-luna`. Zen Sol inference is disabled, so `big-pickle` is the verified alternative when OpenAI quota is exhausted. The explicit observer uses `openai/gpt-6-luna`.
+Fallbacks are provider-specific: orchestrator → `opencode/big-pickle`; oracle → `google/gemini-3.8-flash`; librarian, explorer, designer and fixer → `opencode/nemotron-3.5-lightning-free`; observer → `openai/gpt-5.6-luna`. Zen Sol inference is disabled, so `big-pickle` is the verified alternative when OpenAI quota is exhausted. The explicit observer uses `openai/gpt-6-luna`.
 
 ### Thirtydollars Tier (`omo-slim-thirty-dollars`)
 
@@ -509,7 +509,7 @@ Its explicit observer is `google/gemini-3.8-flash`. MiMo is not the image fallba
 
 Ollama Cloud budget preset using the approved Anthropic-to-Ollama Cloud cost-tier alignment:
 
-`pro` and `pro-plus` select `deepseek-v4.1-flash` as the orchestrator at `max`; specialist assignments, council seats and orchestrator fallback chains are unchanged. The registry is authoritative; a source selection is not evidence of installed-client capability or superior task outcomes.
+`pro` and `pro-plus` select `deepseek-v4.1-flash` as the orchestrator at `max`; the registry defines their specialist assignments, council seats and fallback chains. A source selection is not evidence of installed-client capability or superior task outcomes.
 
 | Role | Model | Variant |
 |------|-------|---------|
@@ -917,7 +917,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | librarian | `low` | Lookup/search, lightweight |
 | explorer | `low` | Pattern matching, lightweight |
 | designer | `medium` | Needs balance of creativity and precision |
-| fixer | configured per preset; `high` for code-specialized cloud tiers, `medium` for `plus`/`pro-plus`, `low` where configured | Execution focused; follow the preset's actual contract |
+| fixer | configured per preset; `high` for code-specialized cloud tiers, `medium` for `plus`, `pro-plus` and `omo-slim-thirty-dollars`, `low` where configured | Execution focused; follow the preset's actual contract |
 | observer | `low` or none | Visual extraction, lightweight |
 
 **Model-specific variant notes:**
