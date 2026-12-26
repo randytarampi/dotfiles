@@ -398,7 +398,7 @@ OpenAI-only preset adopted from [upstream oh-my-opencode-slim](https://github.co
 | observer | `openai/gpt-6-luna` | low |
 | council | `gpt-6.2-sol` | high (α sol, β 6.3 astra, γ luna) |
 
-Fallbacks cross to OpenCode Zen (`big-pickle` for orchestrator/oracle, nemotron-3.5-lightning-free elsewhere); Zen Sol inference is disabled, so `big-pickle` is the verified alternative when OpenAI quota is exhausted. The explicit observer uses `openai/gpt-6-luna`.
+Fallbacks cross to OpenCode Zen: orchestrator → `opencode/big-pickle`; oracle → `google/gemini-3.8-flash`; librarian, explorer, designer and fixer → `opencode/nemotron-3.5-lightning-free`; observer → `openai/gpt-5.6-luna`. Zen Sol inference is disabled, so `big-pickle` is the verified alternative when OpenAI quota is exhausted. The explicit observer uses `openai/gpt-6-luna`.
 
 ### Thirtydollars Tier (`omo-slim-thirty-dollars`)
 
@@ -431,7 +431,7 @@ Adapted from [upstream's $40 preset](https://github.com/alvinunreal/oh-my-openco
 | observer | `anthropic/claude-haiku-5-5` | low |
 | council | `openai/gpt-6.2-sol` | max |
 
-Council seats are α Astra (max), β Opus 5.6 (max), γ Luna (low). Fallbacks stay within the OpenAI/Anthropic provider boundary; no paid entitlement or real consumer inference has been demonstrated in this repository change.
+Council seats are α Astra (max), β Opus 5.6 (max), γ Luna (low). Fallbacks stay within the OpenAI/Anthropic provider boundary; no paid entitlement or real consumer inference is claimed.
 
 ### Current selection constraints
 
@@ -482,9 +482,9 @@ This preset is dynamically composed from fresh catalogue snapshots and route evi
 | observer | `nemotron-3.5-super-vl-free` | low, temp 0.2 |
 | council | `big-pickle` | max (α big-pickle, β mimo-v2.6-flash-free, γ deepseek-v4.1-flash-free) |
 
-The configured fallback chains for this preset are empty (`[]`). The new free-model entries are **candidate preferences**, not evidence of authenticated inference, free billing or actual tool/image support. The dynamic-free resolver requires fresh endpoint-scoped classification and capability evidence before adopting them.
+The configured fallback chains for this preset are empty (`[]`). The free-model entries are **candidate preferences**, not evidence of authenticated inference, free billing or actual tool/image support. The dynamic-free resolver requires fresh endpoint-scoped classification and capability evidence before adopting them.
 
-Historical probes of MiMo 2.6 image requests failed or timed out; it is no longer assigned to designer/council. Muse is a Meta **contributor tier** that may train on supplied data; it is no longer selected here. Do not send confidential code or screenshots to contributor routes without explicit acceptance (see [docs/opencode.md](opencode.md)).
+MiMo 2.6 image probes failed or timed out, so it is not assigned to designer or council. Muse is a Meta **contributor tier** that may train on supplied data; it is not selected here. Do not send confidential code or screenshots to contributor routes without explicit acceptance (see [docs/opencode.md](opencode.md)).
 
 ### Free Cross-Provider Tier (`free`)
 
@@ -492,7 +492,7 @@ The `free` preset is dynamically composed from fresh catalogue snapshots and rou
 
 **Scheduled discovery is advisory.** The WOOFBOT `free-model-candidates.json` draft lists observed OpenCode candidates and curated deltas, while recording other supported providers as `not_assessed`. It does not replace the runtime evidence resolver, which requires fresh provider/credential-bound routes and role capability checks across provider boundaries. Nor does it guarantee no-charge inference; request-time enforcement is tracked in [#211](https://github.com/randytarampi/dotfiles/issues/211), not the closed E1.0 policy-only [#87](https://github.com/randytarampi/dotfiles/issues/87).
 
-Its explicit observer is `google/gemini-3.8-flash`. The former Zen MiMo image fallback was removed after live image probes failed; local vision alternatives are appended when available. It does not send this preset's observer images to a contributor-tier model.
+Its explicit observer is `google/gemini-3.8-flash`. MiMo is not the image fallback; local vision alternatives are appended when available. It does not send this preset's observer images to a contributor-tier model.
 
 | Role | Model | Variant / Temp |
 |------|-------|----------------|
@@ -917,7 +917,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | librarian | `low` | Lookup/search, lightweight |
 | explorer | `low` | Pattern matching, lightweight |
 | designer | `medium` | Needs balance of creativity and precision |
-| fixer | `high` (code-specialized) or `low` (general) | Execution focused |
+| fixer | configured per preset; `high` for code-specialized cloud tiers, `medium` for `plus`/`pro-plus`, `low` where configured | Execution focused; follow the preset's actual contract |
 | observer | `low` or none | Visual extraction, lightweight |
 
 **Model-specific variant notes:**
@@ -951,7 +951,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | `kimi-k3.1-pro` | max | max | Reasoning effort defaults to max; council gamma uses max or no variant |
 | `kimi-k2.6` | standard | none | Legacy model retained as a degraded fallback; upstream uses no variant for observer, `medium` for designer |
 | `kimi-k2.7-code` | standard | none | Active pro-tier fixer and fallback in the other cloud presets; mandatory thinking (cannot disable) |
-| `gpt-5.5` | retired | — | Retired flagship; see [model-updates.md](model-updates.md) for provenance and rollback history. |
+| `gpt-5.5` | retired | — | Flagship retired from the consumer API 2026-10-14; ChatGPT OAuth verification returned DEFERRED (entitlement). Preset β/γ and plus fixer/designer references were retargeted to `gpt-5.6-sol` on 2026-10-26. |
 | `gpt-6.3-astra` | standard | — | Current Astra; primary oracle in `omo-slim-thirty-dollars` and `omo-slim-forty-dollars`; council astra seats; `plus` oracle fallback; not the `plus` primary oracle |
 | `gpt-6.2-astra` | standard | — | Previous-generation Astra retained as a fallback/rollback id |
 | `deepseek-v4.1-flash` | standard | — | Active Ollama Cloud council/fallback model |
