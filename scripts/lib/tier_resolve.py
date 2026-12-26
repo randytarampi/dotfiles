@@ -950,8 +950,10 @@ def resolve_roles_from_list(
         for model in classified.get(category, []):
             qualified_categories.setdefault(route(model), set()).add(category)
     for model in classified["reasoning"] + classified["code-gen"]:
-        if model.get("code_family") is not None and "completion" in set(
-            model.get("capabilities") or ()
+        if (
+            model.get("code_family") is not None
+            and "completion" in set(model.get("capabilities") or ())
+            and codegen_capable(model)
         ):
             qualified_categories.setdefault(route(model), set()).add("code-gen")
 
@@ -1010,7 +1012,11 @@ def resolve_roles_from_list(
             categories.add("vision")
         if {"completion", "thinking", "tools", "vision"}.issubset(caps):
             categories.add("solo")
-        if model.get("code_family") is not None and "completion" in caps:
+        if (
+            model.get("code_family") is not None
+            and "completion" in caps
+            and codegen_capable(model)
+        ):
             categories.add("code-gen")
 
     _apply_profile_policy(
