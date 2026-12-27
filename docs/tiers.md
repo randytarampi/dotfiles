@@ -372,7 +372,7 @@ The generated block below is the single exhaustive mapping of static registry as
 | `pro-plus-anthropic` | `oracle` | `openai/gpt-5.6-sol`, `ollama-cloud/glm-5.4` |
 | `pro-plus-anthropic` | `orchestrator` | `openai/gpt-6.2-sol`, `ollama-cloud/glm-5.4` |
 
-Role or council entries absent from this table have an empty configured fallback chain (`[]`); council has no separate fallback key.
+Role or council entries absent from this table have an empty configured fallback chain (`[]`).
 
 <!-- END GENERATED TIER REFERENCE -->
 
@@ -715,7 +715,7 @@ The LiteLLM generator defaults to a **free catalogue scope** (`DOTFILES_LITELLM_
 
 ## Council Synthesizers
 
-The `council` key in each tier's `_tiers` block of `oh-my-opencode-slim.json` defines councillor presets and the council synthesizer model per tier. Exact seats, variants and default presets are in the generated reference. There is no separate council fallback key — synthesizer availability follows the provider. `configure-opencode-tier.py` applies them automatically.
+The `council` key in each tier's `_tiers` block of `oh-my-opencode-slim.json` defines councillor presets and the council synthesizer model per tier. Exact seats, variants, default presets and any configured `fallback.council` chain are in the generated reference; when no chain is configured, synthesizer availability follows the provider. `configure-opencode-tier.py` applies them automatically.
 
 ## Variant Policy
 

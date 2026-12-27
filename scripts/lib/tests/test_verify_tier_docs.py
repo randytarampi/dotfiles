@@ -317,6 +317,28 @@ def test_generated_reference_marker_errors(tmp_path):
         MODULE.write_reference(registry, docs)
 
 
+def test_generated_reference_rejects_malformed_marker_like_lines(tmp_path):
+    registry = {"presets": {"test": {"orchestrator": {"model": "openai/alpha"}}}}
+    document = MODULE.reference_text(registry)
+    stray = document + "\n<!-- BEGIN GENERATED TIER REFERENCE stray -->\n"
+    assert (
+        "Malformed generated tier reference marker"
+        in MODULE.reference_messages(registry, stray)[0]
+    )
+    prefixed = document.replace(
+        MODULE.REFERENCE_START, "prefix " + MODULE.REFERENCE_START, 1
+    )
+    assert (
+        "Malformed generated tier reference marker"
+        in MODULE.reference_messages(registry, prefixed)[0]
+    )
+
+    docs = tmp_path / "tiers.md"
+    docs.write_text(stray, encoding="utf-8")
+    with pytest.raises(ValueError, match="Malformed"):
+        MODULE.write_reference(registry, docs)
+
+
 def test_generated_reference_rejects_extra_generated_section(tmp_path):
     slim, docs = _write_fixtures(tmp_path)
     registry = json.loads(slim.read_text(encoding="utf-8"))
