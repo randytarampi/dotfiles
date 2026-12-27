@@ -14,7 +14,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-MARKER_TOKEN = "woofbot-supersedes"
+MARKER_TOKEN = "woofbot-supersedes"  # nosec B105
 RECEIPT = re.compile(
     r"\n\n\*\*Owner-authorized blocker supersession:\*\* "
     r"((?:#[1-9][0-9]*(?:, #[1-9][0-9]*)*))\n\n"

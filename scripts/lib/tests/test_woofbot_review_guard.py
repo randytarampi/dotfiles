@@ -333,7 +333,7 @@ def test_comment_and_request_changes_remain_supported():
             reason="",
             expected_login=LOGIN,
             expected_id=USER["id"],
-            payload={"event": event, "body": f"<!-- woofbot-review:v1 key=1 -->"},
+            payload={"event": event, "body": "<!-- woofbot-review:v1 key=1 -->"},
         )
         assert result["event"] == event
 
