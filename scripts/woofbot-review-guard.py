@@ -11,6 +11,7 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 MARKER_TOKEN = "woofbot-supersedes"
@@ -20,6 +21,7 @@ RECEIPT = re.compile(
     r"\*\*Reason:\*\* ([^\r\n<>]+)\n\n"
     r"<!-- woofbot-supersedes:v2 ids=([1-9][0-9]*(?:,[1-9][0-9]*)*) -->\s*\Z"
 )
+RECEIPT_EPOCH = datetime(2026, 12, 27, tzinfo=timezone.utc)
 GENERIC_REASON = re.compile(
     r"^(?:ok(?:ay)?|fixed|resolved|done|lgtm|approved|looks good|all good|"
     r"please merge|merge|ship it|ready|"
@@ -105,6 +107,20 @@ def _supersession_ids(
     ):
         raise ReviewGuardError(
             "supersession receipt lacks trusted workflow marker or matching head"
+        )
+    submitted = review.get("submitted_at")
+    try:
+        submitted_at = datetime.fromisoformat(
+            submitted.replace("Z", "+00:00") if isinstance(submitted, str) else ""
+        )
+    except ValueError as exc:
+        raise ReviewGuardError(
+            "supersession receipt lacks a valid submission timestamp"
+        ) from exc
+    if submitted_at.tzinfo is None or submitted_at < RECEIPT_EPOCH:
+        raise ReviewGuardError(
+            "supersession receipt predates the verified rollout boundary; "
+            "owner reconciliation is required"
         )
     match = RECEIPT.search(body)
     if match is None:

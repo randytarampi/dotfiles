@@ -20,13 +20,16 @@ PAYLOAD = {
 }
 
 
-def review(number, state, *, body="", commit_id=HEAD):
+def review(
+    number, state, *, body="", commit_id=HEAD, submitted_at="2026-12-28T00:00:00Z"
+):
     return {
         "id": number,
         "user": USER,
         "state": state,
         "body": body,
         "commit_id": commit_id,
+        "submitted_at": submitted_at,
     }
 
 
@@ -212,6 +215,23 @@ def test_supersession_requires_trusted_workflow_marker_and_matching_head():
     wrong_head = receipt([10]).replace(f"`{HEAD}`", "`" + "b" * 40 + "`")
     past[1] = review(11, "APPROVED", body=wrong_head)
     with pytest.raises(guard.ReviewGuardError, match="trusted workflow marker"):
+        check(past)
+
+
+def test_supersession_receipt_must_be_after_verified_rollout_boundary():
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(
+            11,
+            "APPROVED",
+            body=receipt([10]),
+            submitted_at="2026-12-26T23:59:59Z",
+        ),
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="rollout boundary"):
+        check(past)
+    past[1] = review(11, "APPROVED", body=receipt([10]), submitted_at="invalid")
+    with pytest.raises(guard.ReviewGuardError, match="submission timestamp"):
         check(past)
 
 

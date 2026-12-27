@@ -21,7 +21,9 @@ blocker; every currently active blocker must still be named. The guard rejects
 any incoming review body that already contains a supersession marker, so a
 historical v2 receipt can only have been appended by the guard after
 owner-supplied IDs matched the full active blocker set; ordinary reviews cannot
-pre-seed one.
+pre-seed one. Receipts submitted before the rollout epoch
+(`2026-12-27T00:00:00Z`) are rejected for explicit owner reconciliation; change
+the epoch only as a deliberate, documented rollout action.
 
 The local dispatch helper exposes the same recovery inputs:
 
