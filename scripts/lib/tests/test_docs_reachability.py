@@ -107,3 +107,57 @@ def test_relative_link_resolves_from_the_linking_documents_directory(
     )
     reachable = _reachable(monkeypatch, tmp_path, ["README.md"])
     assert "docs/up.md" in reachable
+
+
+def test_fenced_examples_do_not_make_docs_reachable(monkeypatch, tmp_path):
+    _tree(
+        tmp_path,
+        {
+            "README.md": (
+                "```markdown\n[example](docs/orphan.md)\n```\n\n"
+                "~~~\n[tilde](docs/tilde-orphan.md)\n~~~\n"
+            ),
+            "docs/orphan.md": "leaf\n",
+            "docs/tilde-orphan.md": "leaf\n",
+        },
+    )
+    reachable = _reachable(monkeypatch, tmp_path, ["README.md"])
+    assert "docs/orphan.md" not in reachable
+    assert "docs/tilde-orphan.md" not in reachable
+
+
+def test_longer_or_mismatched_fence_continues_to_hide_examples(monkeypatch, tmp_path):
+    _tree(
+        tmp_path,
+        {
+            "README.md": (
+                "````markdown\n```\n[inside](docs/orphan.md)\n```\n````\n\n"
+                "[real](docs/real.md#fragment)\n\n"
+                "~~~\n[unclosed](docs/tilde-orphan.md)\n"
+            ),
+            "docs/orphan.md": "leaf\n",
+            "docs/real.md": "leaf\n",
+            "docs/tilde-orphan.md": "leaf\n",
+        },
+    )
+    reachable = _reachable(monkeypatch, tmp_path, ["README.md"])
+    assert "docs/orphan.md" not in reachable
+    assert "docs/tilde-orphan.md" not in reachable
+    assert "docs/real.md" in reachable
+
+
+def test_root_fenced_example_does_not_hide_real_transitive_link(monkeypatch, tmp_path):
+    _tree(
+        tmp_path,
+        {
+            "AGENTS.md": (
+                "```md\n[bad](docs/orphan.md)\n```\n\n" "[real](docs/a.md)\n"
+            ),
+            "docs/a.md": "[next](b.md)\n",
+            "docs/b.md": "leaf\n",
+            "docs/orphan.md": "leaf\n",
+        },
+    )
+    reachable = _reachable(monkeypatch, tmp_path, ["AGENTS.md"])
+    assert "docs/orphan.md" not in reachable
+    assert {"docs/a.md", "docs/b.md"} <= reachable
