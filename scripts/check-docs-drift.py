@@ -91,7 +91,8 @@ def reachable_docs(roots):
         if document in seen or not document.exists():
             continue
         seen.add(document)
-        for target in referenced_docs(document, document.read_text(encoding="utf-8")):
+        text = unfenced_text(document.read_text(encoding="utf-8"))
+        for target in referenced_docs(document, text):
             path = REPO_ROOT / target
             if path.exists() and path not in seen:
                 frontier.append(path)
