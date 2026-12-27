@@ -2,7 +2,7 @@
 
 **Current integration:** repository integration is delivered in [PR #147](https://github.com/randytarampi/dotfiles/pull/147), source privacy tests are in [#242](https://github.com/randytarampi/dotfiles/pull/242), and owner-reported daily use is preserved. [Issue #214](https://github.com/randytarampi/dotfiles/issues/214) **closed as completed with explicitly owner-accepted limitations**, not with proof of all live denials. A real controlled telemetry capture, offline `uvx`, installed worktree isolation and real-data rollback remain **NOT RUN**; no proof of zero network egress is claimed. Re-enter only for an actual MCP-runner or telemetry-path change with a targeted acceptance receipt. The 2 November 2026 `main@5409ed2669b2` baseline and any original review/test statements below are historical, not current-head CI evidence. See [open issues](https://github.com/randytarampi/dotfiles/issues?q=is%3Aissue%20state%3Aopen) for live work and [history.md](history.md) for retired historical documents.
 
-**Attribution (preserved):** Original 2 November 2026 Basic Memory research and repository implementation: ChatGPT (GPT-6); owner requirements and acceptance: Randy Tarampi. This 7 November 2026 status reconciliation is a subsequent documentation change, not a claim of newly performed runtime tests.
+**Attribution (preserved):** Original Basic Memory research and repository implementation on 2026-11-02: ChatGPT (GPT-6); owner requirements and acceptance: Randy Tarampi. Documentation reconciliation is not a claim of newly performed runtime tests.
 
 ## Delivered repository contract and deliberate limitations
 
@@ -25,7 +25,7 @@
 
 ## Evidence and required maintainer checks
 
-**Historical source inspection (2 November 2026):** upstream 1.0.0 documentation and CLI source support `basic-memory mcp` and local FastEmbed reranking; `BASIC_MEMORY_NO_PROMOS=1` disables Umami promo telemetry; Logfire is opt-in; the dotfiles central MCP generator supports command templates for all listed clients.
+**Historical source inspection (2026-11-02):** upstream 1.0.0 documentation and CLI source support `basic-memory mcp` and local FastEmbed reranking; `BASIC_MEMORY_NO_PROMOS=1` disables Umami promo telemetry; Logfire is opt-in; the dotfiles central MCP generator supports command templates for all listed clients.
 
 **Delivery evidence:** the repository integration merged as #147. **This documentation reconciliation did not run** the installed host, network-egress, semantic-ranking, cross-client or full local `make verify` checks. Record exact current-head CI separately from owner-host acceptance; do not infer a real memory consumer from merged templates or mock tests. The following historical checklist remains as a useful host-run reference; the *currently required* negative-case subset is tracked in [#214](https://github.com/randytarampi/dotfiles/issues/214), and previously working normal-flow cases need not be rerun without a reason.
 
