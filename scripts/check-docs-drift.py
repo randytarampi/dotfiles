@@ -125,7 +125,7 @@ def unfenced_text(text):
     for line in text.splitlines(keepends=True):
         match = FENCE_RE.match(line.rstrip("\r\n"))
         if fence is None:
-            if match:
+            if match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
                 fence = (match.group(2)[0], len(match.group(2)))
                 kept.append("\n" if line.endswith("\n") else "")
             else:
