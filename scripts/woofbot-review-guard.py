@@ -216,6 +216,11 @@ def guard(
     payload: dict,
 ) -> dict:
     requested = parse_ids(ids_json)
+    body = payload.get("body")
+    if isinstance(body, str) and MARKER_TOKEN in body:
+        raise ReviewGuardError(
+            "incoming review body must not contain a supersession marker"
+        )
     if event not in {"APPROVE", "COMMENT", "REQUEST_CHANGES"}:
         raise ReviewGuardError("unrecognized review event")
     if event != "APPROVE" and (requested or reason.strip()):
@@ -246,7 +251,7 @@ def guard(
             + ", ".join(f"#{item}" for item in pending)
             + "\n\n**Reason:** "
             + clean
-            + f"\n\n<!-- woofbot-supersedes:v1 ids={receipt} -->"
+            + f"\n\n<!-- woofbot-supersedes:v2 ids={receipt} -->"
         )
     elif reason.strip():
         raise ReviewGuardError("supersession reason provided without an active blocker")

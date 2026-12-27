@@ -14,7 +14,10 @@ spec.loader.exec_module(guard)
 LOGIN = "woofbot-randytarampi-ca[bot]"
 USER = {"login": LOGIN, "id": 353209076}
 HEAD = "a" * 40
-PAYLOAD = {"event": "APPROVE", "body": "<!-- woofbot-review:v1 key=1 -->"}
+PAYLOAD = {
+    "event": "APPROVE",
+    "body": "<!-- woofbot-review:v1 key=1 -->\n\n**Head:** `" + HEAD + "`",
+}
 
 
 def review(number, state, *, body="", commit_id=HEAD):
@@ -78,7 +81,38 @@ def test_previous_head_blocker_requires_exact_supersession():
     result = check(
         past, ids="[10]", reason="Verified input validation now precedes mutation."
     )
-    assert "woofbot-supersedes:v1 ids=10" in result["body"]
+    assert "woofbot-supersedes:v2 ids=10" in result["body"]
+
+
+def test_written_receipt_replays_through_the_history_parser():
+    past = [review(10, "CHANGES_REQUESTED")]
+    result = check(
+        past, ids="[10]", reason="Verified input validation now precedes mutation."
+    )
+    written = review(11, "APPROVED", body=result["body"])
+    assert (
+        guard.outstanding_blockers(
+            [past[0], written], expected_login=LOGIN, expected_id=USER["id"]
+        )
+        == []
+    )
+
+
+def test_incoming_body_cannot_pre_seed_a_supersession_marker():
+    bad_payload = {
+        **PAYLOAD,
+        "body": PAYLOAD["body"] + receipt([10]),
+    }
+    with pytest.raises(guard.ReviewGuardError, match="must not contain"):
+        guard.guard(
+            reviews=[review(10, "CHANGES_REQUESTED")],
+            event="APPROVE",
+            ids_json="[]",
+            reason="",
+            expected_login=LOGIN,
+            expected_id=USER["id"],
+            payload=bad_payload,
+        )
 
 
 def test_an_unmarked_approval_cannot_silence_older_local_blocker():

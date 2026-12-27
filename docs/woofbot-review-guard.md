@@ -17,7 +17,11 @@ matching `**Head:**` commit; bare, legacy or malformed markers, duplicate or
 unsorted IDs, and non-active/future reviews fail closed for owner
 reconciliation. Dismissed review IDs are tolerated only for replay after an
 explicit dismissal, not as evidence that an arbitrary dismissed review was a
-blocker; every currently active blocker must still be named.
+blocker; every currently active blocker must still be named. The guard rejects
+any incoming review body that already contains a supersession marker, so a
+historical v2 receipt can only have been appended by the guard after
+owner-supplied IDs matched the full active blocker set; ordinary reviews cannot
+pre-seed one.
 
 The local dispatch helper exposes the same recovery inputs:
 
