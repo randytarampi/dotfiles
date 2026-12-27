@@ -2,15 +2,15 @@
   "assets": {
     "configs/review/compact-engineering-prompt.md": "e30df0e8f449b8eb3b92dfbf33ee8be75cec989d083860da7ae83db292036404",
     "configs/review/code-review-prompt.md": "12758646915c0b00f777368112af38d7c49f4b37e48caebd421eeaac9dc89d96",
-    ".github/skills/code-review/SKILL.md": "7ac5560bddaca570bf4155f680a166ee77e5ee66700a2072a0e1fd74dfb1f3a8",
+    ".github/skills/code-review/SKILL.md": "d61f98697581f562f65a18be2f3f68bfe5d0b31ba9381a447a168f13010db2ab",
     "scripts/run-local-review.sh": "f9e0d4cfc36ceabfc06766d3faf835f8b674cc4124596260de3381b749174cb0",
     "scripts/ci-codegraph.sh": "9b5dde7b5da5d5f695668f2f0c70089467fa1dabe7559ae12f58b0992c73c175",
     "scripts/verify-ci-assets.py": "cb7d903fe640802b97a820409f0718eb422172f07aff9d82ecabc8fd7164bb22",
     "configs/opencode/ci/opencode.json": "e88a873d787d47b7e60d98142a17cb0d28184680f6900b0a2e803b130f994613",
     "scripts/onboard-agentic-review.py": "cbc9ca05e6e9530ef5de9076cff35f278082e4f3e781ef61dbf5cf5720ea9fd4",
-    ".opencode/skills/code-review/SKILL.md": "7ac5560bddaca570bf4155f680a166ee77e5ee66700a2072a0e1fd74dfb1f3a8",
+    ".opencode/skills/code-review/SKILL.md": "d61f98697581f562f65a18be2f3f68bfe5d0b31ba9381a447a168f13010db2ab",
     ".github/skills/randy-review/SKILL.md": "cd632e989f845bd6f27921ea9a7d35bbf3e7117e2cac118be66b3d89e6db3cd4",
     ".opencode/skills/randy-review/SKILL.md": "cd632e989f845bd6f27921ea9a7d35bbf3e7117e2cac118be66b3d89e6db3cd4",
-    "configs/review/native-code-review-prompt.md": "81bdc2fbc9e17c13e9ea1a92a48330aae10c44b0d20969e22f5167384a9fab08"
+    "configs/review/native-code-review-prompt.md": "a7d188f5ef95644ebbd047be31e3acdaa1cfbe5911a8ba51fe4858c3836900b0"
   }
 }
