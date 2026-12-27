@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import PurePosixPath
 from typing import Any
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
@@ -102,8 +103,14 @@ def _text(value: object, field: str, *, minimum: int = 1, limit: int = 2000) -> 
 
 def _path(value: object) -> str:
     path = _text(value, "finding path", limit=400)
-    if path.startswith("/") or "\\" in path or ".." in path.split("/"):
-        raise EnvelopeError("finding path is not a relative repository path")
+    if (
+        path.startswith("/")
+        or "\\" in path
+        or ".." in path.split("/")
+        or path == "."
+        or PurePosixPath(path).as_posix() != path
+    ):
+        raise EnvelopeError("finding path is not a canonical relative repository path")
     return path
 
 
@@ -153,6 +160,8 @@ def parse_model_result(raw: str) -> dict[str, Any]:
         raise EnvelopeError("coverage must declare completeness and limits")
     if type(coverage["complete"]) is not bool:
         raise EnvelopeError("coverage.complete must be Boolean")
+    if coverage["complete"] and coverage["limits"]:
+        raise EnvelopeError("complete coverage cannot declare coverage limits")
     for field in (coverage["limits"], result["limits"]):
         if not isinstance(field, list) or len(field) > 30:
             raise EnvelopeError("coverage limits are invalid")
@@ -274,6 +283,8 @@ def _snapshot(trusted: dict[str, Any]) -> None:
     checks = trusted.get("required_checks")
     if not isinstance(checks, dict) or not REQUIRED_CHECKS <= set(checks):
         raise EnvelopeError("trusted required checks are missing")
+    if not all(isinstance(name, str) and name.strip() for name in checks):
+        raise EnvelopeError("trusted required check names must be non-empty strings")
     if any(
         state not in ("success", "pending", "failure", "unknown")
         for state in checks.values()
@@ -342,6 +353,12 @@ def admit(
             "result": result,
         }
 
+    if not trusted["ci_enforced"]:
+        return {
+            "event": "COMMENT",
+            "reason": "check enforcement unqualified",
+            "result": result,
+        }
     checks = set(trusted["required_checks"].values())
     if "failure" in checks or "unknown" in checks:
         return {
@@ -349,9 +366,7 @@ def admit(
             "reason": "required checks failed or unknown",
             "result": result,
         }
-    if "pending" in checks and not (
-        trusted["early_code_approval"] and trusted["ci_enforced"]
-    ):
+    if "pending" in checks and not trusted["early_code_approval"]:
         return {
             "event": "COMMENT",
             "reason": "pending check policy unqualified",

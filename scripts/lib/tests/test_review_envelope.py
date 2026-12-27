@@ -103,6 +103,42 @@ def test_failed_or_unknown_check_prevents_approval(state):
     assert decide(trusted=snapshot(required_checks=checks))["event"] == "COMMENT"
 
 
+def test_unknown_check_enforcement_prevents_approval_even_when_green():
+    assert decide(trusted=snapshot(ci_enforced=False))["event"] == "COMMENT"
+
+
+def test_complete_coverage_with_limits_cannot_approve():
+    with pytest.raises(envelope.EnvelopeError, match="coverage limits"):
+        decide(
+            output=result(
+                coverage={
+                    "complete": True,
+                    "limits": ["Critical changed consumer was not reviewed"],
+                }
+            )
+        )
+
+
+def test_noncanonical_paths_and_non_string_check_names_are_refused():
+    comment = {"path": "docs//a.md", "line": 1, "side": "RIGHT", "body": "x"}
+    with pytest.raises(envelope.EnvelopeError, match="canonical"):
+        decide(output=result(comments=[comment]))
+    finding = blocker()
+    finding["path"] = "./scripts/validate.py"
+    with pytest.raises(envelope.EnvelopeError, match="canonical"):
+        decide(output=result(verdict="not_ready", findings=[finding]))
+    with pytest.raises(envelope.EnvelopeError, match="non-empty strings"):
+        decide(
+            trusted=snapshot(
+                required_checks={
+                    "ci/required": "success",
+                    "security/required": "success",
+                    1: "success",
+                }
+            )
+        )
+
+
 @pytest.mark.parametrize("status", ["timeout", "quota", "skipped", "failed", "missing"])
 def test_unavailable_inference_never_produces_a_vote(status):
     assert decide(output="", status=status)["event"] == "NONE"
