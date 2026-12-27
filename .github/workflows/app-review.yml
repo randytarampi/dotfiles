@@ -293,7 +293,7 @@ jobs:
             '[.[][] | select(.user.login == $actor and (.body | contains("woofbot-review:v1 key=" + $key + " "))) | .id] | first // empty' \
             reviews-pages.json)"
           if [[ -n "$existing" ]]; then
-            echo "::error::a Woofbot review with key ${key} already exists (${existing}); use a new idempotency key"
+            echo "::error::a Woofbot review with key ${key} already exists (${existing}); inspect and reconcile that review and the current head/base before retrying; do not issue a new key until the existing result is understood"
             exit 1
           fi
 

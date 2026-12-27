@@ -175,7 +175,9 @@ def test_malformed_or_mismatched_receipts_fail_closed(body):
 
 def test_supersession_cannot_name_a_non_blocker_or_future_review():
     past = [review(10, "COMMENTED"), review(11, "APPROVED", body=receipt([10]))]
-    with pytest.raises(guard.ReviewGuardError, match="not active Woofbot blockers"):
+    with pytest.raises(
+        guard.ReviewGuardError, match="not an active or dismissed blocker"
+    ):
         check(past)
     past = [
         review(10, "CHANGES_REQUESTED"),
@@ -183,6 +185,45 @@ def test_supersession_cannot_name_a_non_blocker_or_future_review():
     ]
     with pytest.raises(guard.ReviewGuardError, match="future"):
         check(past)
+
+
+def test_supersession_must_name_the_full_active_set():
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(11, "CHANGES_REQUESTED"),
+        review(12, "APPROVED", body=receipt([10])),
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="every active"):
+        check(past)
+
+
+def test_receipt_remains_replayable_after_blocker_dismissal():
+    past = [
+        review(10, "DISMISSED"),
+        review(11, "APPROVED", body=receipt([10])),
+    ]
+    assert (
+        guard.outstanding_blockers(past, expected_login=LOGIN, expected_id=USER["id"])
+        == []
+    )
+    assert check(past) == PAYLOAD
+
+
+def test_duplicate_properties_inside_review_history_fail_closed():
+    raw = (
+        '[{"id": 1, "id": 2, "user": {"login": "x", "id": 7}, ' '"state": "COMMENTED"}]'
+    )
+    with pytest.raises(guard.ReviewGuardError, match="duplicate JSON property"):
+        guard.parse_pages(raw)
+
+
+def test_historical_receipt_reason_must_meet_current_safety_rules():
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(11, "APPROVED", body=receipt([10], reason="Fixed the issue.")),
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="safe, specific"):
+        guard.outstanding_blockers(past, expected_login=LOGIN, expected_id=USER["id"])
 
 
 def test_duplicate_review_history_ids_and_foreign_actor_are_bounded():

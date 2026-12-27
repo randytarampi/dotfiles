@@ -36,9 +36,18 @@ class ReviewGuardError(ValueError):
     """Review history or the proposed supersession cannot be trusted."""
 
 
+def _unique_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ReviewGuardError("duplicate JSON property in review history")
+        result[key] = value
+    return result
+
+
 def parse_pages(raw: str) -> list[dict]:
     """Accept the concatenated JSON arrays emitted by gh api --paginate."""
-    decoder = json.JSONDecoder()
+    decoder = json.JSONDecoder(object_pairs_hook=_unique_object)
     pos = 0
     reviews: list[dict] = []
     while pos < len(raw):
@@ -60,7 +69,28 @@ def parse_pages(raw: str) -> list[dict]:
     return reviews
 
 
-def _supersession_ids(body: str, review_id: int, pending: set[int]) -> list[int]:
+def _clean_reason(reason: str) -> str:
+    clean = reason.strip()
+    if (
+        len(clean) < 10
+        or len(clean) > 400
+        or len(clean.split()) < 3
+        or GENERIC_REASON.fullmatch(clean)
+        or any(c in clean for c in "\r\n<>")
+        or "woofbot-" in clean.lower()
+    ):
+        raise ReviewGuardError("supersession requires a safe, specific owner reason")
+    return clean
+
+
+def _supersession_ids(
+    body: str,
+    review_id: int,
+    *,
+    pending: set[int],
+    dismissed: set[int],
+    seen_signer_ids: set[int],
+) -> list[int]:
     """Validate a structured supersession receipt on an earlier approval."""
     if MARKER_TOKEN not in body:
         return []
@@ -79,12 +109,21 @@ def _supersession_ids(body: str, review_id: int, pending: set[int]) -> list[int]
         raise ReviewGuardError("supersession IDs are duplicated or unsorted")
     if any(item >= review_id for item in marker_ids):
         raise ReviewGuardError("supersession points to a future review")
-    missing = [item for item in marker_ids if item not in pending]
+    if any(item not in seen_signer_ids for item in marker_ids):
+        raise ReviewGuardError("supersession names a non-Woofbot or unseen review")
+    missing = sorted(pending - set(marker_ids))
     if missing:
         raise ReviewGuardError(
-            "supersession names reviews that are not active Woofbot blockers: "
+            "supersession does not name every active Woofbot blocker: "
             + ", ".join(str(item) for item in missing)
         )
+    unexpected = sorted(set(marker_ids) - (pending | dismissed))
+    if unexpected:
+        raise ReviewGuardError(
+            "supersession names a review that is not an active or dismissed blocker: "
+            + ", ".join(str(item) for item in unexpected)
+        )
+    _clean_reason(match.group(2))
     return marker_ids
 
 
@@ -123,6 +162,8 @@ def outstanding_blockers(
         signer.append(review)
 
     pending: set[int] = set()
+    seen_signer_ids: set[int] = set()
+    dismissed = {review["id"] for review in signer if review["state"] == "DISMISSED"}
     for review in sorted(signer, key=lambda x: x["id"]):
         rid = review["id"]
         state = review["state"]
@@ -130,8 +171,15 @@ def outstanding_blockers(
             pending.add(rid)
         if state == "APPROVED":
             body = review["body"]
-            for blocked in _supersession_ids(body, rid, pending):
+            for blocked in _supersession_ids(
+                body,
+                rid,
+                pending=pending,
+                dismissed=dismissed,
+                seen_signer_ids=seen_signer_ids,
+            ):
                 pending.discard(blocked)
+        seen_signer_ids.add(rid)
     return sorted(pending)
 
 
@@ -177,18 +225,7 @@ def guard(
             + "; explicit owner-bound IDs must match every outstanding blocker"
         )
     if pending:
-        clean = reason.strip()
-        if (
-            len(clean) < 10
-            or len(clean) > 400
-            or len(clean.split()) < 3
-            or GENERIC_REASON.fullmatch(clean)
-            or any(c in clean for c in "\r\n<>")
-            or "woofbot-" in clean.lower()
-        ):
-            raise ReviewGuardError(
-                "supersession requires a safe, specific owner reason"
-            )
+        clean = _clean_reason(reason)
         body = payload.get("body")
         if not isinstance(body, str) or "woofbot-review:v1 key=" not in body:
             raise ReviewGuardError("missing trusted Woofbot review marker")

@@ -144,3 +144,5 @@ def test_review_readback_checks_actor_state_head_and_base():
     assert "is not the verified Woofbot App" in text
     assert "PR state/head changed during submission" in text
     assert "PR base target/SHA changed during submission" in text
+    assert "inspect and reconcile that review" in text
+    assert "use a new idempotency key" not in text
