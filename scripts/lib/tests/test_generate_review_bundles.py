@@ -46,17 +46,30 @@ def test_code_ready_and_final_merge_ready_are_distinct(generator):
         generator.GITHUB,
         generator.OPENCODE,
     ):
-        review = outputs[key]
-        assert "code-review verdict" in review.lower()
-        assert (
-            "final merge readiness" in review.lower()
-            or "final merge-readiness" in review.lower()
-        )
-        assert "required" in review.lower() and "pending" in review.lower()
-    engineering = (generator.REFERENCES / "engineering.md").read_text()
-    assert "UNKNOWN" in engineering
-    assert "A **failed** decision-relevant check" in engineering
-    assert "the authenticated trusted publisher" in engineering
+        review = outputs[key].lower()
+        assert "code-review verdict" in review
+        assert "final merge readiness" in review or "final merge-readiness" in review
+        assert "required" in review and "pending" in review
+        assert "failed" in review and "unknown" in review
+        assert "qualified" in review
+        assert "partial" in review or "stale" in review
+    engineering = (generator.REFERENCES / "engineering.md").read_text().lower()
+    for term in (
+        "unknown",
+        "failed",
+        "pending",
+        "qualified",
+        "partial",
+        "advisory-only",
+        "stale",
+        "regardless of whether the reviewer considers",
+        "the authenticated trusted publisher",
+    ):
+        assert term in engineering
+    skill = generator.SOURCE.read_text().lower()
+    assert "any failed or unknown required check forbids code-review ready" in skill
+    assert "regardless of relevance" in skill
+    assert "partial" in skill and "stale" in skill
 
 
 def test_missing_canonical_method_marker_is_rejected(generator, tmp_path, monkeypatch):
