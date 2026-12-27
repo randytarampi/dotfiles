@@ -355,6 +355,7 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_SHA: ${{ inputs.head_sha }}
           EVENT: ${{ inputs.event }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: |
           set -euo pipefail
           case "$EVENT" in
@@ -366,6 +367,12 @@ jobs:
           review="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews/${REVIEW_ID}")"
           state="$(jq -r '.state' <<< "$review")"
           commit="$(jq -r '.commit_id' <<< "$review")"
+          actor_login="$(jq -r '.user.login' <<< "$review")"
+          actor_id="$(jq -r '.user.id' <<< "$review")"
+          if [[ "$actor_login" != "${APP_SLUG}[bot]" || "$actor_id" != "353209076" ]]; then
+            echo "::error::review ${REVIEW_ID} actor ${actor_login} (${actor_id}) is not the verified Woofbot App"
+            exit 1
+          fi
           if [[ "$state" != "$expected" ]]; then
             echo "::error::review ${REVIEW_ID} reports ${state}, expected ${expected}"
             exit 1
@@ -374,12 +381,18 @@ jobs:
             echo "::error::review ${REVIEW_ID} is attached to ${commit}, expected ${HEAD_SHA}"
             exit 1
           fi
-          current="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
-          if [[ "$current" != "$HEAD_SHA" ]]; then
-            echo "::error::PR head changed during submission to ${current}; re-dispatch on the new head"
+          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          current="$(jq -r '.head.sha' <<< "$pr")"
+          if [[ "$(jq -r '.state' <<< "$pr")" != "open" || "$current" != "$HEAD_SHA" ]]; then
+            echo "::error::PR state/head changed during submission to ${current}; re-dispatch on the new head"
             exit 1
           fi
-          echo "Verified ${state} review ${REVIEW_ID} on ${HEAD_SHA}" >> "$GITHUB_STEP_SUMMARY"
+          default_branch="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')"
+          if [[ "$(jq -r '.base.ref' <<< "$pr")" != "$default_branch" || "$(jq -r '.base.sha' <<< "$pr")" != "$REVIEW_BASE_SHA" ]]; then
+            echo "::error::PR base target/SHA changed during submission; re-dispatch on the new base"
+            exit 1
+          fi
+          echo "Verified ${state} review ${REVIEW_ID} by ${actor_login} on ${HEAD_SHA} / ${REVIEW_BASE_SHA}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summarize
         env:

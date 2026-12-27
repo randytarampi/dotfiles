@@ -13,7 +13,20 @@ import re
 import sys
 from pathlib import Path
 
-MARKER = re.compile(r"<!-- woofbot-supersedes:v1 ids=([0-9]+(?:,[0-9]+)*) -->")
+MARKER_TOKEN = "woofbot-supersedes"
+RECEIPT = re.compile(
+    r"\n\n\*\*Owner-authorized blocker supersession:\*\* "
+    r"((?:#[1-9][0-9]*(?:, #[1-9][0-9]*)*))\n\n"
+    r"\*\*Reason:\*\* ([^\r\n<>]+)\n\n"
+    r"<!-- woofbot-supersedes:v1 ids=([1-9][0-9]*(?:,[1-9][0-9]*)*) -->\s*\Z"
+)
+GENERIC_REASON = re.compile(
+    r"^(?:ok(?:ay)?|fixed|resolved|done|lgtm|approved|looks good|all good|"
+    r"please merge|merge|ship it|ready|"
+    r"(?:fixed|resolved|addressed|done)\s+(?:the\s+)?"
+    r"(?:issue|problem|blocker|findings?|review|it))[\s.!]*$",
+    re.IGNORECASE,
+)
 MAX_REVIEWS = 3000
 MAX_BODY_BYTES = 60_000
 MAX_TOTAL_BYTES = 60_000
@@ -47,6 +60,34 @@ def parse_pages(raw: str) -> list[dict]:
     return reviews
 
 
+def _supersession_ids(body: str, review_id: int, pending: set[int]) -> list[int]:
+    """Validate a structured supersession receipt on an earlier approval."""
+    if MARKER_TOKEN not in body:
+        return []
+    if body.count(MARKER_TOKEN) != 1:
+        raise ReviewGuardError("ambiguous or duplicated supersession marker")
+    match = RECEIPT.search(body)
+    if match is None:
+        raise ReviewGuardError(
+            "untrusted or legacy supersession marker requires owner reconciliation"
+        )
+    header_ids = [int(item) for item in re.findall(r"#([0-9]+)", match.group(1))]
+    marker_ids = [int(item) for item in match.group(3).split(",")]
+    if header_ids != marker_ids:
+        raise ReviewGuardError("supersession header and marker IDs disagree")
+    if marker_ids != sorted(marker_ids) or len(set(marker_ids)) != len(marker_ids):
+        raise ReviewGuardError("supersession IDs are duplicated or unsorted")
+    if any(item >= review_id for item in marker_ids):
+        raise ReviewGuardError("supersession points to a future review")
+    missing = [item for item in marker_ids if item not in pending]
+    if missing:
+        raise ReviewGuardError(
+            "supersession names reviews that are not active Woofbot blockers: "
+            + ", ".join(str(item) for item in missing)
+        )
+    return marker_ids
+
+
 def outstanding_blockers(
     reviews: list[dict], *, expected_login: str, expected_id: int
 ) -> list[int]:
@@ -58,23 +99,27 @@ def outstanding_blockers(
     a structured supersession receipt removes that blocker from this ledger.
     """
     signer = []
-    seen = set()
+    seen: set[int] = set()
     for review in reviews:
         user = review.get("user")
         if not isinstance(user, dict):
             raise ReviewGuardError("review history contains a missing actor")
+        rid = review.get("id")
+        if type(rid) is not int or rid <= 0:
+            raise ReviewGuardError("invalid review ID in history")
+        if rid in seen:
+            raise ReviewGuardError("duplicated review ID in history")
+        seen.add(rid)
         login, numeric = user.get("login"), user.get("id")
         if login != expected_login and numeric != expected_id:
             continue
         if login != expected_login or numeric != expected_id:
             raise ReviewGuardError("Woofbot slug and numeric actor ID disagree")
-        rid = review.get("id")
-        if type(rid) is not int or rid <= 0 or rid in seen:
-            raise ReviewGuardError("invalid or duplicated Woofbot review ID")
-        seen.add(rid)
         state = review.get("state")
         if state not in {"APPROVED", "COMMENTED", "CHANGES_REQUESTED", "DISMISSED"}:
             raise ReviewGuardError("unexpected Woofbot review state")
+        if state == "APPROVED" and not isinstance(review.get("body"), str):
+            raise ReviewGuardError("Woofbot approval has invalid body")
         signer.append(review)
 
     pending: set[int] = set()
@@ -84,15 +129,9 @@ def outstanding_blockers(
         if state == "CHANGES_REQUESTED":
             pending.add(rid)
         if state == "APPROVED":
-            body = review.get("body")
-            if not isinstance(body, str):
-                raise ReviewGuardError("Woofbot approval has invalid body")
-            for marker in MARKER.finditer(body):
-                for raw_id in marker.group(1).split(","):
-                    blocked = int(raw_id)
-                    if blocked >= rid:
-                        raise ReviewGuardError("supersession points to a future review")
-                    pending.discard(blocked)
+            body = review["body"]
+            for blocked in _supersession_ids(body, rid, pending):
+                pending.discard(blocked)
     return sorted(pending)
 
 
@@ -142,6 +181,8 @@ def guard(
         if (
             len(clean) < 10
             or len(clean) > 400
+            or len(clean.split()) < 3
+            or GENERIC_REASON.fullmatch(clean)
             or any(c in clean for c in "\r\n<>")
             or "woofbot-" in clean.lower()
         ):

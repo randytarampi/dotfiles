@@ -1890,7 +1890,9 @@
         "--body-file",
         "--comments-file",
         "--changed-files-file",
-        "--idempotency-key"
+        "--idempotency-key",
+        "--supersede-review-ids",
+        "--supersede-reason"
       ],
       "positional_operand": null,
       "child_scripts": [

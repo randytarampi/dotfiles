@@ -10,14 +10,36 @@ The workflow accepts `supersede_review_ids` as a JSON list (e.g. `[123456]`)
 and a specific `supersede_reason` only from its existing owner-authenticated,
 main-only manual dispatch. The guard checks all outstanding same-App blockers
 across previous heads and requires the complete set of IDs. A validated
-supersession adds a machine-readable receipt to the submitted GitHub review.
+supersession adds a structured owner-authorized receipt to the submitted
+GitHub review, retaining the original review IDs. A marker without that full
+receipt, with duplicate/unsorted IDs, or naming a non-active/future review
+fails closed for owner reconciliation.
 
-This is conservative: older legitimately resolved blockers without such a
-receipt will require owner reconciliation. An App review is still owner-authority
+The local dispatch helper exposes the same recovery inputs:
+
+```sh
+scripts/submit-app-review.sh --pr 123 --event APPROVE \
+  --reviewer-name opencode --reviewer-model '<model>' \
+  --head-sha '<40-hex-head>' --body-file review.md \
+  --supersede-review-ids '[123456,123789]' \
+  --supersede-reason '<specific evidence and repair>'
+```
+
+The workflow inputs may also be supplied directly to
+`gh workflow run app-review.yml --ref main -f supersede_review_ids='[...]' -f supersede_reason='...'`.
+Only the owner supplies these values; a local agent must not infer adjudication,
+select a subset of blocker IDs or invent evidence.
+
+`DISMISSED` reviews are not active blockers; a stale-dismissed approval does not
+clear a blocker from an earlier `CHANGES_REQUESTED`. Historical approvals
+without a valid structured receipt remain blockers and require explicit owner
+reconciliation; never mass-dismiss them. An App review is still owner-authority
 signing, not independent review analysis. The GitHub workflow's serial
 per-PR concurrency reduces overlapping local runs, but cannot provide atomic
-compare-and-submit against external reviewers or pushes. **No production
-activation or App permission change is part of this source-only PR.**
+compare-and-submit against external reviewers or pushes; the workflow rechecks
+state, head and base before POST and reads back actor, state, commit, head and
+base afterwards. **No production activation or App permission change is part of
+this source-only PR.**
 
 The guard must run using the trusted default-branch checkout, not PR code.
 It cannot prove that the claimed local reviewer or model ran, and it cannot

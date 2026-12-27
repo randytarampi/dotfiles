@@ -138,6 +138,9 @@ def test_approve_allows_unprotected_paths():
         ".opencode/skills/randy-review/SKILL.md",
         "docs/agentic-review.md",
         "docs/agentic-review-qualification.md",
+        "docs/woofbot-review-guard.md",
+        "scripts/submit-app-review.sh",
+        "configs/skills/woofbot-review/SKILL.md",
     ],
 )
 def test_approval_refuses_changes_to_review_control_plane(protected_path):
@@ -546,6 +549,8 @@ def test_cli_approve_accepts_changed_files_text(tmp_path):
         "--comments-file",
         "--changed-files-file",
         "--idempotency-key",
+        "--supersede-review-ids",
+        "--supersede-reason",
     ],
 )
 def test_cli_missing_option_value_exits_2(flag):
@@ -630,6 +635,123 @@ exit 99
     assert result.returncode == 0, result.stderr
     assert "would run" in result.stdout
     assert not marker.exists()
+
+
+def test_wrapper_dispatches_supersede_inputs(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "gh-args.txt"
+    head = "a" * 40
+    gh = bin_dir / "gh"
+    gh.write_text(
+        """#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1 $2" == "repo view" ]]; then
+  echo "owner/repo"
+  exit 0
+fi
+if [[ "$1 $2" == "workflow run" ]]; then
+  printf '%s\\n' "$@" > "$GH_LOG"
+  exit 0
+fi
+if [[ "$*" == *"pulls/1/files"* ]]; then
+  echo "docs/a.md"
+  exit 0
+fi
+if [[ "$*" == *"pulls/1"*"head.sha"* ]]; then
+  echo "$HEAD_SHA"
+  exit 0
+fi
+echo "unexpected gh invocation: $*" >&2
+exit 1
+""",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    body = tmp_path / "body.md"
+    body.write_text(BODY, encoding="utf-8")
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["HEAD_SHA"] = head
+    env["GH_LOG"] = str(log)
+    result = subprocess.run(
+        [
+            "/bin/bash",
+            str(REPO_ROOT / "scripts" / "submit-app-review.sh"),
+            "--pr",
+            "1",
+            "--event",
+            "APPROVE",
+            "--reviewer-name",
+            "opencode",
+            "--reviewer-model",
+            "model",
+            "--head-sha",
+            head,
+            "--body-file",
+            str(body),
+            "--supersede-review-ids",
+            "[10,12]",
+            "--supersede-reason",
+            "Verified correction with a bounded test.",
+        ],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    args = log.read_text(encoding="utf-8")
+    assert "supersede_review_ids=[10,12]" in args
+    assert "supersede_reason=Verified correction with a bounded test." in args
+
+
+def test_wrapper_supersede_flags_require_approve_and_pair(tmp_path):
+    body = tmp_path / "body.md"
+    body.write_text(BODY, encoding="utf-8")
+    head = "a" * 40
+    script = REPO_ROOT / "scripts" / "submit-app-review.sh"
+    base = [
+        "bash",
+        str(script),
+        "--pr",
+        "1",
+        "--reviewer-name",
+        "opencode",
+        "--reviewer-model",
+        "model",
+        "--head-sha",
+        head,
+        "--body-file",
+        str(body),
+    ]
+    unpaired = subprocess.run(
+        [*base, "--event", "APPROVE", "--supersede-review-ids", "[10]"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert unpaired.returncode == 2
+    assert "must be supplied together" in unpaired.stderr
+    comment = subprocess.run(
+        [
+            *base,
+            "--event",
+            "COMMENT",
+            "--supersede-review-ids",
+            "[10]",
+            "--supersede-reason",
+            "Verified correction with a bounded test.",
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert comment.returncode == 2
+    assert "valid only with APPROVE" in comment.stderr
 
 
 def test_wrapper_fails_when_changed_files_producer_fails(tmp_path):

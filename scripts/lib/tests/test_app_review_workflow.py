@@ -114,3 +114,33 @@ def test_workflow_has_bounded_execution():
     assert job["timeout-minutes"] == 15
     assert workflow["concurrency"]["group"] == "app-review-${{ inputs.pr_number }}"
     assert workflow["concurrency"]["cancel-in-progress"] is False
+
+
+def test_guard_runs_before_submit_and_exposes_owner_recovery_inputs():
+    workflow = load()
+    inputs = triggers(workflow)["workflow_dispatch"]["inputs"]
+    assert "supersede_review_ids" in inputs
+    assert "supersede_reason" in inputs
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "Guard same-signer blockers and verify fresh head/base" in text
+    assert text.index("Guard same-signer blockers") < text.index("Submit review")
+    assert "current-review-pages.json" in text
+    assert "--expected-login" in text and "353209076" in text
+    assert "REVIEW_BASE_SHA" in text
+    assert "head/state changed before review POST" in text
+    assert "base target or base SHA changed before review POST" in text
+
+
+def test_changed_file_inventory_rejects_truncation_and_keeps_renames():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert ".previous_filename // empty" in text
+    assert '"$count" -ge 3000' in text
+    assert "refusing APPROVE" in text
+
+
+def test_review_readback_checks_actor_state_head_and_base():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "actor_login" in text and "actor_id" in text
+    assert "is not the verified Woofbot App" in text
+    assert "PR state/head changed during submission" in text
+    assert "PR base target/SHA changed during submission" in text

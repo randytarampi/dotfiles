@@ -11,13 +11,17 @@ usage() {
 Usage: scripts/submit-app-review.sh --pr NUMBER --event EVENT \
   --reviewer-name NAME --reviewer-model MODEL --head-sha SHA \
   --body-file PATH [--comments-file PATH] [--reviewer-model-source TEXT] \
-  [--changed-files-file PATH] [--idempotency-key KEY] [--dry-run]
+  [--changed-files-file PATH] [--idempotency-key KEY] \
+  [--supersede-review-ids JSON] [--supersede-reason TEXT] [--dry-run]
 
 Events: COMMENT, REQUEST_CHANGES, APPROVE.
 
 The body file must use configs/review/app-review-template.md. Changed-line
 comments are a JSON array in --comments-file. For APPROVE, changed files are
 fetched from the PR when --changed-files-file is omitted.
+--supersede-review-ids is an optional JSON array of every active same-signer
+Woofbot blocker; --supersede-reason is the owner's concrete repair reason.
+Both are valid only with APPROVE and must be supplied together.
 USAGE
 }
 
@@ -47,6 +51,8 @@ body_file=""
 comments_file=""
 changed_files_file=""
 idempotency_key=""
+supersede_review_ids=""
+supersede_reason=""
 dry_run=0
 
 while [[ $# -gt 0 ]]; do
@@ -105,6 +111,16 @@ while [[ $# -gt 0 ]]; do
     idempotency_key="$2"
     shift 2
     ;;
+  --supersede-review-ids)
+    need_value "$@"
+    supersede_review_ids="$2"
+    shift 2
+    ;;
+  --supersede-reason)
+    need_value "$@"
+    supersede_reason="$2"
+    shift 2
+    ;;
   --dry-run)
     dry_run=1
     shift
@@ -123,6 +139,10 @@ esac
 [[ -n "$reviewer_name" ]] || die "--reviewer-name is required"
 [[ -n "$reviewer_model" ]] || die "--reviewer-model is required"
 [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || die "--head-sha must be 40 lowercase hex characters"
+if [[ -n "$supersede_review_ids" || -n "$supersede_reason" ]]; then
+  [[ "$event" == "APPROVE" ]] || die "--supersede-* flags are valid only with APPROVE"
+  [[ -n "$supersede_review_ids" && -n "$supersede_reason" ]] || die "--supersede-review-ids and --supersede-reason must be supplied together"
+fi
 [[ -f "$body_file" ]] || die "--body-file must exist"
 [[ -z "$comments_file" || -f "$comments_file" ]] || die "--comments-file must exist"
 [[ -z "$changed_files_file" || -f "$changed_files_file" ]] || die "--changed-files-file must exist"
@@ -177,6 +197,9 @@ python3 scripts/app-review-payload.py "${args[@]}"
 if [[ "$dry_run" -eq 1 ]]; then
   echo "would run: gh workflow run app-review.yml"
   echo "  pr_number=${pr} event=${event} reviewer=${reviewer_name} head=${head_sha}"
+  if [[ -n "$supersede_review_ids" ]]; then
+    echo "  supersede_review_ids=${supersede_review_ids} supersede_reason=<provided>"
+  fi
   exit 0
 fi
 
@@ -192,6 +215,8 @@ dispatch=(
 )
 [[ -z "$reviewer_model_source" ]] || dispatch+=(-f "reviewer_model_source=${reviewer_model_source}")
 [[ -z "$idempotency_key" ]] || dispatch+=(-f "idempotency_key=${idempotency_key}")
+[[ -z "$supersede_review_ids" ]] || dispatch+=(-f "supersede_review_ids=${supersede_review_ids}")
+[[ -z "$supersede_reason" ]] || dispatch+=(-f "supersede_reason=${supersede_reason}")
 
 gh "${dispatch[@]}"
 echo "dispatched Woofbot review for #${pr} at ${head_sha} (${event})"

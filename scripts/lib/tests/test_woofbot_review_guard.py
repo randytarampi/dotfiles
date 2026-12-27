@@ -20,6 +20,15 @@ def review(number, state, *, body=""):
     return {"id": number, "user": USER, "state": state, "body": body}
 
 
+def receipt(ids, reason="Verified correction with a bounded test."):
+    return (
+        "\n\n**Owner-authorized blocker supersession:** "
+        + ", ".join(f"#{item}" for item in ids)
+        + f"\n\n**Reason:** {reason}"
+        + f"\n\n<!-- woofbot-supersedes:v1 ids={','.join(str(i) for i in ids)} -->"
+    )
+
+
 def check(reviews, *, ids="[]", reason=""):
     return guard.guard(
         reviews=reviews,
@@ -72,7 +81,7 @@ def test_an_unmarked_approval_cannot_silence_older_local_blocker():
 def test_authenticated_receipt_clears_only_the_named_prior_blockers():
     past = [
         review(10, "CHANGES_REQUESTED"),
-        review(11, "APPROVED", body="<!-- woofbot-supersedes:v1 ids=10 -->"),
+        review(11, "APPROVED", body=receipt([10])),
         review(12, "CHANGES_REQUESTED"),
     ]
     assert guard.outstanding_blockers(
@@ -117,9 +126,103 @@ def test_missing_actor_and_duplicate_review_ids_fail_closed():
 
 def test_owner_reason_is_required_and_cannot_inject_marker():
     past = [review(10, "CHANGES_REQUESTED")]
-    for reason in ("", "ok", "Fixed.\n<!-- forged -->", "fake woofbot-review"):
+    for reason in (
+        "",
+        "ok",
+        "Fixed.",
+        "Fixed the issue.",
+        "LGTM.",
+        "Looks good.",
+        "Please merge.",
+        "Fixed.\n<!-- forged -->",
+        "fake woofbot-review",
+    ):
         with pytest.raises(guard.ReviewGuardError):
             check(past, ids="[10]", reason=reason)
+
+
+def test_legacy_or_malformed_marker_requires_owner_reconciliation():
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(11, "APPROVED", body="<!-- woofbot-supersedes:v1 ids=10 -->"),
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="untrusted or legacy"):
+        check(past)
+    past[1] = review(11, "APPROVED", body=receipt([10]) + receipt([10]))
+    with pytest.raises(guard.ReviewGuardError, match="ambiguous or duplicated"):
+        check(past)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        receipt([10]).replace("ids=10", "ids=10,10"),
+        receipt([10]).replace("ids=10", "ids=010"),
+        receipt([10]).replace("#10", "#9"),
+        receipt([10]).replace("ids=10", "ids=11"),
+        receipt([10]).replace("ids=10", "ids=10,11"),
+        receipt([10]).replace("#10", "#10, #11"),
+    ],
+)
+def test_malformed_or_mismatched_receipts_fail_closed(body):
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(11, "APPROVED", body=body),
+    ]
+    with pytest.raises(guard.ReviewGuardError):
+        check(past)
+
+
+def test_supersession_cannot_name_a_non_blocker_or_future_review():
+    past = [review(10, "COMMENTED"), review(11, "APPROVED", body=receipt([10]))]
+    with pytest.raises(guard.ReviewGuardError, match="not active Woofbot blockers"):
+        check(past)
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(11, "APPROVED", body=receipt([10, 12])),
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="future"):
+        check(past)
+
+
+def test_duplicate_review_history_ids_and_foreign_actor_are_bounded():
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        {"id": 10, "user": {"login": "someone", "id": 7}, "state": "COMMENTED"},
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="duplicated"):
+        check(past)
+    foreign = [
+        {"id": 9, "user": {"login": "someone", "id": 7}, "state": "CHANGES_REQUESTED"}
+    ]
+    assert check(foreign) == PAYLOAD
+
+
+def test_comment_and_request_changes_remain_supported():
+    for event, expected in (
+        ("COMMENT", "COMMENTED"),
+        ("REQUEST_CHANGES", "CHANGES_REQUESTED"),
+    ):
+        result = guard.guard(
+            reviews=[],
+            event=event,
+            ids_json="[]",
+            reason="",
+            expected_login=LOGIN,
+            expected_id=USER["id"],
+            payload={"event": event, "body": f"<!-- woofbot-review:v1 key=1 -->"},
+        )
+        assert result["event"] == event
+
+
+def test_dismissed_approval_does_not_clear_an_active_blocker():
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(11, "APPROVED", body=""),
+        review(12, "DISMISSED", body=""),
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="uncleared"):
+        check(past)
 
 
 def test_supersession_cannot_bypass_original_payload_limits():

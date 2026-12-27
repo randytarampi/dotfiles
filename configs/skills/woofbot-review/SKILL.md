@@ -71,6 +71,20 @@ gh workflow run app-review.yml \
 
 Do not pass a stale head. If the head changes, re-review and re-dispatch; a push dismisses an earlier approval.
 
+## Owner recovery for same-signer blockers
+
+A local `CHANGES_REQUESTED` published as Woofbot remains an active blocker across later heads until the repository owner explicitly reconciles every active same-signer review ID with a specific repair reason. A later approval without that structured receipt is refused. The owner may use the helper:
+
+```sh
+scripts/submit-app-review.sh --pr 123 --event APPROVE \
+  --reviewer-name opencode --reviewer-model '<model>' \
+  --head-sha '<40-character-head>' --body-file review-body.md \
+  --supersede-review-ids '[123456,123789]' \
+  --supersede-reason '<specific evidence and repair>'
+```
+
+or the equivalent `gh workflow run app-review.yml --ref main` inputs. Only the owner supplies adjudication; a reviewer agent must not infer, narrow or invent blocker IDs/reasons, and must not mass-dismiss reviews. Dismissed reviews are not active blockers, but a stale-dismissed approval never clears an earlier blocker. See `docs/woofbot-review-guard.md` for the strict receipt and readback contract.
+
 ## Limits and security
 
 - The workflow is dispatch-only and normally restricted to the repository owner/maintainers. Do not attempt to trigger it from a branch or with an untrusted payload.
