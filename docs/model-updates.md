@@ -42,7 +42,7 @@ flowchart LR
 ## Common pitfalls
 
 > [!WARNING]
-> - Forgetting to sync `configs/junie/model-groups.json` (changed 16× and often correlated with model updates).
+> - Forgetting to sync `configs/junie/model-groups.json`.
 > - Duplicating the tier table in `AGENTS.md` instead of linking to `docs/tiers.md`.
 > - Forgetting to update `.env.example` when introducing a new `DOTFILES_*` environment variable.
 > - Not running `make check-hashes` after adding config inputs.
@@ -210,105 +210,89 @@ Candidate provider families added: Groq, Mistral, Cloudflare Workers AI and NVID
 
 ## Model change history
 
-Newest first. Each entry records what changed, the affected routes or rollback identity, and the evidence or limitation. Historical model names are retained as written; they are not current selections. Current assignments are in the generated tier reference and the registry. Earlier detailed December and November entries, including the full local-routing and validation records, are preserved at the [immutable pre-consolidation snapshot](https://github.com/randytarampi/dotfiles/blob/5d1b5e62278d33762adc7cb9a8dd607a5deab4ab/docs/model-updates.md).
+Newest first. Each entry records the actual domain change, its evidence with scope, and its limits/rollback. Historical model names are retained as written and are not current selections; current assignments are in the generated tier reference and the registry. Earlier detailed records are preserved at the [immutable pre-consolidation snapshot](https://github.com/randytarampi/dotfiles/blob/5d1b5e62278d33762adc7cb9a8dd607a5deab4ab/docs/model-updates.md).
 
 ### 2026-12-25 — Cloud generation refresh and local routing
 
-- OpenAI `gpt-6.3-astra` and Anthropic `claude-opus-5-6`/`claude-sonnet-5-6` replace the previous generation in the same seats; the previous Astra, Opus 5.5 and Sonnet 5.5 remain provider-diverse fallbacks or documented rollback ids. Haiku 5.5 is unchanged.
-- Ollama Cloud adds `nemotron-3.5-super` and the `clef-2`/`clef` decision models. `clef-2` uses `/v1/systemone` and is excluded from the chat allowlist; `minimax-m2.7` and `nemotron-3-nano:30b` were not added because they were absent from the live catalogue.
-- Local routing, alias policy and media/speech changes from this refresh are maintained under [Local model policy](#local-model-policy); current assignments are in the generated tier reference.
+- **Change:** OpenAI `gpt-6.3-astra` and Anthropic `claude-opus-5-6`/`claude-sonnet-5-6` replace the previous generation in the same seats; the previous Astra, Opus 5.5 and Sonnet 5.5 remain provider-diverse fallbacks or documented rollback ids. `claude-haiku-5-5` is unchanged. Ollama Cloud adds `nemotron-3.5-super` and the `clef-2`/`clef` decision models; `clef-2` uses `/v1/systemone` and is excluded from the chat allowlist. `minimax-m2.7` and `nemotron-3-nano:30b` were not added because they were absent from the live catalogue. Local routing, alias policy and media/speech changes are maintained under [Local model policy](#local-model-policy).
+- **Evidence:** SOURCE VERIFIED — repository registry/config recorded in the immutable snapshot above; no live inference receipt is claimed.
+- **Limits / compatibility:** consumer inference, tool/image support and billing remain owner-host checks; previous generations remain only where configured as fallback/rollback.
 
 ### 2026-12-15 — Installed Codex catalogue drift after the GPT-6.2 rename
 
-- The Codex picker offered rows from a catalogue generated 2026-11-14, four days before the GPT-6.2 migration; it still contained `openai/gpt-6-astra` and other ids the gateway no longer served. A gateway-routed root using that id failed with `400 /responses: Invalid model name`.
-- `scripts/configure-codex.py` now leaves a served root alone, repairs only an unserved gateway root to the managed sidecar model, and writes `DOTFILES_CODEX_ROOT_MODEL` only when explicitly set; it never repairs a native/hosted root and never runs without a live catalogue.
-- `scripts/generate-codex-catalogue.py --verify` compares the installed catalogue with live `/v1/models`, records `generated_at` and `served_digest`, and refuses hosted-only rows for a gateway-routed root. `make check-model-drift` audits the Codex root, sidecars and catalogue with OpenCode, Pi and Junie.
-- Receipt: `openai/gpt-6.2-astra` and `ollama-cloud/deepseek-v4.1-flash` returned `200 completed` on `POST /v1/responses`; that does not generalise to other rows.
+- **Change:** The Codex picker offered rows from a catalogue generated 2026-11-14, four days before the GPT-6.2 migration; it still contained `openai/gpt-6-astra` and other unserved ids. A gateway-routed root using that id failed with `400 /responses: Invalid model name`. `scripts/configure-codex.py` now leaves a served root alone, repairs only an unserved gateway root to the managed sidecar model, and writes `DOTFILES_CODEX_ROOT_MODEL` only when explicitly set; it never repairs a native/hosted root and never runs without a live catalogue. `scripts/generate-codex-catalogue.py --verify` records `generated_at`/`served_digest`, refuses hosted-only rows for a gateway-routed root, and `make check-model-drift` audits the Codex root, sidecars and catalogue.
+- **Evidence:** SOURCE VERIFIED for repository code and tests; OWNER-REPORTED for the `400` failure and the `200 completed` receipts for `openai/gpt-6.2-astra` and `ollama-cloud/deepseek-v4.1-flash` on `POST /v1/responses` (recorded 2026-12-15; no independent trace retained).
+- **Limits / compatibility:** GUI key inheritance, streaming/tool acceptance, rollback and offline-gateway cases remain UNQUALIFIED under [#216](https://github.com/randytarampi/dotfiles/issues/216); a two-model wire receipt does not generalise.
 
 ### 2026-11-18 — OpenAI GPT-6.2 Sol and Astra active model replacement
 
-[OpenAI's GPT-6.2 announcement](https://openai.com/index/introducing-gpt-6-2-astra-sol/) supersedes the former active Sol and Astra model IDs. Existing roles, council seats, Junie groups, provider allowlists, LiteLLM service lanes, pricing overrides and regression fixtures now use `gpt-6.2-sol` where `gpt-6.1-sol` was selected and `gpt-6.2-astra` where `gpt-6-astra` was selected. Terra/Luna selections are unchanged. Earlier historical sections and dated model snapshots intentionally retain their original model names. The Junie compatibility alias `openai-gpt-6.1-sol` is retained permanently (owner ruling, 2026-11-07) and `openai-gpt-6.2-sol` was added beside it; both resolve to the `openai-sol` group, because the generator deletes stale owned profiles and a rename would have removed a user-selectable profile. Actual Responses/tool inference, credentials and flex/fast lane entitlements remain owner-host acceptance tasks.
+- **Change:** [OpenAI's GPT-6.2 announcement](https://openai.com/index/introducing-gpt-6-2-astra-sol/) superseded active Sol and Astra ids. Active roles, council seats, Junie groups, allowlists, service lanes, pricing overrides and fixtures use `gpt-6.2-sol` where `gpt-6.1-sol` was selected and `gpt-6.2-astra` where `gpt-6-astra` was selected; Terra/Luna unchanged. Earlier snapshots retain original names. The Junie `openai-gpt-6.1-sol` compatibility alias is permanent and `openai-gpt-6.2-sol` was added beside it; both resolve the `openai-sol` group because the generator deletes stale owned profiles.
+- **Evidence:** SOURCE VERIFIED — OpenAI announcement and repository allowlists/groups/fixtures; owner ruling of 2026-11-07 recorded in source.
+- **Limits / compatibility:** Responses/tool inference, credentials and flex/fast lane entitlements remain owner-host acceptance tasks.
 
 ### 2026-11-13 — Inkling 2 Small — Ollama Cloud candidate
 
-The curated Ollama Cloud catalogue now includes `inkling-2-small` ([Ollama model page](https://ollama.com/library/inkling-2-small)); the optional Junie `ollama-cloud-inkling` group selects the exact direct `https://ollama.com/v1` model ID. A local daemon's `inkling-2-small:cloud` stub is **not** the direct cloud wire ID. Junie can derive a `litellm-ollama-cloud-inkling` twin, but the generator must omit it unless the exact `ollama-cloud/inkling-2-small` alias appears in the authenticated LiteLLM catalogue. The group does not invent a `fasterModel`.
-
-Ollama advertises image input, tool use, thinking and up to 1M tokens of context. Its published rates on 13 November 2026 are $0.30 input, $0.03 cached input and $1.00 output per million tokens ([pricing](https://ollama.com/pricing)); these are vendor rates, not account-specific entitlement or live inference evidence. The model remains **opt-in and paid**: no OMO-Slim primary, council, fallback, strict-free route, Pi default or other Junie group changes.
-
-Other newly listed releases were reviewed but not indiscriminately copied into the cloud chat allowlist. `ripple-preview` and the 9B `mimo-v2.6` distillation are locally distributed candidates; specialized audio and decision models require a distinct consumer and protocol. Kimi K3.1 Pro, MiniMax M3.1 Flash, MiMo V2.6 Pro/Flash, Beam and Muse Spark Open are already curated. Local models should be evaluated through existing qualified Ollama/oMLX discovery rather than pinned into paid cloud routes from a generic library listing.
-
-**Acceptance before use:** verify the exact model is visible to the owner's credential, run a harmless direct Junie task and a separate LiteLLM-twin task (only when the gateway advertises its alias), then exercise tool calls, image input, latency, accounting and error/fallback behaviour. Retain UNKNOWN status without those receipts. Roll back by removing the optional Junie group and allowlist entry, then regenerate using the normal owner-controlled deployment path without modifying private credentials or user-owned profiles.
+- **Change:** The optional Junie `ollama-cloud-inkling` group selects the direct cloud `inkling-2-small` id; a local `:cloud` stub is not interchangeable. A `litellm-ollama-cloud-inkling` twin is emitted only when `ollama-cloud/inkling-2-small` is advertised by the authenticated gateway, with no invented `fasterModel`; no OMO-Slim, Pi or other group changes. Other new releases were reviewed and not copied into the chat allowlist.
+- **Evidence:** SOURCE VERIFIED — [Ollama model page](https://ollama.com/library/inkling-2-small) and vendor pricing on 2026-11-13; catalogue membership only.
+- **Limits / compatibility:** The model is opt-in and paid; image/tools/thinking/context claims are vendor-advertised and owner-host Junie/LiteLLM qualification is UNKNOWN. Roll back by removing the optional group/allowlist entry and regenerating without touching private credentials or user profiles.
 
 ### 2026-11-06 — Kimi K3.1 Pro replacement
 
-Ollama publishes `kimi-k3.1-pro` at https://ollama.com/library/kimi-k3.1-pro with a 1M-token context window, text/image input, tool calling and thinking. Published rates per million tokens are $2 input, $0.20 cached input and $10 output, versus Kimi K3 at $3, $0.30 and $15 respectively (https://ollama.com/pricing, 2026-11-06).
-
-The direct Ollama Cloud ID is `kimi-k3.1-pro`; a local Ollama daemon's cloud stub may be `kimi-k3.1-pro:cloud` and is not interchangeable. Replace K3 in the `pro` oracle and council gamma and Junie's curated `ollama-cloud-kimi` primary. Keep K2.7 Code as the cheaper secondary. Retain K3 in the allowlist for manual rollback, never in strict-free fallbacks; subscription usage credits do not mean zero-charge inference.
-
-Before promotion, verify authenticated model discovery and real tool calls from OpenCode's oracle/council, Junie primary/faster and its LiteLLM twin, with scoped credentials, latency, cost and user-config preservation. Public listing is not evidence of account-specific access. Runtime qualification remains UNKNOWN until owner-host tests are recorded.
+- **Change:** Ollama's `kimi-k3.1-pro` replaces K3 in the `pro` oracle and council gamma and Junie's `ollama-cloud-kimi` primary; K2.7 Code remains the cheaper secondary, and K3 stays in the allowlist for manual rollback but not strict-free fallbacks.
+- **Evidence:** SOURCE VERIFIED for repository configuration; vendor page and rates observed 2026-11-06 ([Ollama library](https://ollama.com/library/kimi-k3.1-pro), https://ollama.com/pricing). Published rates are vendor observations, not account entitlement.
+- **Limits / compatibility:** Runtime inference, tool calls, latency, cost and client-config preservation remain owner-host checks; catalogue presence is not account access.
 
 ### 2026-10-13 — Haiku 5.5 adoption
 
-- Replaced active Anthropic Haiku 4.5 preset and Meridian profile references with `claude-haiku-5-5`; retained Haiku 4.5 in the provider and LiteLLM catalogues as a legacy model.
-- Added the new provider catalogue entry and LiteLLM flat rates: $0.10 input/$0.50 output per 1M tokens for prompts up to 100K. Anthropic's >100K prompt rates are $0.50/$2.50 per 1M; the rates schema has no prompt-size pricing tiers, so those higher rates are recorded here only.
-- Anthropic reports 1M context, 128K maximum output, vision and tools. Model and pricing evidence supplied for this update was verified 2026-10-13; runtime inference was not tested in this offline lane.
+- **Change:** Active Anthropic preset and Meridian profile references moved from Haiku 4.5 to `claude-haiku-5-5`; Haiku 4.5 remains a legacy catalogue entry. Flat pricing was added at $0.10 input/$0.50 output per 1M tokens up to 100K; higher >100K prompt rates were recorded only because the schema has no prompt-size tiers.
+- **Evidence:** SOURCE VERIFIED — Anthropic model/pricing evidence checked 2026-10-13; runtime inference NOT RUN in the offline lane.
+- **Limits / compatibility:** Model context/output/vision/tool claims are vendor statements; live inference was untested.
 
 ### 2026-10-09 — OpenRouter Ling free-route retirement
 
-- OpenRouter made `inclusionai/ling-3.0-flash-sante` paid (prompt $0.042/1M, completion $0.1232/1M) and removed the `:free` variant from the catalogue; no GLM-family free id remains upstream.
-- The free-tier selections (slim explorer, council gamma, CI OpenCode catalogue, Junie groups) retargeted to the verified free id `nvidia/nemotron-3.5-lightning:free`; the Junie GLM group now rides Ollama Cloud (`glm-5.3`/`glm-5.3-flash`) instead of a paid OpenRouter route.
-- Removed the retired `:free` key from the OpenRouter allowlist; free-scope generation maps curated keys to raw upstream spellings so only one alias per model is emitted.
+- **Change:** OpenRouter made `inclusionai/ling-3.0-flash-sante` paid and removed its `:free` variant. Free-tier selections retargeted to `nvidia/nemotron-3.5-lightning:free`; the Junie GLM group moved to Ollama Cloud (`glm-5.3`/`glm-5.3-flash`); the retired `:free` allowlist key was removed.
+- **Evidence:** SOURCE VERIFIED — upstream catalogue/price observation; no independent live receipt retained (current availability UNKNOWN).
+- **Limits / compatibility:** Free-tier ids churn; names are not permanent availability guarantees.
 
 ### 2026-10-02 — Active gpt-6-sol consolidation
 
-- Migrated active OpenAI tier orchestrators and council references from `gpt-6-sol` to `gpt-6.1-sol`; retained `gpt-6-astra` as a distinct fallback and council beta where replacing sol would otherwise duplicate its primary.
-- Removed obsolete `gpt-6-sol` entries from the OpenAI allowlist and Junie direct/LiteLLM groups. The provider catalogue still lists the model; this is policy-driven active consolidation, not provider retirement.
-- OpenCode Zen lists `gpt-6-sol` and `gpt-6.1-sol`, but minimal OpenCode inference to both returned “Model access is disabled.” Active Zen fallbacks therefore use verified `big-pickle`, not either Sol model.
-- Direct OpenAI inference remains unverified because `OPENAI_API_KEY` is absent. Catalogue presence does not establish entitlement.
+- **Change:** Active OpenAI orchestrator and council references moved from `gpt-6-sol` to `gpt-6.1-sol`; `gpt-6-astra` remained a distinct fallback and council beta. Obsolete `gpt-6-sol` entries were removed from the OpenAI allowlist and Junie groups; the provider still listed the model, so this was policy consolidation, not retirement.
+- **Evidence:** SOURCE VERIFIED for repository changes; OWNER-REPORTED OpenCode Zen probes returned "Model access is disabled" for both Sol ids; direct OpenAI inference NOT RUN because `OPENAI_API_KEY` was absent.
+- **Limits / compatibility:** Catalogue presence is not entitlement; active Zen fallbacks used `big-pickle` rather than either Sol id.
 
 ### 2026-10-02 — Provider-exact active model repair
 
-- The pro fixer previously requested `ollama-cloud/deepseek-v4-pro`, which the authenticated LiteLLM catalogue does not expose as that exact ID. Its dated `:0813` alias completed a test request, but the managed local Cloud stub still uses `deepseek-v4-pro:cloud`; rather than invent a variant-to-stub mapping, the pro fixer now uses verified `ollama-cloud/kimi-k2.7-code` with verified `ollama-cloud/deepseek-v4.1-flash` as fallback.
-- Refreshed Zen listings no longer contain `muse-spark-1.2-contributor-free` or `mimo-v2.5-free`. `muse-spark-1.3-contributor-free` succeeded on text and a harmless 256-pixel red-square image; the user accepted contributor-tier image training risk **only** for the Zen-free observer. `mimo-v2.6-flash-free` answered text, but its image path failed or timed out and is used only for text-oriented designer/council/fixer fallbacks.
-- The separate cross-provider `free` preset keeps Google as its observer. Its broken Zen image fallback was removed instead of extending contributor-tier screenshot exposure without permission; local vision alternatives remain available when installed. Catalogue presence and a metadata image flag alone do not establish working image inference.
+- **Change:** The `pro` fixer moved from the unserved `ollama-cloud/deepseek-v4-pro` exact id (the dated `:0813` alias and local `:cloud` stub were not interchangeable) to `ollama-cloud/kimi-k2.7-code` with `ollama-cloud/deepseek-v4.1-flash` fallback. `muse-spark-1.3-contributor-free` succeeded on text and a harmless 256-pixel red-square image; contributor image-training risk was accepted only for the Zen-free observer. `mimo-v2.6-flash-free` answered text but its image path failed/timed out and stayed text-oriented. The cross-provider `free` preset kept Google as observer and removed the broken Zen image fallback.
+- **Evidence:** OWNER-REPORTED for live catalogue, probe and test-request results; SOURCE VERIFIED for repository configuration. No independent trace retained.
+- **Limits / compatibility:** Contributor-tier screenshot exposure was not extended; local vision alternatives remain; metadata image flags do not establish working image inference.
 
 ### 2026-10-01 — gpt-5.6-terra retirement from OpenAI
 
-- `gpt-5.6-terra` is absent from OpenAI's live catalog; it remains available from OpenCode Zen.
-- Replaced OpenAI-side references following upstream oh-my-opencode-slim v3.0.1 bundled mapping: orchestrator/council β → `gpt-6-sol`; designer/council γ → `gpt-6-luna`.
-- Kept the Zen `gpt-5.6-terra` allowlist entry and added `gpt-6-sol` to the Zen catalogue; removed terra from the OpenAI allowlist and added the OpenAI `gpt-6-sol` entry.
+- **Change:** `gpt-5.6-terra` was absent from OpenAI's live catalogue but remained served by OpenCode Zen. OpenAI-side references moved per upstream oh-my-opencode-slim v3.0.1 mapping (orchestrator/council β → `gpt-6-sol`; designer/council γ → `gpt-6-luna`), with allowlist entries adjusted.
+- **Evidence:** SOURCE VERIFIED — upstream mapping and catalogue observation; live OpenAI inference NOT RUN (key absent).
+- **Limits / compatibility:** Zen availability is separate from OpenAI; this historical mapping is not current role authority.
 
 ### 2026-09-30 — Wave 4 model registry update
 
-Added `claude-sonnet-5-5`, `claude-opus-5-5`, `gpt-6-luna`, and `gpt-6.1-sol` to the provider registries and tier candidates. Evidence: models.dev + `opencode models --refresh` verified; direct provider probes unavailable (keys absent). Older generations remain in fallback chains.
+- **Change:** Added `claude-sonnet-5-5`, `claude-opus-5-5`, `gpt-6-luna` and `gpt-6.1-sol` to provider registries and tier candidates; older generations remained as fallbacks.
+- **Evidence:** SOURCE VERIFIED — models.dev and `opencode models --refresh`; direct provider probes NOT RUN (keys absent).
+- **Limits / compatibility:** Catalogue membership only; no inference qualification.
 
 ### 2026-09-28 — OpenRouter Ling model retirement
 
-- OpenRouter retired `inclusionai/ling-3.0-flash-fin:free`; the verified replacement is `inclusionai/ling-3.0-flash-sante:free`.
-- Updated the OpenRouter allowlist, Junie model groups, CI OpenCode catalogue, and free-tier explorer/council surfaces.
-- Role topology and assignments were preserved apart from this identifier replacement; the existing Sante faster-model setting remains unchanged.
+- **Change:** OpenRouter retired `inclusionai/ling-3.0-flash-fin:free`; `inclusionai/ling-3.0-flash-sante:free` replaced it across the allowlist, Junie groups, CI OpenCode catalogue and free-tier surfaces. Role topology was preserved apart from the identifier.
+- **Evidence:** SOURCE VERIFIED — upstream catalogue observation; no independent receipt retained.
+- **Limits / compatibility:** The replacement later became paid on 2026-10-09.
 
 ### 2026-09-12 — Ollama Cloud and OpenAI catalogue refresh
 
-- Historical retired entry `glm-5.1` was removed from the active ollama-cloud registry; `deepseek-v4.1-flash` and `nemotron-3-super` remain active.
-- Added `gpt-6-astra` to openai allowlist (flagship, 1.05M ctx/128K output, per developers.openai.com/api/docs/models).
-- plus council γ: gpt-5.4 → gpt-5.6-terra. plus/plus-anthropic gpt-5.4-mini chain entries removed where OpenAI's mapped replacement (gpt-5.6-luna) equals the role primary; gpt-6-astra added as plus/plus-anthropic orchestrator/oracle fallback head. gpt-5.4-mini remains in omo-slim-* observer chains.
-- Dedup invariants enforced in `scripts/verify-slim-invariants.py`: primary-not-in-own-chain, no-repeat-in-chain.
-- Ollama pricing facts for the tier-alignment record: Pro $20/mo, $60 monthly credits, 3 concurrent requests; Max $100/mo, $300 monthly credits, 10 concurrent (ollama.com/pricing, verified 2026-09-12; peak pricing 12:00–18:00 UTC Mon–Fri).
-- Local variant calibration (2026-09-12): the five local tiers' uniform `max` variants were replaced with policy-conformant per-role variants (librarian/explorer/observer low, designer medium, fixer high, orchestrator medium, oracle/council max retained); Qwen3.8 reasoning stays enabled.
-- oMLX runtime-management parity: persisted CacheSettings now cover enablement, SSD/hot-cache sizing, write-through mode, and initial cache blocks; the update lane verifies model presence and drift rather than attempting unsupported model pulls.
-- Unified local pool review: per-engine local distinctions were removed; `--local` agents and local Codex profiles are pool-driven, with per-engine provider blocks retained only for endpoint structure. This preserves an engine-agnostic local model selection path and leaves future engines to add discovery plus endpoint mapping.
-- Voice LLM model refresh: `configure-opencode-voice.py` plus-tier OpenAI voice LLM model gpt-5.4-mini → `gpt-5.6-luna` (mini retired 2026-08-31; OpenAI-directed replacement; STT remains `whisper-1`). This applies unless `DOTFILES_USE_LOCAL_OLLAMA` selects the local librarian override.
-- pro-plus-anthropic librarian fallback: removed `openai/gpt-5.4-mini` (retired 2026-08-31) — OpenAI's mapped replacement (`gpt-5.6-luna`) is already that role's primary, so the entry was redundant; `ollama-cloud/deepseek-v4.1-flash` fallback retained. Only remaining active slim-config `gpt-5.4-mini` references are the documented omo-slim-* observer chains.
-- KV-cache type unification: `OLLAMA_KV_CACHE_TYPE` now drives both daemons from one canonical name — Ollama via the daemon env as before, oMLX via per-model TurboQuant KV mapping applied by Script 29 (`q8_0` → 8-bit, `q4_0` → 4-bit, `f16`/unset → per-model settings untouched). With TurboQuant 8-bit, all three installed MLX models fit at full 256k context concurrently (~80 GB vs the 107.5 GB engine ceiling; fp16 was infeasible at ~139 GB).
-- Model-selection parity: Codex (standalone + `~/.codex-local`) and the ACP `--local` agents now resolve winners from the merged pool of all gate-active engines (omlx winners route to the engine's endpoint, e.g. `claude--local` → oMLX's Anthropic-compatible `/v1/messages`), and Junie gains one selectable profile per chat-capable pool model (`local-<provider>-<slug>.json`, `fasterModel` chained same-engine) — all registry-driven with the N-engine contract; three consumers previously called Ollama-only resolvers. Standalone `configure-codex.py`/`configure-acp-agents.py`/`generate-jetbrains-profiles.py` now `load_env()` so gate/endpoint vars resolve outside `make deploy`.
- - **2026-11-02 ACP retirement note:** The earlier `--local` ACP examples describe a historical implementation only. Current `configure-acp-agents.py` generates ordinary ACP wrappers, **not** local variants. Standalone Codex local profiles and Junie local model groups remain independently managed.
- - oMLX integration (commits `9108204` and `d37d124`): opt-in gate `DOTFILES_RUN_OMLX_SETUP`, merged local pool with Ollama collision precedence, OpenCode/Junie/Pi/ACP/Codex/voice/Caddy wiring, and live model drift checks.
- - Tier-selection alignment (commits `d59ec3e`, `0d8510a`, `858cd39`): oMLX models now classify on the same basis as Ollama models — discovery derives real `size_gb`, MLX-style names parse parameter counts (first size token wins; `4bit`/`8bit` quant suffixes never match), and MoE status infers from `A<n>B` markers when server metadata omits it, so dense-beats-MoE reasoning ordering works identically (`omlx/Qwen3.8-27B-MLX-4bit` tops reasoning; `gemma-4-12B` classifies lightweight/vision instead of Qwen misreading as lightweight). The merged pool prefers the oMLX entry for engine-equivalent models — same `(family, params)` identity, e.g. `omlx/gemma-4-12B-it-MLX-8bit` over `ollama/gemma4:12b-mxfp8` — while distinct models are kept. `DOTFILES_ROLE_MODELS` now bridges into `configure-pi.py` (mirroring `configure-opencode-tier.py`), and applied role overrides log after materialization for auditability.
+- **Change:** Ollama Cloud removed retired `glm-5.1`; `deepseek-v4.1-flash` and `nemotron-3-super` remained active. OpenAI allowlist added `gpt-6-astra` (1.05M context/128K output per developer docs). `plus` council γ moved from `gpt-5.4` to `gpt-5.6-terra`; redundant `gpt-5.4-mini` entries were removed in several chains; `gpt-6-astra` became a plus/plus-anthropic orchestrator/oracle fallback head. Dedup invariants (primary-not-in-own-chain, no-repeat-in-chain) were enforced in `scripts/verify-slim-invariants.py`. Local variants were calibrated per role; oMLX CacheSettings parity, unified local pool, voice LLM (`gpt-5.4-mini` → `gpt-5.6-luna`, STT `whisper-1`), redundant pro-plus-anthropic librarian fallback removal and KV-cache unification (`OLLAMA_KV_CACHE_TYPE`: `q8_0` 8-bit, `q4_0` 4-bit, `f16`/unset untouched) landed. Model selection moved to a merged pool: Codex/ACP local winners resolve from active engines, Junie gains per-model profiles, three consumers became registry-driven with N-engine discovery, and generators call `load_env()`. ACP `--local` examples later retired on 2026-11-02; standalone Codex local profiles and Junie local groups remain. oMLX integration commits `9108204` and `d37d124`; tier-alignment commits `d59ec3e`, `0d8510a` and `858cd39` added real `size_gb`, MLX parameter parsing, MoE inference from config/`A<n>B`, equivalent-model preference for oMLX, and Pi role-override bridging.
+- **Evidence:** SOURCE VERIFIED for repository commits/config; OWNER-REPORTED / vendor pricing verified 2026-09-12: Pro $20/month with $60 credits and 3 concurrent requests, Max $100/month with $300 credits and 10 concurrent, peak pricing 12:00–18:00 UTC Mon–Fri. No independent inference receipt.
+- **Limits / compatibility:** Prices and quotas are vendor observations, not account entitlement; local parity and selection require host tests. The historical `gpt-6-sol`/`gpt-6.1-sol` names were later superseded by the 2026-11-18 replacement.
 
 ### 2026-09-01 — Anthropic/Ollama Cloud equivalence alignment
 
-The original cost-tier alignment mapped Anthropic model families to Ollama Cloud IDs (OpenCode convention, without the local proxy's `:cloud` suffix). This table is historical context; current role assignments are defined in `configs/opencode/oh-my-opencode-slim.json` and [tiers.md](tiers.md):
+The original cost-tier alignment mapped Anthropic model families to Ollama Cloud ids (OpenCode convention, without the local proxy's `:cloud` suffix):
 
 | Anthropic | Ollama Cloud | Use |
 |-----------|--------------|-----|
@@ -318,4 +302,6 @@ The original cost-tier alignment mapped Anthropic model families to Ollama Cloud
 | `claude-haiku-4.5` | `gemma4:31b` | Librarian, explorer, fixer |
 | `claude-sonnet-4.6` | `deepseek-v4.1-flash` | Utility |
 
-Current paid Ollama Cloud selections use `deepseek-v4.1-flash` for `pro` and `pro-plus` orchestration, with `glm-5.4` in the design, synthesis and fallback seats specified by the shared registry. The `ollama-cloud-glm` Junie group selects GLM-5.4 with GLM-5.3-Flash as its faster model; Ergo and HY4 have independent optional groups. GLM-5.3 and GLM-5.3-Flash remain available for manual selection and neither is an active paid OMO-Slim preset or fallback. Junie's faster model is the deliberate exception. The old equivalence table above is historical, not a selection or billing policy. The provider catalogue is not proof of account entitlement or inference compatibility.
+- **Change:** Historical cost-tier mapping; current role assignments are in `configs/opencode/oh-my-opencode-slim.json` and the generated reference. The Junie `ollama-cloud-glm` group selects GLM-5.4 with GLM-5.3-Flash as its faster exception; GLM-5.3 and GLM-5.3-Flash remain manual selections. Ergo and HY4 remain independent optional groups.
+- **Evidence:** SOURCE VERIFIED — historical mapping record; no live account or inference receipt.
+- **Limits / compatibility:** The table is historical context, not a selection or billing policy; provider catalogue membership is not entitlement or inference compatibility.
