@@ -52,6 +52,22 @@ def test_generated_profiles_include_canonical_method_and_all_references(generato
         assert "reviewer's native or vendor-specific criteria" in outputs[target]
 
 
+def test_explicit_and_generic_skill_paths_and_names_do_not_collide(generator):
+    outputs = generator.generated()
+    assert outputs[generator.GITHUB].startswith("---\nname: code-review\n")
+    assert outputs[generator.OPENCODE].startswith("---\nname: code-review\n")
+    for target in (generator.EXPLICIT_GITHUB, generator.EXPLICIT_OPENCODE):
+        assert outputs[target].startswith("---\nname: randy-review\n")
+        assert "GENERATED EXPLICIT CANONICAL COPY" in outputs[target]
+    assert generator.GITHUB != generator.EXPLICIT_GITHUB
+    assert generator.OPENCODE != generator.EXPLICIT_OPENCODE
+    assert outputs[generator.GITHUB] == outputs[generator.OPENCODE]
+    assert outputs[generator.EXPLICIT_GITHUB] == outputs[generator.EXPLICIT_OPENCODE]
+    assert outputs[generator.NATIVE].startswith(
+        "# Generic reviewer safety and evidence contract"
+    )
+
+
 def test_code_ready_and_final_merge_ready_are_distinct(generator):
     outputs = generator.generated()
     for key in (
