@@ -50,6 +50,9 @@ def test_generated_profiles_include_canonical_method_and_all_references(generato
             not in outputs[target]
         )
         assert "reviewer's native or vendor-specific criteria" in outputs[target]
+        assert "failed or unknown required check" in outputs[target].lower()
+        assert "code-review verdict" in outputs[target].lower()
+        assert "final merge readiness" in outputs[target].lower()
 
 
 def test_explicit_and_generic_skill_paths_and_names_do_not_collide(generator):
@@ -66,6 +69,11 @@ def test_explicit_and_generic_skill_paths_and_names_do_not_collide(generator):
     assert outputs[generator.NATIVE].startswith(
         "# Generic reviewer safety and evidence contract"
     )
+    assert (generator.ROOT / "configs/skills/randy-review/SKILL.md").is_file()
+    assert not (generator.ROOT / "configs/skills/code-review").exists()
+    guide = (generator.ROOT / "docs/agentic-review.md").read_text(encoding="utf-8")
+    assert "single place reviewers get their rubric from" not in guide
+    assert "there is no longer one generic rubric for every client" in guide
 
 
 def test_code_ready_and_final_merge_ready_are_distinct(generator):
