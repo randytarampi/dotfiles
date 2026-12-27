@@ -10,10 +10,14 @@ The workflow accepts `supersede_review_ids` as a JSON list (e.g. `[123456]`)
 and a specific `supersede_reason` only from its existing owner-authenticated,
 main-only manual dispatch. The guard checks all outstanding same-App blockers
 across previous heads and requires the complete set of IDs. A validated
-supersession adds a structured owner-authorized receipt to the submitted
-GitHub review, retaining the original review IDs. A marker without that full
-receipt, with duplicate/unsorted IDs, or naming a non-active/future review
-fails closed for owner reconciliation.
+supersession adds a structured owner-authorized `woofbot-supersedes:v2` receipt
+to the submitted GitHub review, retaining the original review IDs. The receipt
+must sit on a review carrying the workflow's `woofbot-review:v1` marker and a
+matching `**Head:**` commit; bare, legacy or malformed markers, duplicate or
+unsorted IDs, and non-active/future reviews fail closed for owner
+reconciliation. Dismissed review IDs are tolerated only for replay after an
+explicit dismissal, not as evidence that an arbitrary dismissed review was a
+blocker; every currently active blocker must still be named.
 
 The local dispatch helper exposes the same recovery inputs:
 

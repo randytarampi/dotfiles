@@ -18,7 +18,7 @@ RECEIPT = re.compile(
     r"\n\n\*\*Owner-authorized blocker supersession:\*\* "
     r"((?:#[1-9][0-9]*(?:, #[1-9][0-9]*)*))\n\n"
     r"\*\*Reason:\*\* ([^\r\n<>]+)\n\n"
-    r"<!-- woofbot-supersedes:v1 ids=([1-9][0-9]*(?:,[1-9][0-9]*)*) -->\s*\Z"
+    r"<!-- woofbot-supersedes:v2 ids=([1-9][0-9]*(?:,[1-9][0-9]*)*) -->\s*\Z"
 )
 GENERIC_REASON = re.compile(
     r"^(?:ok(?:ay)?|fixed|resolved|done|lgtm|approved|looks good|all good|"
@@ -84,18 +84,28 @@ def _clean_reason(reason: str) -> str:
 
 
 def _supersession_ids(
-    body: str,
-    review_id: int,
+    review: dict,
     *,
     pending: set[int],
     dismissed: set[int],
     seen_signer_ids: set[int],
 ) -> list[int]:
     """Validate a structured supersession receipt on an earlier approval."""
+    body = review["body"]
     if MARKER_TOKEN not in body:
         return []
+    review_id = review["id"]
     if body.count(MARKER_TOKEN) != 1:
         raise ReviewGuardError("ambiguous or duplicated supersession marker")
+    commit = review.get("commit_id")
+    if (
+        not isinstance(commit, str)
+        or "woofbot-review:v1 key=" not in body
+        or f"**Head:** `{commit}`" not in body
+    ):
+        raise ReviewGuardError(
+            "supersession receipt lacks trusted workflow marker or matching head"
+        )
     match = RECEIPT.search(body)
     if match is None:
         raise ReviewGuardError(
@@ -170,10 +180,8 @@ def outstanding_blockers(
         if state == "CHANGES_REQUESTED":
             pending.add(rid)
         if state == "APPROVED":
-            body = review["body"]
             for blocked in _supersession_ids(
-                body,
-                rid,
+                review,
                 pending=pending,
                 dismissed=dismissed,
                 seen_signer_ids=seen_signer_ids,

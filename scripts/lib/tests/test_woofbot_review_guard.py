@@ -13,19 +13,28 @@ spec.loader.exec_module(guard)
 
 LOGIN = "woofbot-randytarampi-ca[bot]"
 USER = {"login": LOGIN, "id": 353209076}
+HEAD = "a" * 40
 PAYLOAD = {"event": "APPROVE", "body": "<!-- woofbot-review:v1 key=1 -->"}
 
 
-def review(number, state, *, body=""):
-    return {"id": number, "user": USER, "state": state, "body": body}
+def review(number, state, *, body="", commit_id=HEAD):
+    return {
+        "id": number,
+        "user": USER,
+        "state": state,
+        "body": body,
+        "commit_id": commit_id,
+    }
 
 
 def receipt(ids, reason="Verified correction with a bounded test."):
+    prefix = "<!-- woofbot-review:v1 key=1 -->\n\n**Head:** `" + HEAD + "`"
     return (
-        "\n\n**Owner-authorized blocker supersession:** "
+        prefix
+        + "\n\n**Owner-authorized blocker supersession:** "
         + ", ".join(f"#{item}" for item in ids)
         + f"\n\n**Reason:** {reason}"
-        + f"\n\n<!-- woofbot-supersedes:v1 ids={','.join(str(i) for i in ids)} -->"
+        + f"\n\n<!-- woofbot-supersedes:v2 ids={','.join(str(i) for i in ids)} -->"
     )
 
 
@@ -142,14 +151,33 @@ def test_owner_reason_is_required_and_cannot_inject_marker():
 
 
 def test_legacy_or_malformed_marker_requires_owner_reconciliation():
+    legacy = (
+        "<!-- woofbot-review:v1 key=1 -->\n\n**Head:** `"
+        + HEAD
+        + "`\n\n<!-- woofbot-supersedes:v1 ids=10 -->"
+    )
     past = [
         review(10, "CHANGES_REQUESTED"),
-        review(11, "APPROVED", body="<!-- woofbot-supersedes:v1 ids=10 -->"),
+        review(11, "APPROVED", body=legacy),
     ]
     with pytest.raises(guard.ReviewGuardError, match="untrusted or legacy"):
         check(past)
     past[1] = review(11, "APPROVED", body=receipt([10]) + receipt([10]))
     with pytest.raises(guard.ReviewGuardError, match="ambiguous or duplicated"):
+        check(past)
+
+
+def test_supersession_requires_trusted_workflow_marker_and_matching_head():
+    without_marker = receipt([10]).split("\n\n", 2)[2]
+    past = [
+        review(10, "CHANGES_REQUESTED"),
+        review(11, "APPROVED", body=without_marker),
+    ]
+    with pytest.raises(guard.ReviewGuardError, match="trusted workflow marker"):
+        check(past)
+    wrong_head = receipt([10]).replace(f"`{HEAD}`", "`" + "b" * 40 + "`")
+    past[1] = review(11, "APPROVED", body=wrong_head)
+    with pytest.raises(guard.ReviewGuardError, match="trusted workflow marker"):
         check(past)
 
 
