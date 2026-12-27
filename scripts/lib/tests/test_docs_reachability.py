@@ -146,6 +146,19 @@ def test_longer_or_mismatched_fence_continues_to_hide_examples(monkeypatch, tmp_
     assert "docs/real.md" in reachable
 
 
+def test_inline_triple_backtick_span_does_not_open_a_fence(monkeypatch, tmp_path):
+    _tree(
+        tmp_path,
+        {
+            "README.md": ("```inline code```\n\n" "[real](docs/a.md)\n"),
+            "docs/a.md": "[next](b.md)\n",
+            "docs/b.md": "leaf\n",
+        },
+    )
+    reachable = _reachable(monkeypatch, tmp_path, ["README.md"])
+    assert {"docs/a.md", "docs/b.md"} <= reachable
+
+
 def test_root_fenced_example_does_not_hide_real_transitive_link(monkeypatch, tmp_path):
     _tree(
         tmp_path,
