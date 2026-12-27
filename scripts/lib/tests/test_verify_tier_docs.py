@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "verify_tier_docs", ROOT / "scripts/verify-tier-docs.py"
@@ -16,18 +18,28 @@ def _write_fixtures(tmp_path):
     slim = tmp_path / "slim.json"
     docs = tmp_path / "tiers.md"
     registry = {
-        "presets": {"test": {"orchestrator": {"model": "openai/alpha"}}},
+        "presets": {
+            "test": {
+                "orchestrator": {
+                    "model": "openai/alpha",
+                    "variant": "high",
+                    "temperature": 0.4,
+                }
+            }
+        },
         "_tiers": {
             "test": {
                 "council": {
+                    "default_preset": "test",
                     "presets": {
                         "test": {
                             "alpha": {"model": "openai/alpha"},
                             "beta": {"model": "openai/beta", "variant": "high"},
                         }
-                    }
+                    },
                 },
                 "fallback": {"orchestrator": ["openai/beta", "openai/gamma"]},
+                "profile": {"name": "balanced"},
             }
         },
     }
@@ -36,44 +48,16 @@ def _write_fixtures(tmp_path):
         "# Tiers\n\n"
         "| Tier | Providers | Best For |\n|---|---|---|\n| **test** | OpenAI | Test |\n\n"
         + MODULE.reference_text(registry)
-        + "\n\n### Test Tier (`test`)\n\n"
-        "| Role | Model | Variant |\n|------|-------|---------|\n"
-        "| orchestrator | `alpha` | high |\n",
+        + "\n\nQualitative test-tier note.\n",
         encoding="utf-8",
     )
     return slim, docs
 
 
-def test_checker_reports_bogus_documentation_model(tmp_path, capsys):
+def test_checker_does_not_require_manual_role_tables(tmp_path):
     slim, docs = _write_fixtures(tmp_path)
-    docs.write_text(docs.read_text(encoding="utf-8").replace("`alpha`", "`bogus`"))
-
-    assert MODULE.check(slim, docs) == 2
-    output = capsys.readouterr().err
-    assert "Missing from docs/tiers.md tier tables: alpha" in output
-    assert "Extra in docs/tiers.md tier tables: bogus" in output
-
-
-def test_checker_reports_bogus_registry_model(tmp_path, capsys):
-    slim, docs = _write_fixtures(tmp_path)
-    data = json.loads(slim.read_text(encoding="utf-8"))
-    data["presets"]["test"]["oracle"] = {"model": "openai/bogus"}
-    slim.write_text(json.dumps(data), encoding="utf-8")
-
-    assert MODULE.check(slim, docs) == 2
-    output = capsys.readouterr().err
-    assert "Missing from docs/tiers.md tier tables: bogus" in output
-
-
-def test_litellm_wrapped_tier_identity_matches_direct_documentation():
-    registry = {
-        "presets": {"test": {"orchestrator": {"model": "litellm/openai/alpha"}}}
-    }
-    document = (
-        "### Test Tier (`test`)\n| Role | Model | Variant |\n|---|---|---|\n"
-        "| orchestrator | `openai/alpha` | high |\n"
-    )
-    assert MODULE.drift_messages(registry, document) == []
+    assert "### Test Tier" not in docs.read_text(encoding="utf-8")
+    assert MODULE.check(slim, docs) == 0
 
 
 def test_documented_tiers_ignores_bold_cells_outside_definition_table():
@@ -97,11 +81,15 @@ def test_generated_reference_is_deterministic_and_complete(tmp_path):
     first = MODULE.reference_text(registry)
     second = MODULE.reference_text(json.loads(json.dumps(registry)))
     assert first == second
+    assert "### Generated tier metadata" in first
     assert "### Generated role assignments" in first
     assert "### Generated council seats" in first
     assert "### Generated ordered fallbacks" in first
+    assert "| `test` | `test` | `balanced` |" in first
     assert "`openai/alpha`" in first
+    assert "| `test` | `orchestrator` | `openai/alpha` | `high` | `0.4` |" in first
     assert "`openai/beta`, `openai/gamma`" in first
+    assert "absent from this table have an empty configured fallback chain" in first
     assert MODULE.reference_messages(registry, docs.read_text(encoding="utf-8")) == []
 
 
@@ -143,6 +131,18 @@ def test_generated_reference_detects_stale_mapping(tmp_path):
     local_placeholder = json.loads(json.dumps(base))
     local_placeholder["presets"]["test"]["orchestrator"]["model"] = "_local:reasoning"
     mutations.append(local_placeholder)
+
+    temperature = json.loads(json.dumps(base))
+    temperature["presets"]["test"]["orchestrator"]["temperature"] = 0.8
+    mutations.append(temperature)
+
+    default_preset = json.loads(json.dumps(base))
+    default_preset["_tiers"]["test"]["council"]["default_preset"] = "other"
+    mutations.append(default_preset)
+
+    profile = json.loads(json.dumps(base))
+    profile["_tiers"]["test"]["profile"]["name"] = "quiet"
+    mutations.append(profile)
 
     for mutated in mutations:
         messages = MODULE.reference_messages(mutated, document)
@@ -229,10 +229,6 @@ def test_check_success_and_error_paths(tmp_path):
     assert MODULE.check(invalid, docs) == 1
 
 
-def test_registry_models_skips_non_mapping_preset():
-    assert MODULE.registry_models({"presets": {"bad": [], "also-bad": "x"}}) == set()
-
-
 def test_reference_text_skips_malformed_entries():
     registry = {
         "presets": {
@@ -267,7 +263,7 @@ def test_reference_text_skips_malformed_entries():
     }
     text = MODULE.reference_text(registry)
     assert "`openai/alpha`" in text
-    assert "| `bad-meta` | `orchestrator` | `openai/alpha` | — |" in text
+    assert "| `bad-meta` | `orchestrator` | `openai/alpha` | — | — |" in text
 
 
 def test_tier_set_messages_reports_mismatch():
@@ -290,6 +286,46 @@ def test_write_reference_inserts_block_when_markers_absent(tmp_path):
     assert MODULE.REFERENCE_START in text
     assert "## Next" in text
     assert MODULE.reference_messages(registry, text) == []
+
+
+def test_generated_reference_marker_errors(tmp_path):
+    registry = {"presets": {"test": {"orchestrator": {"model": "openai/alpha"}}}}
+    document = MODULE.reference_text(registry)
+    duplicate_start = document.replace(
+        MODULE.REFERENCE_START,
+        MODULE.REFERENCE_START + "\n" + MODULE.REFERENCE_START,
+        1,
+    )
+    assert (
+        "markers must appear exactly once"
+        in MODULE.reference_messages(registry, duplicate_start)[0]
+    )
+    missing_end = document.replace(MODULE.REFERENCE_END, "", 1)
+    assert (
+        "markers must appear exactly once"
+        in MODULE.reference_messages(registry, missing_end)[0]
+    )
+    reversed_markers = f"{MODULE.REFERENCE_END}\n{MODULE.REFERENCE_START}\nbody\n"
+    assert (
+        "END marker appears before START"
+        in MODULE.reference_messages(registry, reversed_markers)[0]
+    )
+
+    docs = tmp_path / "tiers.md"
+    docs.write_text(duplicate_start, encoding="utf-8")
+    with pytest.raises(ValueError, match="exactly once"):
+        MODULE.write_reference(registry, docs)
+
+
+def test_generated_reference_rejects_extra_generated_section(tmp_path):
+    slim, docs = _write_fixtures(tmp_path)
+    registry = json.loads(slim.read_text(encoding="utf-8"))
+    document = docs.read_text(encoding="utf-8").replace(
+        "### Generated ordered fallbacks",
+        "### Generated extra section\n\n| x |\n|---|\n\n### Generated ordered fallbacks",
+        1,
+    )
+    assert MODULE.reference_messages(registry, document)
 
 
 def test_main_check_write_and_error_paths(tmp_path, monkeypatch):
