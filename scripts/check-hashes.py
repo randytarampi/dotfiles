@@ -81,6 +81,7 @@ NON_TRACKED_SCRIPTS = {
     "scripts/ci-codegraph.sh",  # CI-only asset verified by check-ci-assets
     "scripts/run-local-review.sh",  # local-only asset verified by check-ci-assets
     "scripts/app-review-payload.py",  # Workflow-only review payload builder; never a chezmoi deploy or config input
+    "scripts/lib/review_envelope.py",  # Side-effect-free review admission library; not a chezmoi config input
     "scripts/submit-app-review.sh",  # Local dispatch wrapper for the App review workflow; never a chezmoi deploy input
     "scripts/onboard-agentic-review.py",  # CI-only asset verified by check-ci-assets
     "scripts/verify-ci-assets.py",  # self-verifying manifest checker
