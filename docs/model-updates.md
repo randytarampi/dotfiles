@@ -190,7 +190,7 @@ If either **Woofbot catalogue** credential is unavailable, the catalogue publish
 
 ## Free preset contract
 
-The `free` preset is resolved dynamically from fresh catalogue and route evidence across supported providers; it is not a fixed three-provider inventory. It is intended for cross-provider resilience and zero-charge selection, not guaranteed capability parity or request-time spend enforcement. See [tiers.md](tiers.md#free-cross-provider-tier-free) and the [`free-preset` skill](../configs/skills/free-preset/SKILL.md).
+The `free` preset is resolved dynamically from fresh catalogue and route evidence across supported providers; it is not a fixed three-provider inventory. It is intended for cross-provider resilience and selection of free-classified routes, not guaranteed capability parity or request-time spend enforcement. See [tiers.md](tiers.md#free-cross-provider-tier-free) and the [`free-preset` skill](../configs/skills/free-preset/SKILL.md).
 
 Provider free-tier limits are external and vary over time. For example, OpenRouter limits depend on account credits and have an independent RPM limit, Gemini quotas are per project, and contributor models carry privacy caveats. Treat these as provider-specific conditions to re-check, not a complete or permanent inventory. The strict-free policy and its default-off STT probe guard do not establish universal enforcement; see [strict-free-admission.md](strict-free-admission.md).
 
