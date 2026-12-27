@@ -2,11 +2,14 @@
 
 Agentic PR review for this repo and downstream repos (`me`, `pwa`, `pseudoimage`, `pseudolocalize`, `lwip`, `slamscan`), built on a pinned OpenCode v2 CLI, official Junie and Gemini GitHub Actions, and GitHub Copilot's native reviewer. All reviewer triggers are opt-in (labels or mentions) — nothing runs on every push.
 
-The shared review prompt lives in `configs/review/code-review-prompt.md` and is used by both the GitHub Actions and local review lanes.
+The shared review prompt lives in `configs/review/code-review-prompt.md` and is used by the GitHub Actions and local review lanes; [Review method and asset provenance](#review-method-and-asset-provenance) records the current pins and deferred method-separation work.
 
-## Phase A qualification
+## Review authority and current status
 
-The owner-ratified [sandbox review and ruleset qualification runbook](agentic-review-qualification.md) defines the A1/A2/A3 App-permission experiments, layered-ruleset checks and evidence needed before enabling formal reviewer approvals. This is a preparatory runbook; the current production workflows and rulesets remain unchanged until separately authorized.
+- **Reviewer versus signer.** An agent reviewer (OpenCode, Junie, Gemini or Copilot) supplies analysis; the publishing GitHub App is the signing identity. The review body states the self-reported reviewer name/model, while the workflow separately records the authenticated dispatcher and run. An App `APPROVE` is an owner-authority automation record, **not independent analysis or proof of independence**; use a separate human reviewer where independence is required.
+- **Owner-only formal review and protected paths.** Owner-dispatched `.github/workflows/app-review.yml` admission, protected-path refusals and exact-head/base/check readback are specified under [Woofbot App review submissions](#woofbot-app-review-submissions). A 2026-12-27 readback recorded `vars.WOOFBOT_REVIEW_ENABLED=true` and an active `main-protection` ruleset requiring one approval, dismissing stale reviews on push, blocking deletion/non-fast-forward and requiring `ci/required` + `security/required` from integration `15368`. Repository settings govern the effective merge method; re-verify live settings rather than treating this snapshot as permanent. Protected control-plane changes require human review; prose synchronization cannot authorize policy changes.
+- **Phase A qualification.** The owner-ratified [sandbox review and ruleset qualification runbook](agentic-review-qualification.md) defines the A1/A2/A3 App-permission experiments, layered-ruleset checks and evidence needed before enabling split rulesets or native formal reviewer approvals. It is a preparatory runbook: A1/A2/A3 experiments are **NOT RUN**, and current production workflows/rulesets remain unchanged until separately authorized.
+- **Unshipped proposals.** #488 (code-review verdict vs merge-readiness separation), #489 (same-signer Woofbot blocker ledger), #490 (review-envelope admission validator) and #491 (explicit/native method separation and discovery bundles) are **open, unmerged and deferred** as of 2026-12-27. This guide describes shipped behaviour only; do not treat those proposals, Woofdy, split rulesets, native formal App reviews or a downstream promotion as live.
 
 ## Reviewer lineup
 
@@ -93,24 +96,24 @@ Set per repo (Settings → Secrets and variables → Actions):
 
 ## Woofbot App review submissions
 
-`.github/workflows/app-review.yml` is a **dispatch-only** workflow that submits one GitHub pull-request review as the Woofbot App. The App is the signing identity; the reviewer name and model are self-reported, and the authenticated dispatcher and run link are recorded separately. An App `APPROVE` is an owner-authority automation record, not proof of independence. The reviewer identity is not a substitute for a separate human reviewer when independence is required.
+`.github/workflows/app-review.yml` is a **dispatch-only** workflow that submits one GitHub pull-request review as the Woofbot App. The App is the signing identity; the reviewer name and model are self-reported, and the authenticated dispatcher and run link are recorded separately. An App `APPROVE` is an owner-authority automation record, **not independent analysis**; use a separate human reviewer where independence is required.
 
-The repository ruleset requires **one** approval and dismisses stale reviews on push; the App approval satisfies that gate as the owner-authority record. `can_approve_pull_request_reviews` is disabled so the default `GITHUB_TOKEN` cannot approve. Other PR-write users or apps can still satisfy the ruleset's generic approval; the App is the normal automated approver, not a Woofbot-specific gate.
+`can_approve_pull_request_reviews` is disabled so the default `GITHUB_TOKEN` cannot approve. Other PR-write users or apps can still satisfy the generic approval rule; the App is the normal automated approver, not a Woofbot-specific gate. Current live enablement and ruleset readback are recorded under [Review authority and current status](#review-authority-and-current-status).
 
 Controls:
 
-- The workflow is enabled only when `WOOFBOT_REVIEW_ENABLED=true`; it requires `github.ref == refs/heads/main` and the original actor and rerun initiator to be `github.repository_owner`.
-- The App key remains a repository-level secret by owner decision. The `woofbot` and `model-catalogue-publish` environments are restricted to the `main` deployment branch, but a repository secret is readable by any workflow in the repo; the `main`/owner guards are code-level, not a key boundary. Environment-secret migration is the deferred hardening. `WOOFBOT_REVIEW_ENABLED` stays unset until sandbox acceptance.
+- The workflow requires `github.ref == refs/heads/main`, the original actor and rerun initiator to be `github.repository_owner`, an exact PR head, an open PR based on `main`, and `vars.WOOFBOT_REVIEW_ENABLED == 'true'`.
+- The App key remains a repository-level secret by owner decision. The `woofbot` and `model-catalogue-publish` environments are restricted to the `main` deployment branch, but a repository secret is readable by any workflow in the repo; the `main`/owner guards are code-level, not a key boundary. Environment-secret migration is deferred hardening.
 - Key-bearing actions are SHA-pinned; the default `GITHUB_TOKEN` is read-only; the workflow never checks out or executes PR code.
 - After minting the App token, the workflow verifies the returned App slug is exactly `woofbot-randytarampi-ca` and its bot user ID is `353209076`; another installed App fails closed before any review write.
-- The workflow fetches the PR diff and validates every changed-line comment's path, side, line and same-hunk range before posting. A comment on an unchanged file or line is rejected; put that observation in the body instead.
-- `APPROVE` is refused when the PR changes the review gate's control plane (workflows, payload builder, template, skill, or an executed helper). `COMMENT` and `REQUEST_CHANGES` remain allowed; a human must approve control-plane changes.
-- Head pinning: the workflow checks the current head before and after building/posting, passes an explicit `commit_id`, and fails if the head changes. A push therefore invalidates an earlier approval.
-- Idempotency: the review body carries a marker keyed by PR, head, reviewer and event; a duplicate key is refused.
+- The workflow fetches the PR diff and validates every changed-line comment's path, side, line and same-hunk range before posting. A comment on an unchanged file, noncanonical path or line outside the hunk is rejected; put that observation in the body instead.
+- `APPROVE` is refused when the PR changes the protected control plane: `.github/workflows/`, `.github/actions/`, `scripts/app-review-payload.py`, `scripts/submit-app-review.sh`, `configs/review/` or `configs/skills/woofbot-review/`. `COMMENT` and `REQUEST_CHANGES` remain allowed; a human must review control-plane changes.
+- Head/base pinning: the workflow checks head/base before and after building/posting, passes an explicit `commit_id`, and fails if the head/base changes. A push therefore invalidates an earlier approval; re-review and re-dispatch on the new head.
+- Idempotency: the review body carries a marker keyed by PR, head, reviewer and event; a duplicate key is refused. After a lost response, inspect and reconcile the existing review and current head/base before retrying; do not mint a new key blindly.
 
-Inputs: `pr_number`, `event`, `reviewer_name`, `reviewer_model`, `reviewer_model_source`, `head_sha`, `body`, `comments_json`, and optional `idempotency_key`. The body uses `configs/review/app-review-template.md`; changed-line comments are a JSON array in `comments_json`. The workflow fetches the exact PR diff and rejects any comment whose path, side, line or multi-line range is not in that diff. File-level observations go in the body. File-level comments and thread replies are deferred until the GitHub API path is verified in a sandbox.
+Inputs: `pr_number`, `event`, `reviewer_name`, `reviewer_model`, `reviewer_model_source`, `head_sha`, `body`, `comments_json`, and optional `idempotency_key`. The body uses `configs/review/app-review-template.md` and must include `## Scope and head`, `## Verified` and `## Limits`; changed-line comments are a JSON array in `comments_json`. File-level observations go in the body. File-level comments and thread replies are deferred until the GitHub API path is verified in a sandbox.
 
-The workflow submits one REST review with the body and changed-line comments and an explicit `commit_id`; it reads the submitted review back and verifies the state, commit and current head. Usage since 28 November: 36 PRs and 40 App reviews (37 `APPROVED`, 2 `DISMISSED`, 1 `COMMENTED`), all owner-dispatched. Copilot, Greptile and Qlty comment or run checks; CodeRabbit can request changes. Use GitHub's effective merge decision; the App never dismisses or resolves another reviewer's review or thread.
+The workflow submits one REST review and reads it back to verify state, commit actor and current head/base. Owner-dispatched review history is recorded in GitHub review history; inspect it for current usage rather than relying on a copied count. Copilot, Greptile and Qlty comment or run checks; CodeRabbit can request changes. Use GitHub's effective merge decision; the App never dismisses or resolves another reviewer's review or thread.
 
 ## MCP servers in CI
 
@@ -147,13 +150,16 @@ Copilot code review runs in an ephemeral GitHub Actions environment, so the same
 
 Copilot code review also reads repo instructions (`AGENTS.md`, `REVIEW.md`) natively; keep review posture guidance there for the Copilot lane.
 
-## Review skill
+## Review method and asset provenance
 
-`.github/skills/code-review/SKILL.md` is the committed review rubric (verify-first, blocking-vs-suggestion, evidence rules, conventions). The
-  reusable workflow stages a fixed commit and copies the skill into `.opencode/skills/` at runtime (`.opencode/` is
-gitignored). Copilot reads equivalent guidance from repo instructions. Tweak the rubric to match what you care about as a reviewer — it is the single place reviewers get their rubric from.
+The canonical review method lives in `configs/skills/randy-review/`; `configs/review/code-review-prompt.md` is its portable full prompt, and `.github/skills/code-review/SKILL.md` is the committed rubric for repository skill discovery. The local runner reads `configs/review/code-review-prompt.md`. CI jobs stage the prompt and assets from the immutable `trusted_ref` checkout and verify `configs/review/assets-manifest.json` before use; generated copies must be regenerated from the canonical source rather than hand-edited.
+
+The self-dispatcher `.github/workflows/agent-review.yml` is the intended exception to immutable action pins: it calls the reusable workflow at `@main` while pinning review assets with `trusted_ref` (currently `13f8f7a7dd6ca84e8218dc486add731f8785c9ac`, the same default/fallback in `.github/workflows/copilot-setup-steps.yml`; verify the workflow files for the live value). That pin is an immutable earlier commit and does not track `main`; it predates newer main-only documentation such as the Phase A qualification runbook until anchored, and a green local test or newer main commit does not change what pinned workflows load. `make anchor-review-ref` advances the dispatcher `trusted_ref` and Copilot setup default/automatic-run fallback together. Downstream repositories receive matching immutable `uses:` and `trusted_ref` pins from `scripts/onboard-agentic-review.py --ref <40-hex-sha>`; never run the onboarding generator against this repository's `@main` self-dispatcher. Re-onboard downstream consumers after advancing the shared revision.
 
 Submission mechanics are separate from the review method: `configs/skills/woofbot-review/SKILL.md` documents the Woofbot review contract, identity, template and dispatch inputs without changing this rubric.
+
+**Deferred review-stack proposals.** #488 (code-review verdict vs merge-readiness wording), #489 (same-signer Woofbot blocker ledger), #490 (Review Envelope v1 admission validator) and #491 (explicit/native method separation and discovery bundles) are open, unmerged proposals as of 2026-12-27. Their source candidates are reviewed separately and are **not shipped**: the current shipped method is the single canonical rubric above, there is no live Woofdy method, no live same-signer blocker guard or envelope publisher integration, no split-ruleset or native formal App review promotion, and installed-client discovery is not qualified for any proposed split.
+
 
 ## The `free` preset
 
@@ -232,7 +238,7 @@ Run `scripts/onboard-agentic-review.py --repo <path> --ref <ref>` to install the
 
 The supplied immutable SHA seeds the Copilot workflow's automatic default; manual dispatch accepts an optional override.
 
-> **Dispatcher recovery note:** The dispatcher is currently hand-unpinned: `uses:` tracks `@main`, while `trusted_ref:` is SHA-anchored to a recent main revision (check `.github/workflows/agent-review.yml` and `.github/workflows/copilot-setup-steps.yml` for the current values). The original pin captured `357760a` from the deleted `fix/review-trust-refactor` branch, making every dispatch fail with 0 jobs. The dispatcher intentionally uses the reusable workflow at `@main`; `trusted_ref` independently pins the trusted review assets to an immutable commit. Run `make anchor-review-ref` from the local `main` branch to fetch `origin/main` and update the dispatcher `trusted_ref` and Copilot setup's trusted SHA default and automatic-run fallback together. The fetched commit must be reachable from local `main`; fetch/ancestry failures stop without changing either workflow. This deliberately does not require the fetched commit to equal `HEAD`, since the anchoring change itself advances `HEAD`. Use `make anchor-review-ref DRY_RUN=1` to preview; dry-run does not fetch or modify Git refs and fails with guidance if the remote commit is not already available locally. The helper never changes the `uses: ...@main` dispatcher pin; do not use the onboarding generator to update this repository's dispatcher.
+> **Dispatcher pinning:** The self-dispatcher intentionally calls the reusable workflow at `@main` (a test-guarded exception) while `trusted_ref` pins review assets to an immutable commit; `.github/workflows/copilot-setup-steps.yml` carries the matching default and automatic-run fallback. Check both workflow files for current values. Run `make anchor-review-ref` to fetch `origin/main` and advance `trusted_ref` and the Copilot default/fallback together; the fetched commit must be reachable from local `main`, and fetch/ancestry failure stops without writing. Use `make anchor-review-ref DRY_RUN=1` to preview; dry-run does not fetch or modify refs and fails with guidance when the remote commit is not already available. Never use the onboarding generator to update this repository's dispatcher.
 
 ### Downstream recovery and acceptance
 
@@ -261,34 +267,14 @@ The separate `opencode_publish` job performs another exact-head check before and
 Separate review-request comments no longer cancel each other merely because both target one PR. Workflow concurrency uses the triggering comment's unique ID (or run identity for non-comment triggers). Junie and Gemini check out and verify the requested PR head, rather than the default branch or PR merge ref. A reviewer run succeeds only with actual output and an authenticated publisher; no-op dispatcher runs are not evidence of review publication.
 
 
-## October 24, 2026: Junie/Gemini publication verification
+## Publication history and evidence limits
 
-- [Junie smoke 40104437396](https://github.com/randytarampi/dotfiles/actions/runs/40104437396) produced a substantive review but publishing failed closed because no GitHub App publication credentials were configured.
-- [Gemini smoke 40104850565](https://github.com/randytarampi/dotfiles/actions/runs/40104850565) failed with repeated 503 errors and exhausted its 20-request free daily quota for `gemini-3.8-flash`; its summary was empty. A completed output-artifact upload is not evidence of review generation.
-- The notification job now mints scoped Junie/Gemini App installation tokens and attributes its comments to the actual returned App slugs. The previously verified `github-actions[bot]` attribution applies only to the older publisher smoke tests, not the new dedicated App path. Junie/Gemini only receive `contents: read`. Native Junie publishing remains disabled: disabling `silent_mode` would enable upstream commit/push pathways.
-- Both reviewers check out the requested PR **head** ref and verify the exact HEAD SHA through the GitHub API before model execution. Publisher updates only its own per-reviewer marker comments. API lookup errors, failed models, whitespace-only bodies and missing tokens fail visibly; `notify` publishes no partial results when a requested reviewer fails. Check that the PR head does not move afterward.
-- Both disposable [PR #98](https://github.com/randytarampi/dotfiles/pull/98) and [PR #102](https://github.com/randytarampi/dotfiles/pull/102) are closed. On #102 the candidate publisher passed end-to-end: [run 40117338557](https://github.com/randytarampi/dotfiles/actions/runs/40117338557) generated and posted a head-specific [Junie review](https://github.com/randytarampi/dotfiles/pull/102#issuecomment-6387465307). A second authorized request ([run 40117497312](https://github.com/randytarampi/dotfiles/actions/runs/40117497312)) updated that same comment ID, with exactly one publisher-owned Junie marker comment and an unchanged PR head. The production dispatcher was restored to `@main` after every temporary pin. This proves the GitHub Actions bot publication path, not native JetBrains App identity; Gemini remains unverified.
+- **Junie and Gemini publication.** Earlier smoke runs ([PR #98](https://github.com/randytarampi/dotfiles/pull/98), [PR #102](https://github.com/randytarampi/dotfiles/pull/102), [PR #105](https://github.com/randytarampi/dotfiles/pull/105)) exercised the retired `github-actions[bot]` publisher and the dedicated Junie App; dedicated Junie publication and same-comment update succeeded on #105 ([run 40123686460](https://github.com/randytarampi/dotfiles/actions/runs/40123686460), [run 40125515479](https://github.com/randytarampi/dotfiles/actions/runs/40125515479)). Gemini model/App comment publication remains **NOT VERIFIED** due to 503/429 quota failures and is owner-deferred to [issue #106](https://github.com/randytarampi/dotfiles/issues/106); earlier `github-actions[bot]` receipts are historical, not the current publisher.
+- **OpenCode publisher cutover.** The retired native OIDC/composite flow was replaced by the dedicated OpenCode App publisher and the head-specific marker above. Historical statements that the OpenCode OIDC integration remained in use are superseded; do not reuse OIDC smoke proof as current publication evidence.
+- The full October/November diary, including the earlier permission failure and cutover receipts, is preserved in the [immutable 5d1b5e62 snapshot](https://github.com/randytarampi/dotfiles/blob/5d1b5e62278d33762adc7cb9a8dd607a5deab4ab/docs/agentic-review.md), with original attribution and negative cases retained there.
+- Current limits remain: model success, a parser pass, a green CI job or a successful token mint is not publication acceptance; verify the published review identity, exact head/base, tool-denial/no-push behaviour and missing-credential/rate-limit negatives separately.
 
-
-### Live permission failure and follow-up
-
-The first Junie candidate [run 40115982101](https://github.com/randytarampi/dotfiles/actions/runs/40115982101) generated a substantive review but `notify` received HTTP 403 `Resource not accessible by integration` when posting with an effective `Issues: write` token. With `pull-requests: write` instead, live [run 40117338557](https://github.com/randytarampi/dotfiles/actions/runs/40117338557) successfully published as `github-actions[bot]` and [run 40117497312](https://github.com/randytarampi/dotfiles/actions/runs/40117497312) updated the [same comment](https://github.com/randytarampi/dotfiles/pull/102#issuecomment-6387465307). Neither model generation job has GitHub write permissions. Gemini's equivalent end-to-end proof was explicitly deferred by the maintainer to [issue #106](https://github.com/randytarampi/dotfiles/issues/106); do not represent Gemini as fully verified. Exact-head CI/CodeQL are required before merge.
-
-
-### GitHub App cutover (2026-10-24)
-
-The review jobs still use `silent_mode: true` for Junie and explicit `notify` publication for Gemini; switching to App authentication does not turn on native code editing, pushes, or vendor-native publication. `notify` mints a token with `actions/create-github-app-token@v3` from each agent's `*_GITHUB_APP_ID` variable and `*_GITHUB_APP_PRIVATE_KEY` secret only when that reviewer succeeds. Its exact returned `app-slug` determines marker ownership. A pre-existing `github-actions[bot]` marker must be deliberately retired by the maintainer before a new bot identity can own that marker; a foreign marker makes publication fail rather than post a duplicate. The OpenCode native OIDC integration stays unchanged; its newly configured App credentials are not needed for this path.
-
-The previously observed Junie publication and repeat-update [on PR #102](https://github.com/randytarampi/dotfiles/pull/102#issuecomment-6387465307) prove the older `github-actions[bot]` publisher, not the new dedicated App publisher. Dedicated Junie App identity and repeat-update succeeded on [PR #105](https://github.com/randytarampi/dotfiles/pull/105#issuecomment-6388327089) ([repeat run 40125515479](https://github.com/randytarampi/dotfiles/actions/runs/40125515479)). Gemini model execution remains unverified due to 503/429 quota failures; its end-to-end acceptance was owner-deferred to [issue #106](https://github.com/randytarampi/dotfiles/issues/106).
-
-
-### Final handoff — dedicated publisher Apps
-
-The dedicated Junie App `junie-randytarampi-ca[bot]` published the head-specific [review on PR #105](https://github.com/randytarampi/dotfiles/pull/105#issuecomment-6388327089) in [run 40123686460](https://github.com/randytarampi/dotfiles/actions/runs/40123686460). [Run 40125515479](https://github.com/randytarampi/dotfiles/actions/runs/40125515479) updated the same comment without duplication. The fixture's head did not change. [Gemini run 40125520755](https://github.com/randytarampi/dotfiles/actions/runs/40125520755) failed during generation with HTTP 503 and free-tier quota 429, and `notify` failed closed. The maintainer explicitly accepted deferring Gemini's **actual model and App comment publication** verification to [issue #106](https://github.com/randytarampi/dotfiles/issues/106). The configured GitHub App publishing path is therefore implemented, but Gemini is not independently proven. The stable dispatcher is back on `@main`. Review security and tests must still pass the final PR head checks.
-
-## Phase II integration retrospective (2026-10-31)
-
-### Release checkpoint receipt
+## Release checkpoint receipt
 
 Use this compact receipt for each candidate head. Refresh it when the head or target main changes; an old green result is not evidence for the new tree.
 
@@ -308,7 +294,7 @@ Run the existing `make worktree-ready` preflight from [orchestration.md](orchest
 
 Attribution: ChatGPT, based on the owner-requested reflection of this session's handoff, rebase and verification failures (2026-10-31); complements the earlier Phase II retrospective and preserves its provenance.
 
-### Existing lessons
+## Review-operation lessons
 
 The lessons below complement, rather than override, `AGENTS.md`, the shared agent guidance, and the PR template.
 
