@@ -1,7 +1,7 @@
 # Agentic review: Phase A sandbox qualification
 
-> **Status:** Owner-authorized sandbox investigation, not production change authority.  
-> **Baseline:** `main` `570d2f7a5ea329311b9093cb6328c49b443fc644`, 15 December 2026. Re-read live state before each probe.  
+> **Status:** Owner-authorized sandbox investigation, not production change authority.
+> **Baseline:** `main` `12b1e4b31533c0ecf1111df84d673d7c94928820`, 27 December 2026. Re-read live state before each probe; the dated snapshot below is evidence, not a deployment claim.
 > **Reference:** The owner-ratified *Native agent reviews and Woofdy — Revision 3* implementation plan and #267. This runbook is an execution worksheet, not a substitute for repository policy.
 
 ## Scope and guardrails
@@ -15,7 +15,7 @@ Record actual actor/bot numeric ID, App slug, installation/repository selection,
 ## A0 — baseline and preflight
 
 1. Confirm `main`, current `AGENTS.md`, `configs/agents/home-agents.md`, `configs/agents/repo-agents-shared.md`, review-specific instructions and current open PRs/issues. Review #267, #480 and #485 without treating older ruleset counts as current.
-2. Read back current ruleset `27621906`: one approving review, stale dismissal, `ci/required` and `security/required` bound to Actions integration `15368`, no bypass actors, force-push/deletion protections. Treat these values as a dated snapshot.
+2. Read back the live ruleset and compare it with the last recorded snapshot (`27621906`): one approving review, stale dismissal, `ci/required` and `security/required` bound to Actions integration `15368`, no bypass actors, force-push/deletion protections. Treat the snapshot as dated evidence; current ruleset state and effective App scopes remain **UNKNOWN** until an authorized operator reads them back.
 3. Inventory registered and installed Woofbot, OpenCode, Junie and Gemini Apps (name, bot ID, selected repositories, registered/installed permission **names and read/write levels**, and effective minted-token permission **names and levels**, never token values). Distinguish registration capabilities, installation grants and the permissions of each short-lived downscoped token; an omitted token permission limit may inherit broader installation access. Do not reveal private key material.
 4. Establish authorized sandbox operator, independent validation owner, fixture repository/branch, budget and stop condition. Check that the sandbox can reproduce the relevant review and CI rules; if not, report `UNKNOWN` rather than guessing.
 5. Inspect current startup failures (#458), #106 closure and token permission history. #458's final reviews identified GitHub's December 2026 public-repository default restriction on `pull_request_target` as the label-startup cause; use qualified human PR comment triggers for controlled review probes rather than widening Actions permissions. Do not opt out of that event policy without a distinct security review.
