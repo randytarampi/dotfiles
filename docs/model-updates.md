@@ -12,7 +12,7 @@ Current assignments, variants, council seats and ordered fallbacks are defined i
 flowchart LR
   A[Edit model JSONs: ollama-cloud-models.json / anthropic-models.json / openai-models.json / opencode-models.json / github-copilot-models.json] --> B[oh-my-opencode-slim.json: presets, _tiers, council]
   B --> C[scripts/lib/tier_registry.py: tier definitions, role/variant tables]
-  C --> D[docs/tiers.md: tier table, fallback chains, local classification]
+  C --> D[docs/tiers.md: generated reference, local classification]
   D --> E[README.md: tier table if present]
   E --> F[AGENTS.md: link to docs/tiers.md, do NOT duplicate the table]
   F --> G[configs/junie/model-groups.json: sync model groups]
@@ -27,7 +27,7 @@ flowchart LR
 - [ ] Update `scripts/lib/tier_registry.py` for tier registry access, role mappings, variants, or local placeholder behavior.
 - [ ] Update `scripts/configure-opencode-tier.py` when tier switch logic, cloud proxy, or role assignment overrides change.
 - [ ] Update `scripts/configure-opencode.py` when provider inclusion, tier validation, or model catalog loading changes.
-- [ ] Update `docs/tiers.md` with the tier table, role/variant details, fallback chains, and local classification rules; regenerate the checked reference with `python3 scripts/verify-tier-docs.py --write` and commit it with the registry change.
+- [ ] Update the registry (`presets`, `_tiers`, council and fallbacks) and regenerate `docs/tiers.md` with `python3 scripts/verify-tier-docs.py --write`; do not hand-edit the generated role/council/fallback mapping. Keep qualitative tier prose and local classification rules aligned.
 - [ ] Update `README.md` tier information, if a tier table or model summary is present.
 - [ ] Update `AGENTS.md` links/reference entries as needed; link to `docs/tiers.md` rather than duplicating its tier table.
 - [ ] Sync `configs/junie/model-groups.json` providers, groups, primary/faster models, and temperature coverage.
