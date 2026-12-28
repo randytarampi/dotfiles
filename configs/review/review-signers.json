@@ -5,9 +5,9 @@
     {
       "lane_id": "opencode",
       "method": {
-        "id": "randy-review",
+        "id": "native-code-review",
         "revision": 1,
-        "kind": "canonical"
+        "kind": "native"
       },
       "role": "independent",
       "app": {
@@ -50,9 +50,9 @@
     {
       "lane_id": "junie",
       "method": {
-        "id": "randy-review",
+        "id": "native-code-review",
         "revision": 1,
-        "kind": "canonical"
+        "kind": "native"
       },
       "role": "independent",
       "app": {
@@ -93,9 +93,9 @@
     {
       "lane_id": "gemini",
       "method": {
-        "id": "randy-review",
+        "id": "native-code-review",
         "revision": 1,
-        "kind": "canonical"
+        "kind": "native"
       },
       "role": "independent",
       "app": {
