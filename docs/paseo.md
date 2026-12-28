@@ -109,7 +109,7 @@ Persisted agent records carry the same hazard. An agent created before a Node up
 Repair is an explicit offline procedure, run only while the daemon is stopped:
 
 1. `paseo daemon stop`, then back up `"${PASEO_HOME:-$HOME/.paseo}"/agents/` to a private path and record the backup location.
-2. Grep that tree for the missing path reported by the scan (the scan prints a count and file names, not offsets), set the affected `command` to a stable symlink you have verified runs (`/opt/homebrew/opt/node/bin/node` for Homebrew Node), write the JSON to a temporary file in the same directory and rename it over the original so a partial write cannot truncate the record.
+2. Open each record the scan listed and inspect `config.mcpServers` and `persistence.metadata.mcpServers` for the missing executable (the scan reports record paths, not executable paths). Set that `command` to a stable symlink you have verified runs (`/opt/homebrew/opt/node/bin/node` for Homebrew Node), write the JSON to a temporary file in the same directory and rename it over the original so a partial write cannot truncate the record.
 3. Start the daemon and confirm the affected agent resumes and lists commands.
 
 An automated offline repair with backups and an ownership check is a separate, unscoped follow-up; the updater intentionally does not do it.
