@@ -324,9 +324,13 @@ def render_review_body(
         + ", id "
         + str(lane["app"]["bot_id"])
         + ")",
+        "- Repository: " + snapshot["repository"],
+        "- PR: " + str(snapshot["pr_number"]),
         "- Reviewed head: " + snapshot["head_sha"],
         "- Base: " + snapshot["base_sha"],
         "- Policy revision: " + registry["policy_revision"],
+        "- Policy digest: " + snapshot["policy_sha"],
+        "- Diff digest: " + snapshot["diff_sha256"],
         "",
         "## Structured findings",
         "",
