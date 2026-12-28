@@ -29,6 +29,15 @@ PROTECTED_PREFIXES = (
     "scripts/submit-app-review.sh",
     "configs/review/",
     "configs/skills/woofbot-review/",
+    "scripts/lib/review_envelope.py",
+    "scripts/lib/woofbot_review_guard.py",
+    "scripts/lib/review_publication.py",
+    "scripts/lib/tests/test_review_envelope.py",
+    "scripts/lib/tests/test_woofbot_review_guard.py",
+    "scripts/lib/tests/test_review_publication.py",
+    "scripts/lib/tests/test_generate_review_bundles.py",
+    "scripts/lib/tests/test_app_review_payload.py",
+    "scripts/lib/tests/test_app_review_workflow.py",
 )
 MAX_BODY_BYTES = 60_000
 MAX_COMMENT_BYTES = 8_000
