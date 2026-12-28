@@ -12,7 +12,6 @@ import hashlib
 import json
 import re
 from datetime import datetime, timezone
-from typing import Any
 
 MARKER_TOKEN = "woofbot-supersedes"  # nosec B105
 GENERIC_REASON = re.compile(
