@@ -21,4 +21,4 @@ When blockers are active, `evaluate_guard` fails closed unless either a valid ve
 
 ## Scope limit
 
-This source slice does not verify or activate GitHub workflows, App credentials, owner dispatch, concurrency, post/readback, ambiguous POST recovery or live gate credit. Those belong to B0b after isolated lifecycle proof. An App review remains owner-authority signing, not independent analysis. The old parked #489 candidate at `94fdda62` is preserved separately and must not be merged as-is.
+This source slice does not verify or activate GitHub workflows, App credentials, owner dispatch, concurrency, post/readback, ambiguous POST recovery or live gate credit. Those belong to B0b after isolated lifecycle proof. An App review remains owner-authority signing, not independent analysis. The old #489 candidate is closed as superseded at preserved ref `94fdda62` and must never be merged as-is; this #515 module is its source-level successor and remains without live wiring or activation.
