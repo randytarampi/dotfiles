@@ -434,3 +434,36 @@ def test_renderer_preserves_coverage_limits_order_and_bounds():
             registry,
             pub.build_snapshot(registry, "opencode", context=context()),
         )
+
+
+def test_renderer_sorts_findings_keeps_coverage_limits_and_counts_utf8_bytes():
+    registry = formal_registry()
+    snapshot = pub.build_snapshot(registry, "opencode", context=context())
+    lane = pub.lane_for(registry, "opencode")
+    result = {
+        "body": "## Scope and head\n\nReviewed.",
+        "findings": [{"id": "z-last"}, {"id": "a-first"}],
+        "limits": [],
+        "coverage": {"complete": False, "limits": ["coverage-note-α"]},
+    }
+    rendered = pub.render_review_body(
+        {"event": "COMMENT", "reason": "test", "result": result},
+        lane,
+        registry,
+        snapshot,
+    )
+    assert rendered.index('"a-first"') < rendered.index('"z-last"')
+    assert "coverage-note-α" in rendered
+    utf8_huge = {
+        "body": "é" * 30_001,
+        "findings": [],
+        "limits": [],
+        "coverage": {"complete": True, "limits": []},
+    }
+    with pytest.raises(pub.PublicationError, match="publication limit"):
+        pub.render_review_body(
+            {"event": "COMMENT", "reason": "test", "result": utf8_huge},
+            lane,
+            registry,
+            snapshot,
+        )
