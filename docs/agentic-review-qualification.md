@@ -25,7 +25,7 @@ Record actual actor/bot numeric ID, App slug, installation/repository selection,
 **Target design to prove, not deployed fact:**
 
 - **Technical ruleset:** pull-request requirement, required `ci/required` and `security/required` from the exact integration, no force pushes/deletion, **no bypass actors**. A PR-presence rule with zero required approvals is not permission to push directly.
-- **Review-governance ruleset:** one eligible approval, dismiss stale approvals, an explicit **repository administrator / pull-requests-only** bypass. Role-wide bypass is not restricted by paths; use only for owner-adjudicated protected/control-plane PRs with documented technical review. An App is never a bypass actor.
+- **Review-governance ruleset:** one eligible approval, dismiss stale approvals, an explicit **repository administrator / pull-requests-only** bypass. The 2026-12-28 production migration used an explicit User actor (`592216`, `pull_request` mode); role-wide `RepositoryRole` bypass was **NOT tested** and is not path-scoped. Use only for owner-adjudicated protected/control-plane PRs with documented technical review. An App is never a bypass actor.
 
 Run each case against *both rulesets active*, with before/after API readback and rule-specific denial evidence. Do not use a **draft** PR as proof that a review or CI rule blocked a merge: draft status itself blocks merging. The repository requires agent-created PRs to remain draft; only the owner may separately promote a disposable fixture to ready-for-review for this gate experiment. Until that occurs, record merge-gate attribution as UNKNOWN rather than claiming checks or reviews blocked it. Use one green control, then have the **same administrator** attempt the exact PR-only bypass on each negative fixture while holding the review state constant:
 
@@ -42,6 +42,8 @@ Run each case against *both rulesets active*, with before/after API readback and
 | Retargeted base, changing base SHA or stale head | Re-evaluate review and checks; refuse stale review publication |
 
 A GitHub PR-only bypass may also bypass a blocking review; do not treat the repository path convention as platform enforcement. If layering causes required-check bypass, leaves direct-push paths open, or makes ruleset admission ambiguous, **stop**. Preserve the existing production combined rule. Production migration requires a separate explicit authorization and staged readback; never temporarily remove the only working technical protection.
+
+Post-migration status (2026-12-28): production runs `main-technical-integrity` (`30713641`, no bypass) and `main-review-governance` (`30713643`, explicit User `592216` PR-only bypass); the old combined `27621906` was removed after overlap readback. Sandbox rulesets/branches were removed and fixture workflows disabled after containment; receipts are retained by the owner. Still NOT RUN/UNKNOWN: A1/A2 minimal registration, role-wide bypass, an independent second actor/REQUEST_CHANGES veto, wrong-integration check status, App direct push/no bypass and App-as-author/self-approval.
 
 ## A-P — App registration versus token permission matrix
 
