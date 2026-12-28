@@ -429,7 +429,14 @@ def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
         "now": NOW,
     }
     runner.publish_lane(formal_registry(), mode="plan", run_id="run-one", **base_kwargs)
-    # A fresh run plans the same publish intent; its own comment is distinct from run-one's.
+    artifact.write_text(
+        model_result(
+            body=BODY.replace(
+                "Reviewed exact diff.", "Reviewed exact diff, regenerated."
+            )
+        ),
+        encoding="utf-8",
+    )
     runner.publish_lane(formal_registry(), mode="plan", run_id="run-two", **base_kwargs)
     with pytest.raises(runner.GitHubAPIError, match="prior publication intent"):
         runner.publish_lane(
@@ -437,5 +444,64 @@ def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
             mode="publish",
             intent_file=receipt_dir / "opencode-intent.json",
             run_id="run-two",
+            **base_kwargs,
+        )
+
+
+def test_foreign_intent_marker_author_fails_closed(tmp_path):
+    api = FakeAPI()
+    artifact = tmp_path / "opencode-formal.json"
+    head = tmp_path / "opencode-formal-head.txt"
+    meta = tmp_path / "opencode-formal-meta.json"
+    import hashlib
+
+    artifact.write_text(model_result(), encoding="utf-8")
+    head.write_text(HEAD + "\n", encoding="utf-8")
+    meta.write_text(
+        json.dumps(
+            {
+                "head_sha": HEAD,
+                "base_sha": BASE,
+                "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    receipt_dir = tmp_path / "receipts"
+    base_kwargs = {
+        "lane_id": "opencode",
+        "artifact_path": artifact,
+        "artifact_head_file": head,
+        "artifact_meta_file": meta,
+        "pr_number": 601,
+        "repository": "randytarampi/dotfiles",
+        "policy_sha": "c" * 40,
+        "observed_slug": "opencode-randytarampi-ca",
+        "trigger_authorized": True,
+        "completeness_adjudicated": True,
+        "receipt_dir": receipt_dir,
+        "api": api,
+        "now": NOW,
+    }
+    runner.publish_lane(formal_registry(), mode="plan", run_id="run-one", **base_kwargs)
+    api.comments.append(
+        {
+            "id": 777,
+            "user": {"login": "other", "id": 1},
+            "body": "<!-- formal-review-intent:v1 lane=opencode key="
+            + "a" * 64
+            + " head="
+            + HEAD
+            + " base="
+            + BASE
+            + " run=x -->",
+        }
+    )
+    with pytest.raises(runner.GitHubAPIError, match="unaudited"):
+        runner.publish_lane(
+            formal_registry(),
+            mode="publish",
+            intent_file=receipt_dir / "opencode-intent.json",
+            run_id="run-one",
             **base_kwargs,
         )
