@@ -1,6 +1,7 @@
 """Source contract for the gated update-system lanes."""
 
 from pathlib import Path
+import json
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -18,12 +19,14 @@ def test_new_lanes_are_gated_and_invoked():
         'run_update "Plannotator" bash "$SCRIPT_DIR/update-plannotator.sh" --strict'
         in text
     )
-    assert 'elif python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then' in text
+    assert 'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then' in text
     assert (
         'if ! python3 "$SCRIPT_DIR/configure-paseo-daemon.py" >/dev/null 2>&1; then'
         in text
     )
+    # Plugin updates are non-destructive and ungated; reconciliation stays gated.
     assert 'run_update "Paseo plugin updates" paseo plugin update --all --yes' in text
+    assert 'if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]]; then' in text
     assert (
         'run_update "skills" python3 "$SCRIPT_DIR/configure-skills.py" --update' in text
     )
@@ -40,7 +43,7 @@ def test_lane_order_follows_prerequisites():
     npm = text.index('run_update "npm globals"')
     daemon = text.index('run_update "Paseo daemon"')
     plugins = text.index(
-        'elif python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then'
+        'if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then'
     )
     opencode = text.index('ran_lanes+=("opencode plugins")')
     skills = text.index('run_update "skills"')
@@ -50,7 +53,7 @@ def test_lane_order_follows_prerequisites():
 
 def test_dry_run_lists_the_new_lanes():
     line = next(line for line in content().splitlines() if "DRY RUN" in line)
-    for lane in ("Plannotator", "Paseo plugins", "skills"):
+    for lane in ("Plannotator", "Paseo plugin updates", "skills"):
         assert lane in line
 
 
@@ -85,30 +88,40 @@ def test_plannotator_strict_mode_reports_update_failure(tmp_path):
     assert loose.returncode == 0, loose.stderr
 
 
-def _run_isolated_paseo_lane(reconcile_code, daemon_code=0):
+def _run_isolated_paseo_lane(reconcile_code, daemon_code=0, gate="1", repair_code=0):
     """Execute the actual shell lane with inert commands; no host services."""
     text = content()
-    start = text.index('if [[ "' + "$" + '{DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}"')
+    start = text.index("# Plugin updates are non-destructive")
     end = text.index('if [[ "' + "$" + '{DOTFILES_RUN_PLANNOTATOR_SETUP:-0}"', start)
     lane = text[start:end]
     harness = (
         """
 set -euo pipefail
-DOTFILES_RUN_PASEO_PLUGINS_SETUP=1
+DOTFILES_RUN_PASEO_PLUGINS_SETUP="$GATE"
 SCRIPT_DIR=/unused
 failures=0
+warnings=0
 ran_lanes=()
 skipped_lanes=()
 failed_lanes=()
 warned_lanes=()
-warn() { :; }
+warn() { printf 'WARN %s\\n' "$*"; }
+info() { printf 'INFO %s\\n' "$*"; }
 python3() {
   case "$1" in
     */configure-paseo-daemon.py) return "$DAEMON_CHECK_CODE" ;;
-    *) return "$RECONCILE_CODE" ;;
+    */install-paseo-plugins.py) printf 'RECONCILE_CALLED\\n'; return "$RECONCILE_CODE" ;;
   esac
+  return 0
 }
-paseo() { printf 'PASEO_UPDATE_CALLED\n'; }
+paseo() { printf 'PASEO_UPDATE_CALLED\\n'; }
+repair_paseo_agent_node_paths() {
+  if [ "$REPAIR_CODE" != 0 ]; then
+    printf 'repair exploded\\n'
+    return 1
+  fi
+  return 0
+}
 run_update() {
   local lane="$1"
   shift
@@ -122,15 +135,19 @@ run_update() {
 """
         + lane
         + """
-printf 'RESULT failures=%s skipped=%s\n' "$failures" "${skipped_lanes[*]-}"
+printf 'RESULT failures=%s\\n' "$failures"
+printf 'RESULT skipped=%s\\n' "${skipped_lanes[*]-}"
+printf 'RESULT warned=%s\\n' "${warned_lanes[*]-}"
 """
     )
     return subprocess.run(
         ["bash", "-c", harness],
         env={
             "PATH": "/usr/bin:/bin",
+            "GATE": gate,
             "RECONCILE_CODE": str(reconcile_code),
             "DAEMON_CHECK_CODE": str(daemon_code),
+            "REPAIR_CODE": str(repair_code),
         },
         capture_output=True,
         text=True,
@@ -138,18 +155,88 @@ printf 'RESULT failures=%s skipped=%s\n' "$failures" "${skipped_lanes[*]-}"
     )
 
 
-def test_plugin_update_skipped_after_reconcile_failure():
-    result = _run_isolated_paseo_lane(1)
-    assert result.returncode == 0, result.stderr
-    assert "PASEO_UPDATE_CALLED" not in result.stdout
-    assert "RESULT failures=1 skipped=Paseo plugin updates" in result.stdout
-
-
-def test_plugin_update_runs_only_after_successful_reconciliation():
-    result = _run_isolated_paseo_lane(0)
+def test_plugin_update_runs_without_the_reconcile_gate():
+    result = _run_isolated_paseo_lane(0, gate="0")
     assert result.returncode == 0, result.stderr
     assert "PASEO_UPDATE_CALLED" in result.stdout
-    assert "RESULT failures=0 skipped=" in result.stdout
+    assert "RECONCILE_CALLED" not in result.stdout
+    assert "RESULT failures=0" in result.stdout
+    assert "RESULT skipped=Paseo plugins" in result.stdout
+
+
+def test_plugin_reconcile_runs_only_with_the_gate():
+    result = _run_isolated_paseo_lane(0, gate="1")
+    assert result.returncode == 0, result.stderr
+    assert "RECONCILE_CALLED" in result.stdout
+    assert "RESULT failures=0" in result.stdout
+    assert "RESULT skipped=\n" in result.stdout
+
+
+def test_reconcile_failure_is_reported_without_blocking_updates():
+    result = _run_isolated_paseo_lane(1, gate="1")
+    assert result.returncode == 0, result.stderr
+    assert "PASEO_UPDATE_CALLED" in result.stdout
+    assert "RESULT failures=1" in result.stdout
+
+
+def test_plugin_update_skipped_when_daemon_state_is_unverified():
+    for daemon_code in (1, 2):
+        result = _run_isolated_paseo_lane(0, daemon_code=daemon_code)
+        assert result.returncode == 0, result.stderr
+        assert "PASEO_UPDATE_CALLED" not in result.stdout
+        assert "RESULT skipped=Paseo plugin updates Paseo plugins" in result.stdout
+
+
+def test_agent_node_path_repair_failure_warns_without_blocking_updates():
+    result = _run_isolated_paseo_lane(0, gate="0", repair_code=1)
+    assert result.returncode == 0, result.stderr
+    assert "PASEO_UPDATE_CALLED" in result.stdout
+    assert "RESULT warned=Paseo agent node paths" in result.stdout
+
+
+def test_agent_node_path_repair_rewrites_only_dead_cellar_paths(tmp_path):
+    """The repair rewrites a removed Cellar command path to its stable opt path."""
+    prefix = tmp_path / "brew"
+    dead = prefix / "Cellar" / "node" / "26.15.1_2" / "bin" / "node"
+    stable = prefix / "opt" / "node" / "bin" / "node"
+    stable.parent.mkdir(parents=True)
+    stable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    agents = tmp_path / "paseo" / "agents" / "project"
+    agents.mkdir(parents=True)
+    broken = agents / "stale.json"
+    healthy = agents / "healthy.json"
+    broken.write_text(
+        '{"config": {"mcpServers": {"x": {"command": "%s"}}}}' % dead, encoding="utf-8"
+    )
+    healthy.write_text(
+        '{"config": {"mcpServers": {"x": {"command": "%s"}}}}' % stable,
+        encoding="utf-8",
+    )
+    lane = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'eval "$(sed -n \'/^repair_paseo_agent_node_paths()/,/^}/p\' "$1")"; '
+            "repair_paseo_agent_node_paths",
+            "repair",
+            str(SCRIPT),
+        ],
+        env={
+            "PATH": "/usr/bin:/bin",
+            "PASEO_HOME": str(tmp_path / "paseo"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert lane.returncode == 0, lane.stderr
+    assert "Repaired stale Node paths in 1 Paseo agent record(s)" in lane.stdout
+    rewritten = broken.read_text(encoding="utf-8")
+    assert str(dead) not in rewritten
+    assert str(stable) in rewritten
+    assert healthy.read_text(encoding="utf-8") == (
+        '{"config": {"mcpServers": {"x": {"command": "%s"}}}}' % stable
+    )
 
 
 def test_plannotator_strict_mode_requires_installed_version_readback(tmp_path):
@@ -179,11 +266,3 @@ def test_plannotator_strict_mode_requires_installed_version_readback(tmp_path):
     )
     assert strict.returncode == 1, strict.stdout + strict.stderr
     assert "still reports" in strict.stdout + strict.stderr
-
-
-def test_plugin_update_skipped_when_daemon_state_is_unverified():
-    for daemon_code in (1, 2):
-        result = _run_isolated_paseo_lane(0, daemon_code=daemon_code)
-        assert result.returncode == 0, result.stderr
-        assert "PASEO_UPDATE_CALLED" not in result.stdout
-        assert "RESULT failures=0 skipped=Paseo plugins" in result.stdout
