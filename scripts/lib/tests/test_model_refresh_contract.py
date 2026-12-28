@@ -170,9 +170,9 @@ def test_webui_and_litellm_upgrade_pins_are_coherent():
     assert "DOTFILES_OPENWEBUI_VERSION:-0.14.3" in webui
     assert "DOTFILES_OPENWEBUI_TERMINAL_VERSION:-0.19.4" in webui
     assert "DOTFILES_OPENWEBUI_COMPUTER_VERSION:-0.9.21" in webui
-    assert "DOTFILES_LITELLM_VERSION:-1.115.1" in litellm
+    assert "DOTFILES_LITELLM_VERSION:-1.108.35" in litellm
     assert 'DOTFILES_OPENWEBUI_VERSION" | default "0.14.3"' in caddy
-    for version in ("0.14.3", "0.19.4", "0.9.21", "1.115.1"):
+    for version in ("0.14.3", "0.19.4", "0.9.21", "1.108.35"):
         assert version in template
     assert "ENABLE_TOOL_SERVERS" in template
     assert "ENABLE_TOOL_PERMISSIONS_AUTO" in template

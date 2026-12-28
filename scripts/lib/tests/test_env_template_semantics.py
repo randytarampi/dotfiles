@@ -37,7 +37,7 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # 2026-12-25: added the commented 120-second speech probe allowances for
 # Open WebUI and Paseo.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "21c2e52baa941e2ea9c54d844567bea5558512ed203328a399c6a5dff9cb6b9b"
+    "dc7c058740cfbe0968f3e81e24025fc1163b2ce795329a224fddda5955f4668e"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 
