@@ -249,6 +249,7 @@ def _current_eligibility(
     plan: dict,
     reviews: list[dict],
     *,
+    event: str,
     login: str,
     numeric: int,
     current_head_sha: str,
@@ -257,6 +258,8 @@ def _current_eligibility(
 ) -> tuple[str, list[int]]:
     if current_head_sha != plan["head_sha"] or current_base_sha != plan["base_sha"]:
         return "stale", []
+    if event != "APPROVE":
+        return "unknown", []
     ledger = guard.build_ledger(
         reviews,
         expected_login=login,
@@ -391,6 +394,7 @@ def reconcile_lost_post(
     eligibility, blockers = _current_eligibility(
         plan,
         review_list,
+        event=request["event"],
         login=login,
         numeric=numeric,
         current_head_sha=fresh_head,
