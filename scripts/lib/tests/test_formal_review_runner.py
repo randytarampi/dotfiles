@@ -66,7 +66,8 @@ class FakeAPI:
         self.posted = []
         self._next_id = 99
 
-    def get_user(self):
+    def get_bot_user(self, slug):
+        assert slug == "opencode-randytarampi-ca"
         return dict(SIGNER)
 
     def get_repo(self, _repository):
@@ -91,7 +92,15 @@ class FakeAPI:
         return list(self.files)
 
     def get_diff(self, _repository, _pr):
-        return b"diff --git a/docs/voice.md b/docs/voice.md\n"
+        name = self.files[0]["filename"].encode("utf-8")
+        return (
+            b"diff --git a/" + name + b" b/" + name + b"\n"
+            b"--- a/" + name + b"\n"
+            b"+++ b/" + name + b"\n"
+            b"@@ -1 +1 @@\n"
+            b"-old\n"
+            b"+new\n"
+        )
 
     def get_check_runs(self, _repository, _ref):
         return [
@@ -136,24 +145,51 @@ class FakeAPI:
 def run_lane(tmp_path, api=None, **overrides):
     artifact = tmp_path / "opencode-formal.json"
     head = tmp_path / "opencode-formal-head.txt"
+    meta = tmp_path / "opencode-formal-meta.json"
     artifact.write_text(model_result(**overrides.pop("result", {})), encoding="utf-8")
     head.write_text(HEAD + "\n", encoding="utf-8")
+    import hashlib
+
+    api_for_meta = api or FakeAPI()
+    meta.write_text(
+        json.dumps(
+            {
+                "head_sha": HEAD,
+                "base_sha": BASE,
+                "diff_sha256": hashlib.sha256(
+                    api_for_meta.get_diff("r", 1)
+                ).hexdigest(),
+            }
+        ),
+        encoding="utf-8",
+    )
     receipt_dir = tmp_path / "receipts"
     kwargs = {
         "lane_id": "opencode",
         "artifact_path": artifact,
         "artifact_head_file": head,
+        "artifact_meta_file": meta,
         "pr_number": 601,
         "repository": "randytarampi/dotfiles",
         "policy_sha": "c" * 40,
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
+        "completeness_adjudicated": True,
         "receipt_dir": receipt_dir,
         "api": api or FakeAPI(),
         "now": NOW,
     }
     kwargs.update(overrides)
-    return runner.publish_lane(formal_registry(), **kwargs), receipt_dir
+    prior = kwargs.pop("prior_intent_dir", None)
+    runner.publish_lane(formal_registry(), mode="plan", **kwargs)
+    receipt = runner.publish_lane(
+        formal_registry(),
+        mode="publish",
+        intent_file=receipt_dir / "opencode-intent.json",
+        prior_intent_dir=prior,
+        **kwargs,
+    )
+    return receipt, receipt_dir
 
 
 def test_connected_runner_publishes_and_reads_back_exact_review(tmp_path):
@@ -214,3 +250,126 @@ def test_protected_paths_and_unsupported_comments_fail_closed(tmp_path):
             },
         )
     assert comment_api.posted == []
+
+
+def test_meta_base_diff_and_completeness_gates_fail_closed(tmp_path):
+    api = FakeAPI()
+    receipt, _ = run_lane(tmp_path, api, completeness_adjudicated=False)
+    assert api.posted[0]["event"] == "COMMENT"
+    assert receipt["eligibility"] == "unknown"
+    bad_api = FakeAPI()
+    artifact = tmp_path / "opencode-formal.json"
+    head = tmp_path / "opencode-formal-head.txt"
+    meta = tmp_path / "opencode-formal-meta.json"
+    artifact.write_text(model_result(), encoding="utf-8")
+    head.write_text(HEAD + "\n", encoding="utf-8")
+    meta.write_text(
+        json.dumps(
+            {
+                "head_sha": HEAD,
+                "base_sha": BASE,
+                "diff_sha256": "e" * 64,
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(runner.GitHubAPIError, match="diff digest"):
+        runner.publish_lane(
+            formal_registry(),
+            lane_id="opencode",
+            artifact_path=artifact,
+            artifact_head_file=head,
+            artifact_meta_file=meta,
+            pr_number=601,
+            repository="randytarampi/dotfiles",
+            policy_sha="c" * 40,
+            observed_slug="opencode-randytarampi-ca",
+            trigger_authorized=True,
+            completeness_adjudicated=True,
+            receipt_dir=tmp_path / "receipts2",
+            api=bad_api,
+            now=NOW,
+        )
+    duplicate_checks = FakeAPI()
+    duplicate_checks.get_check_runs = lambda _r, _ref: [
+        {
+            "name": "ci/required",
+            "status": "completed",
+            "conclusion": "success",
+            "app": {"id": 15368},
+        },
+        {
+            "name": "ci/required",
+            "status": "completed",
+            "conclusion": "success",
+            "app": {"id": 15368},
+        },
+        {
+            "name": "security/required",
+            "status": "completed",
+            "conclusion": "success",
+            "app": {"id": 15368},
+        },
+    ]
+    dup_dir = tmp_path / "dup"
+    dup_dir.mkdir()
+    receipt, _ = run_lane(dup_dir, duplicate_checks)
+    assert duplicate_checks.posted[0]["event"] == "COMMENT"
+    assert receipt["eligibility"] == "unknown"
+
+
+def test_github_client_rejects_untrusted_urls():
+    client = runner.GitHubClient("token")
+    assert client._validated_url("/repos/x/y") == "https://api.github.com/repos/x/y"
+    with pytest.raises(runner.GitHubAPIError, match="untrusted API URL"):
+        client._validated_url("https://evil.example/repos/x/y")
+    with pytest.raises(runner.GitHubAPIError, match="untrusted API path"):
+        client._validated_url("//evil.example/x")
+
+
+def test_plan_mode_persists_intent_without_posting_and_prior_intent_blocks(tmp_path):
+    api = FakeAPI()
+    artifact = tmp_path / "opencode-formal.json"
+    head = tmp_path / "opencode-formal-head.txt"
+    meta = tmp_path / "opencode-formal-meta.json"
+    import hashlib
+
+    artifact.write_text(model_result(), encoding="utf-8")
+    head.write_text(HEAD + "\n", encoding="utf-8")
+    meta.write_text(
+        json.dumps(
+            {
+                "head_sha": HEAD,
+                "base_sha": BASE,
+                "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    receipt_dir = tmp_path / "receipts"
+    base_kwargs = {
+        "lane_id": "opencode",
+        "artifact_path": artifact,
+        "artifact_head_file": head,
+        "artifact_meta_file": meta,
+        "pr_number": 601,
+        "repository": "randytarampi/dotfiles",
+        "policy_sha": "c" * 40,
+        "observed_slug": "opencode-randytarampi-ca",
+        "trigger_authorized": True,
+        "completeness_adjudicated": True,
+        "receipt_dir": receipt_dir,
+        "api": api,
+        "now": NOW,
+    }
+    planned = runner.publish_lane(formal_registry(), mode="plan", **base_kwargs)
+    assert planned["mode"] == "plan"
+    assert api.posted == []
+    assert (receipt_dir / "opencode-intent.json").is_file()
+    prior = tmp_path / "prior"
+    prior.mkdir()
+    (prior / "opencode-intent.json").write_text('{"old": true}', encoding="utf-8")
+    with pytest.raises(runner.GitHubAPIError, match="prior publication intent"):
+        runner.publish_lane(
+            formal_registry(), mode="plan", prior_intent_dir=prior, **base_kwargs
+        )

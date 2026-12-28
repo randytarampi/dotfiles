@@ -63,6 +63,11 @@ on:
         required: false
         type: boolean
         default: false
+      formal_completeness_adjudicated:
+        description: "Explicit owner-dispatch completeness adjudication for formal mode; default false"
+        required: false
+        type: boolean
+        default: false
     secrets:
       OPENCODE_API_KEY:
         required: false
@@ -327,8 +332,11 @@ jobs:
           [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]]
           actual="$(git -C review-source rev-parse HEAD)"
           expected="$(gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          base="$(gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.base.sha')"
           [[ "${actual}" =~ ^[0-9a-f]{40}$ && "${actual}" == "${expected}" ]] || exit 1
+          [[ "${base}" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "sha=${actual}" >> "${GITHUB_OUTPUT}"
+          echo "base=${base}" >> "${GITHUB_OUTPUT}"
       - name: Stage and verify trusted review assets
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -570,6 +578,7 @@ jobs:
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           REQUEST_CONTEXT: ${{ needs.parse.outputs.prompt }}
           REVIEWED_HEAD: ${{ steps.verify_head.outputs.sha }}
+          BASE_SHA: ${{ steps.verify_head.outputs.base }}
           FORMAL_REVIEW: ${{ inputs.formal_review }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -657,6 +666,13 @@ jobs:
                   raise SystemExit("Invalid formal OpenCode review: " + str(exc))
               (tmp / "opencode-formal.json").write_text(serialize_formal_result(parsed))
               (tmp / "opencode-formal-head.txt").write_text(os.environ["REVIEWED_HEAD"] + "\n")
+              import hashlib
+              meta = {
+                  "head_sha": os.environ["REVIEWED_HEAD"],
+                  "base_sha": os.environ["BASE_SHA"],
+                  "diff_sha256": hashlib.sha256(Path("review-diff.patch").read_bytes()).hexdigest(),
+              }
+              (tmp / "opencode-formal-meta.json").write_text(json.dumps(meta, sort_keys=True) + "\n")
           else:
               if len(body) < 80 or len(body.encode()) > 45000:
                   raise SystemExit("Missing, incomplete or oversized OpenCode review")
@@ -684,6 +700,7 @@ jobs:
           path: |
             ${{ runner.temp }}/opencode-formal.json
             ${{ runner.temp }}/opencode-formal-head.txt
+            ${{ runner.temp }}/opencode-formal-meta.json
           if-no-files-found: error
           retention-days: 1
       - name: Stop runner-local LiteLLM
@@ -784,8 +801,11 @@ jobs:
           [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]]
           expected="$(gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
           actual="$(git rev-parse HEAD)"
+          base="$(gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.base.sha')"
           [[ "${expected}" =~ ^[0-9a-f]{40}$ && "${actual}" == "${expected}" ]] || { echo "Stale PR head" >&2; exit 1; }
+          [[ "${base}" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "sha=${actual}" >> "$GITHUB_OUTPUT"
+          echo "base=${base}" >> "$GITHUB_OUTPUT"
       - name: Stage and verify trusted review assets
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -865,13 +885,21 @@ jobs:
       - name: Validate Junie formal review
         if: ${{ inputs.formal_review }}
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           REVIEW_FILE: ${{ runner.temp }}/junie-review.md
           FORMAL_FILE: ${{ runner.temp }}/junie-formal.json
           FORMAL_HEAD_FILE: ${{ runner.temp }}/junie-formal-head.txt
+          FORMAL_META_FILE: ${{ runner.temp }}/junie-formal-meta.json
           HEAD_SHA: ${{ steps.verify_head.outputs.sha }}
+          BASE_SHA: ${{ steps.verify_head.outputs.base }}
         run: |
           set -euo pipefail
+          DIFF_SHA="$(gh pr diff "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --color never | sha256sum | cut -d' ' -f1)"
+          export DIFF_SHA
           python3 - <<'PY'
+          import hashlib
+          import json
           import os
           import sys
           from pathlib import Path
@@ -881,6 +909,8 @@ jobs:
           parsed = extract_formal_result(raw)
           Path(os.environ["FORMAL_FILE"]).write_text(serialize_formal_result(parsed), encoding="utf-8")
           Path(os.environ["FORMAL_HEAD_FILE"]).write_text(os.environ["HEAD_SHA"] + "\n", encoding="utf-8")
+          meta = {"head_sha": os.environ["HEAD_SHA"], "base_sha": os.environ["BASE_SHA"], "diff_sha256": os.environ["DIFF_SHA"]}
+          Path(os.environ["FORMAL_META_FILE"]).write_text(json.dumps(meta, sort_keys=True) + "\n", encoding="utf-8")
           PY
       - name: Upload Junie review
         if: ${{ always() && !inputs.formal_review }}
@@ -897,6 +927,7 @@ jobs:
           path: |
             ${{ runner.temp }}/junie-formal.json
             ${{ runner.temp }}/junie-formal-head.txt
+            ${{ runner.temp }}/junie-formal-meta.json
           if-no-files-found: ignore
           retention-days: 1
 
@@ -928,8 +959,11 @@ jobs:
           [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]]
           expected="$(gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
           actual="$(git rev-parse HEAD)"
+          base="$(gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.base.sha')"
           [[ "${expected}" =~ ^[0-9a-f]{40}$ && "${actual}" == "${expected}" ]] || { echo "Stale PR head" >&2; exit 1; }
+          [[ "${base}" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "sha=${actual}" >> "$GITHUB_OUTPUT"
+          echo "base=${base}" >> "$GITHUB_OUTPUT"
       - name: Stage and verify trusted review assets
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -1033,13 +1067,21 @@ jobs:
       - name: Validate Gemini formal review
         if: ${{ inputs.formal_review }}
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           REVIEW_FILE: ${{ runner.temp }}/gemini-review.md
           FORMAL_FILE: ${{ runner.temp }}/gemini-formal.json
           FORMAL_HEAD_FILE: ${{ runner.temp }}/gemini-formal-head.txt
+          FORMAL_META_FILE: ${{ runner.temp }}/gemini-formal-meta.json
           HEAD_SHA: ${{ steps.verify_head.outputs.sha }}
+          BASE_SHA: ${{ steps.verify_head.outputs.base }}
         run: |
           set -euo pipefail
+          DIFF_SHA="$(gh pr diff "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --color never | sha256sum | cut -d' ' -f1)"
+          export DIFF_SHA
           python3 - <<'PY'
+          import hashlib
+          import json
           import os
           import sys
           from pathlib import Path
@@ -1049,6 +1091,8 @@ jobs:
           parsed = extract_formal_result(raw)
           Path(os.environ["FORMAL_FILE"]).write_text(serialize_formal_result(parsed), encoding="utf-8")
           Path(os.environ["FORMAL_HEAD_FILE"]).write_text(os.environ["HEAD_SHA"] + "\n", encoding="utf-8")
+          meta = {"head_sha": os.environ["HEAD_SHA"], "base_sha": os.environ["BASE_SHA"], "diff_sha256": os.environ["DIFF_SHA"]}
+          Path(os.environ["FORMAL_META_FILE"]).write_text(json.dumps(meta, sort_keys=True) + "\n", encoding="utf-8")
           PY
       - name: Upload Gemini review
         if: ${{ always() && !inputs.formal_review }}
@@ -1065,6 +1109,7 @@ jobs:
           path: |
             ${{ runner.temp }}/gemini-formal.json
             ${{ runner.temp }}/gemini-formal-head.txt
+            ${{ runner.temp }}/gemini-formal-meta.json
           if-no-files-found: ignore
           retention-days: 1
   copilot:
@@ -1100,14 +1145,30 @@ jobs:
 
   formal_publish:
     needs: [parse, opencode, junie, gemini, copilot]
-    if: ${{ always() && inputs.formal_review && needs.parse.result == 'success' && needs.parse.outputs.pr_number != '' }}
+    if: ${{ always() && inputs.formal_review && needs.parse.result == 'success' && needs.parse.outputs.pr_number != '' && github.actor == github.repository_owner && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     concurrency:
       group: formal-publish-${{ github.repository }}-${{ needs.parse.outputs.pr_number }}
       cancel-in-progress: false
     permissions:
       contents: read
+      actions: read
     steps:
+      - name: Verify owner dispatch and trusted reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          EVENT: ${{ github.event_name }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+        run: |
+          set -euo pipefail
+          [[ "${ACTOR}" == "${OWNER}" ]]
+          [[ "${EVENT}" == "workflow_dispatch" ]]
+          [[ "${POLICY_REF}" =~ ^[0-9a-f]{40}$ ]]
+          main_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          sandbox_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/branches/sandbox/formal-qualification" --jq '.commit.sha' 2>/dev/null || true)"
+          [[ "${POLICY_REF}" == "${main_sha}" || ( -n "${sandbox_sha}" && "${POLICY_REF}" == "${sandbox_sha}" ) ]]
       - name: Verify requested formal reviewers succeeded
         env:
           AGENTS: ${{ needs.parse.outputs.agents }}
@@ -1154,6 +1215,27 @@ jobs:
           pattern: "*-formal-${{ github.run_id }}"
           path: formal-reviews
           merge-multiple: true
+      - name: Download prior formal intents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+          AGENTS: ${{ needs.parse.outputs.agents }}
+        run: |
+          set -euo pipefail
+          mkdir -p prior-intents
+          IFS=',' read -ra agents <<<"${AGENTS}"
+          for agent in "${agents[@]}"; do
+            case "${agent}" in
+              opencode|junie|gemini) ;;
+              *) echo "Unsupported formal reviewer: ${agent}" >&2; exit 1 ;;
+            esac
+            artifact_id="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=formal-intent-${PR_NUMBER}-${agent}&per_page=100" --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')"
+            if [[ -n "${artifact_id}" ]]; then
+              gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "prior-${agent}.zip"
+              unzip -q -o "prior-${agent}.zip" -d prior-intents
+              rm -f "prior-${agent}.zip"
+            fi
+          done
       - name: Mint OpenCode formal publisher token
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',opencode,') }}
         id: opencode_token
@@ -1184,6 +1266,41 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
           permission-checks: read
+      - name: Plan OpenCode formal intent
+        if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',opencode,') }}
+        env:
+          FORMAL_PUBLISH_TOKEN: ${{ steps.opencode_token.outputs.token }}
+          OBSERVED_SLUG: ${{ steps.opencode_token.outputs.app-slug }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+          FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+        run: |
+          set -euo pipefail
+          args=(
+            --lane opencode
+            --artifact "formal-reviews/opencode-formal.json"
+            --artifact-head "formal-reviews/opencode-formal-head.txt"
+            --artifact-meta "formal-reviews/opencode-formal-meta.json"
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode plan
+            --receipt-dir formal-intents
+          )
+          if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
+            args+=(--completeness-adjudicated)
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
+      - name: Upload OpenCode formal intent
+        if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',opencode,') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-intent-${{ needs.parse.outputs.pr_number }}-opencode
+          path: formal-intents/opencode-intent.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish OpenCode formal review
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',opencode,') }}
         env:
@@ -1191,18 +1308,63 @@ jobs:
           OBSERVED_SLUG: ${{ steps.opencode_token.outputs.app-slug }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
+          FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
         run: |
           set -euo pipefail
-          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py \
-            --lane opencode \
-            --artifact formal-reviews/opencode-formal.json \
-            --artifact-head formal-reviews/opencode-formal-head.txt \
-            --pr-number "${PR_NUMBER}" \
-            --repository "${GITHUB_REPOSITORY}" \
-            --policy-sha "${POLICY_REF}" \
-            --observed-slug "${OBSERVED_SLUG}" \
-            --trigger-authorized \
+          args=(
+            --lane opencode
+            --artifact "formal-reviews/opencode-formal.json"
+            --artifact-head "formal-reviews/opencode-formal-head.txt"
+            --artifact-meta "formal-reviews/opencode-formal-meta.json"
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode publish
+            --intent-file "formal-intents/opencode-intent.json"
+            --prior-intent-dir prior-intents
             --receipt-dir formal-receipts
+          )
+          if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
+            args+=(--completeness-adjudicated)
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
+      - name: Plan Junie formal intent
+        if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',junie,') }}
+        env:
+          FORMAL_PUBLISH_TOKEN: ${{ steps.junie_token.outputs.token }}
+          OBSERVED_SLUG: ${{ steps.junie_token.outputs.app-slug }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+          FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+        run: |
+          set -euo pipefail
+          args=(
+            --lane junie
+            --artifact "formal-reviews/junie-formal.json"
+            --artifact-head "formal-reviews/junie-formal-head.txt"
+            --artifact-meta "formal-reviews/junie-formal-meta.json"
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode plan
+            --receipt-dir formal-intents
+          )
+          if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
+            args+=(--completeness-adjudicated)
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
+      - name: Upload Junie formal intent
+        if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',junie,') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-intent-${{ needs.parse.outputs.pr_number }}-junie
+          path: formal-intents/junie-intent.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish Junie formal review
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',junie,') }}
         env:
@@ -1210,18 +1372,63 @@ jobs:
           OBSERVED_SLUG: ${{ steps.junie_token.outputs.app-slug }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
+          FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
         run: |
           set -euo pipefail
-          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py \
-            --lane junie \
-            --artifact formal-reviews/junie-formal.json \
-            --artifact-head formal-reviews/junie-formal-head.txt \
-            --pr-number "${PR_NUMBER}" \
-            --repository "${GITHUB_REPOSITORY}" \
-            --policy-sha "${POLICY_REF}" \
-            --observed-slug "${OBSERVED_SLUG}" \
-            --trigger-authorized \
+          args=(
+            --lane junie
+            --artifact "formal-reviews/junie-formal.json"
+            --artifact-head "formal-reviews/junie-formal-head.txt"
+            --artifact-meta "formal-reviews/junie-formal-meta.json"
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode publish
+            --intent-file "formal-intents/junie-intent.json"
+            --prior-intent-dir prior-intents
             --receipt-dir formal-receipts
+          )
+          if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
+            args+=(--completeness-adjudicated)
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
+      - name: Plan Gemini formal intent
+        if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',gemini,') }}
+        env:
+          FORMAL_PUBLISH_TOKEN: ${{ steps.gemini_token.outputs.token }}
+          OBSERVED_SLUG: ${{ steps.gemini_token.outputs.app-slug }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+          FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+        run: |
+          set -euo pipefail
+          args=(
+            --lane gemini
+            --artifact "formal-reviews/gemini-formal.json"
+            --artifact-head "formal-reviews/gemini-formal-head.txt"
+            --artifact-meta "formal-reviews/gemini-formal-meta.json"
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode plan
+            --receipt-dir formal-intents
+          )
+          if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
+            args+=(--completeness-adjudicated)
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
+      - name: Upload Gemini formal intent
+        if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',gemini,') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-intent-${{ needs.parse.outputs.pr_number }}-gemini
+          path: formal-intents/gemini-intent.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish Gemini formal review
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',gemini,') }}
         env:
@@ -1229,18 +1436,28 @@ jobs:
           OBSERVED_SLUG: ${{ steps.gemini_token.outputs.app-slug }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
+          FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
         run: |
           set -euo pipefail
-          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py \
-            --lane gemini \
-            --artifact formal-reviews/gemini-formal.json \
-            --artifact-head formal-reviews/gemini-formal-head.txt \
-            --pr-number "${PR_NUMBER}" \
-            --repository "${GITHUB_REPOSITORY}" \
-            --policy-sha "${POLICY_REF}" \
-            --observed-slug "${OBSERVED_SLUG}" \
-            --trigger-authorized \
+          args=(
+            --lane gemini
+            --artifact "formal-reviews/gemini-formal.json"
+            --artifact-head "formal-reviews/gemini-formal-head.txt"
+            --artifact-meta "formal-reviews/gemini-formal-meta.json"
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode publish
+            --intent-file "formal-intents/gemini-intent.json"
+            --prior-intent-dir prior-intents
             --receipt-dir formal-receipts
+          )
+          if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
+            args+=(--completeness-adjudicated)
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
       - name: Upload formal review receipts
         if: always()
         uses: actions/upload-artifact@v7

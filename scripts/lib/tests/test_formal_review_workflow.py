@@ -42,13 +42,24 @@ def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
     job = workflow["jobs"]["formal_publish"]
     assert job["concurrency"]["cancel-in-progress"] is False
     assert "formal-publish-" in job["concurrency"]["group"]
-    assert job["permissions"] == {"contents": "read"}
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
     assert job["if"].startswith("${{ always() && inputs.formal_review")
+    assert "github.actor == github.repository_owner" in job["if"]
+    assert "github.event_name == 'workflow_dispatch'" in job["if"]
     rendered = yaml.safe_dump(job, sort_keys=True)
     for lane in ("opencode", "junie", "gemini"):
         assert f"--lane {lane}" in rendered
         assert f"formal-reviews/{lane}-formal.json" in rendered
     assert "--trigger-authorized" in rendered
+    assert "--artifact-meta" in rendered
+    assert "--mode plan" in rendered
+    assert "--mode publish" in rendered
+    assert "--intent-file" in rendered
+    assert "--prior-intent-dir" in rendered
+    assert "Download prior formal intents" in rendered
+    assert "--completeness-adjudicated" in rendered
+    assert "Verify owner dispatch and trusted reference" in rendered
+    assert "sandbox/formal-qualification" in rendered
     assert "formal-receipts" in rendered
     assert "permission-pull-requests: write" in rendered
     assert "permission-contents: read" in rendered
@@ -56,6 +67,9 @@ def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
     assert "OPENCODE_GITHUB_APP_PRIVATE_KEY" in rendered
     assert "JUNIE_GITHUB_APP_PRIVATE_KEY" in rendered
     assert "GEMINI_GITHUB_APP_PRIVATE_KEY" in rendered
+    assert "formal_completeness_adjudicated" in str(
+        triggers(load())["workflow_call"]["inputs"]
+    )
 
 
 def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
@@ -67,4 +81,8 @@ def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
     assert "pr_number" in job["with"]
     assert "trusted_ref" in job["with"]
     assert job["secrets"] == "inherit"
+    assert "completeness_adjudicated" in str(
+        triggers(dispatch)["workflow_dispatch"]["inputs"]
+    )
+    assert "formal_completeness_adjudicated" in str(job["with"])
     assert list(triggers(load(WORKFLOW_PATH))) == ["workflow_call"]

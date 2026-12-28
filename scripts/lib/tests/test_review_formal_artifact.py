@@ -54,3 +54,10 @@ def test_rejects_prose_fences_and_invalid_envelope():
         artifact.extract_formal_result(b"\xff\xfe")
     with pytest.raises(artifact.FormalArtifactError, match="missing"):
         artifact.extract_formal_result(None)
+
+
+def test_duplicate_json_keys_are_rejected_before_normalization():
+    raw = json.dumps(result())
+    duplicated = raw[:-1] + ', "verdict": "not_ready"}'
+    with pytest.raises(artifact.FormalArtifactError, match="not strict JSON"):
+        artifact.extract_formal_result(duplicated)

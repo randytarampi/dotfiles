@@ -21,6 +21,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 import review_publication as publication
 import review_publisher as publisher
@@ -48,8 +49,15 @@ def _load_payload_module():
     return module
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(
+            req.full_url, code, "redirects are not allowed", headers, fp
+        )
+
+
 class GitHubClient:
-    """Minimal GitHub REST client with complete pagination checks."""
+    """Minimal GitHub REST client with complete bounded pagination checks."""
 
     def __init__(
         self,
@@ -61,7 +69,25 @@ class GitHubClient:
             raise GitHubAPIError("missing GitHub token")
         self._token = token
         self._api = api_url.rstrip("/")
+        self._api_parts = urlsplit(self._api)
+        if self._api_parts.scheme != "https" or not self._api_parts.netloc:
+            raise GitHubAPIError("API origin must be HTTPS")
         self._timeout = timeout
+        self._opener = urllib.request.build_opener(_NoRedirect())
+
+    def _validated_url(self, url: str) -> str:
+        if url.startswith("http"):
+            parts = urlsplit(url)
+            if (
+                parts.scheme != self._api_parts.scheme
+                or parts.netloc != self._api_parts.netloc
+                or not parts.path.startswith("/")
+            ):
+                raise GitHubAPIError("untrusted API URL destination")
+            return url
+        if not url.startswith("/") or url.startswith("//"):
+            raise GitHubAPIError("untrusted API path")
+        return self._api + url
 
     def _request(
         self,
@@ -71,7 +97,7 @@ class GitHubClient:
         body: object | None = None,
         accept: str = "application/vnd.github+json",
     ) -> tuple[int, dict[str, str], bytes]:
-        target = url if url.startswith("http") else self._api + url
+        target = self._validated_url(url)
         data = None
         headers = {
             "Authorization": "Bearer " + self._token,
@@ -86,7 +112,7 @@ class GitHubClient:
             target, data=data, headers=headers, method=method
         )
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            with self._opener.open(request, timeout=self._timeout) as response:
                 return (
                     response.status,
                     dict(response.headers.items()),
@@ -138,11 +164,21 @@ class GitHubClient:
             match = LINK_NEXT.search(link)
             if not match:
                 return items
-            target = match.group(1)
+            target = self._validated_url(match.group(1))
+            next_parts = urlsplit(target)
+            if (
+                next_parts.netloc != self._api_parts.netloc
+                or not next_parts.path.startswith("/repos/")
+            ):
+                raise GitHubAPIError(
+                    "pagination next link is outside the repository API"
+                )
         raise GitHubAPIError("GitHub pagination exceeded safe limit")
 
-    def get_user(self) -> dict:
-        return self._json("GET", "/user")
+    def get_bot_user(self, slug: str) -> dict:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+            raise GitHubAPIError("bot slug is invalid")
+        return self._json("GET", "/users/" + quote(slug + "[bot]", safe=""))
 
     def get_repo(self, repository: str) -> dict:
         return self._json("GET", "/repos/" + repository)
@@ -193,15 +229,20 @@ def _write_receipt(receipt_dir: Path, lane_id: str, payload: dict) -> Path:
 
 
 def _check_map(check_runs: list[dict]) -> tuple[dict[str, str], bool]:
-    by_name: dict[str, dict] = {}
+    by_name: dict[str, list[dict]] = {}
     for run in check_runs:
         name = run.get("name")
         if isinstance(name, str):
-            by_name[name] = run
+            by_name.setdefault(name, []).append(run)
     result: dict[str, str] = {}
     enforced = True
     for required in sorted(REQUIRED_CHECKS):
-        run = by_name.get(required)
+        matches = by_name.get(required, [])
+        if len(matches) != 1:
+            result[required] = "unknown"
+            enforced = False
+            continue
+        run = matches[0]
         if not isinstance(run, dict):
             result[required] = "unknown"
             enforced = False
@@ -231,14 +272,19 @@ def publish_lane(
     lane_id: str,
     artifact_path: Path,
     artifact_head_file: Path,
+    artifact_meta_file: Path,
     pr_number: int,
     repository: str,
     policy_sha: str,
     observed_slug: str,
     trigger_authorized: bool,
+    completeness_adjudicated: bool,
     receipt_dir: Path,
     api: Any,
     now: datetime,
+    mode: str = "publish",
+    intent_file: Path | None = None,
+    prior_intent_dir: Path | None = None,
 ) -> dict:
     if not HEX40.fullmatch(policy_sha):
         raise GitHubAPIError("trusted policy SHA is invalid")
@@ -247,21 +293,38 @@ def publish_lane(
         raise GitHubAPIError("minted App slug does not match registry lane")
     raw = artifact_path.read_text(encoding="utf-8")
     result = extract_formal_result(raw)
-    if result["comments"]:
-        raise GitHubAPIError(
-            "changed-line comments are not yet supported by the formal runner"
-        )
     artifact_head = artifact_head_file.read_text(encoding="utf-8").strip()
     if not HEX40.fullmatch(artifact_head):
         raise GitHubAPIError("artifact head is invalid")
-    user = api.get_user()
+    try:
+        meta = json.loads(artifact_meta_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise GitHubAPIError("artifact metadata is missing or invalid") from exc
+    if not isinstance(meta, dict) or set(meta) != {
+        "head_sha",
+        "base_sha",
+        "diff_sha256",
+    }:
+        raise GitHubAPIError("artifact metadata shape is invalid")
+    if (
+        not isinstance(meta.get("head_sha"), str)
+        or not HEX40.fullmatch(meta["head_sha"])
+        or not isinstance(meta.get("base_sha"), str)
+        or not HEX40.fullmatch(meta["base_sha"])
+        or not isinstance(meta.get("diff_sha256"), str)
+        or not HEX64.fullmatch(meta["diff_sha256"])
+    ):
+        raise GitHubAPIError("artifact metadata binding is invalid")
+    if meta["head_sha"] != artifact_head:
+        raise GitHubAPIError("artifact metadata head mismatch")
+    user = api.get_bot_user(lane["app"]["slug"])
     if not isinstance(user, dict):
-        raise GitHubAPIError("GitHub user readback is invalid")
+        raise GitHubAPIError("GitHub bot user readback is invalid")
     if (
         user.get("login") != lane["app"]["bot_login"]
         or user.get("id") != lane["app"]["bot_id"]
     ):
-        raise GitHubAPIError("minted token actor does not match registry signer")
+        raise GitHubAPIError("expected bot identity does not match registry signer")
     repo = api.get_repo(repository)
     pull = api.get_pull(repository, pr_number)
     if not isinstance(repo, dict) or not isinstance(pull, dict):
@@ -279,8 +342,10 @@ def publish_lane(
         raise GitHubAPIError("PR head SHA is invalid")
     if not isinstance(base_sha, str) or not HEX40.fullmatch(base_sha):
         raise GitHubAPIError("PR base SHA is invalid")
-    if artifact_head != head_sha:
+    if artifact_head != head_sha or meta["head_sha"] != head_sha:
         raise GitHubAPIError("artifact head does not match current PR head")
+    if meta["base_sha"] != base_sha:
+        raise GitHubAPIError("artifact base does not match current PR base")
     if (head.get("repo") or {}).get("full_name") != repository:
         raise GitHubAPIError("cross-repository PR is not supported")
     files = api.get_files(repository, pr_number)
@@ -294,15 +359,26 @@ def publish_lane(
         previous = item.get("previous_filename")
         if isinstance(previous, str):
             paths.append(previous)
+    if len(files) >= 3000:
+        raise GitHubAPIError("PR file inventory may be truncated; refusing")
     payload_module = _load_payload_module()
     protected = any(payload_module.is_protected(path) for path in paths)
     diff_bytes = api.get_diff(repository, pr_number)
     if not isinstance(diff_bytes, bytes) or not diff_bytes:
         raise GitHubAPIError("PR diff is empty or unavailable")
-    payload_module.validate_comment_anchors(
-        result["comments"], diff_bytes.decode("utf-8")
-    )
+    diff_text = diff_bytes.decode("utf-8")
     diff_sha256 = hashlib.sha256(diff_bytes).hexdigest()
+    if diff_sha256 != meta["diff_sha256"]:
+        raise GitHubAPIError("artifact diff digest does not match live PR diff")
+    anchors, _hunks = payload_module.parse_diff(diff_text)
+    diff_paths = set(anchors)
+    if not diff_paths or not diff_paths <= set(paths):
+        raise GitHubAPIError("diff paths do not match complete file inventory")
+    payload_module.validate_comment_anchors(result["comments"], diff_text)
+    if result["comments"]:
+        raise GitHubAPIError(
+            "changed-line comments are not yet supported by the formal runner"
+        )
     checks, ci_enforced = _check_map(api.get_check_runs(repository, head_sha))
     reviews = api.get_reviews(repository, pr_number)
     coverage_complete = bool(
@@ -314,7 +390,8 @@ def publish_lane(
     complete_inventory = True
     review_scope_complete = bool(complete_inventory and coverage_complete)
     completeness = bool(
-        review_scope_complete
+        completeness_adjudicated
+        and complete_inventory
         and not decision_limits
         and ci_enforced
         and all(value == "success" for value in checks.values())
@@ -341,6 +418,15 @@ def publish_lane(
         "decision_relevant_evidence_complete": completeness,
         "independent_completeness_verified": completeness,
     }
+    state_signature = (
+        head_sha,
+        base_sha,
+        diff_sha256,
+        tuple(sorted(paths)),
+        tuple(sorted(checks.items())),
+        ci_enforced,
+        json.dumps(reviews, sort_keys=True, separators=(",", ":")),
+    )
     plan = publisher.plan_publication(
         registry,
         lane_id=lane_id,
@@ -353,6 +439,57 @@ def publish_lane(
         history_complete=True,
         now=now,
     )
+    if mode not in ("plan", "publish"):
+        raise GitHubAPIError("invalid publisher mode")
+    if prior_intent_dir is not None:
+        prior = prior_intent_dir / (lane_id + "-intent.json")
+        if prior.exists() and plan["action"] == "publish":
+            raise GitHubAPIError(
+                "prior publication intent exists; explicit owner reconciliation required before retry"
+            )
+    intent_record = {
+        "lane": lane_id,
+        "repository": repository,
+        "pr_number": pr_number,
+        "head_sha": head_sha,
+        "base_sha": base_sha,
+        "action": plan["action"],
+        "idempotency_key": plan["idempotency_key"],
+        "request_sha256": (
+            hashlib.sha256(
+                json.dumps(
+                    plan.get("request"),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            if plan.get("request") is not None
+            else None
+        ),
+    }
+    if mode == "plan":
+        receipt_dir.mkdir(parents=True, exist_ok=True)
+        (receipt_dir / (lane_id + "-intent.json")).write_text(
+            json.dumps(intent_record, sort_keys=True, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return {
+            "lane": lane_id,
+            "mode": "plan",
+            "plan_action": plan["action"],
+            "idempotency_key": plan["idempotency_key"],
+            "publication_confirmed": False,
+            "eligibility": "unknown",
+            "review_id": plan.get("review_id"),
+        }
+    if intent_file is None or not intent_file.exists():
+        raise GitHubAPIError("durable publication intent is missing")
+    try:
+        recorded = json.loads(intent_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise GitHubAPIError("publication intent is invalid") from exc
+    if recorded != intent_record:
+        raise GitHubAPIError("publication intent does not match fresh state")
     receipt: dict[str, Any] = {
         "lane": lane_id,
         "repository": repository,
@@ -371,12 +508,29 @@ def publish_lane(
     if plan["action"] != "publish":
         receipt["review_id"] = plan.get("review_id")
         return receipt
-    intent = receipt_dir / (lane_id + "-intent.json")
-    receipt_dir.mkdir(parents=True, exist_ok=True)
-    intent.write_text(
-        json.dumps(plan, sort_keys=True, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+    fresh_pull_check = api.get_pull(repository, pr_number)
+    fresh_reviews_check = api.get_reviews(repository, pr_number)
+    fresh_files = api.get_files(repository, pr_number)
+    fresh_diff = api.get_diff(repository, pr_number)
+    fresh_checks, fresh_enforced = _check_map(api.get_check_runs(repository, head_sha))
+    fresh_paths = []
+    for item in fresh_files:
+        if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
+            raise GitHubAPIError("pre-POST file inventory is invalid")
+        fresh_paths.append(item["filename"])
+        if isinstance(item.get("previous_filename"), str):
+            fresh_paths.append(item["previous_filename"])
+    fresh_signature = (
+        (fresh_pull_check.get("head") or {}).get("sha"),
+        (fresh_pull_check.get("base") or {}).get("sha"),
+        hashlib.sha256(fresh_diff).hexdigest(),
+        tuple(sorted(fresh_paths)),
+        tuple(sorted(fresh_checks.items())),
+        fresh_enforced,
+        json.dumps(fresh_reviews_check, sort_keys=True, separators=(",", ":")),
     )
+    if fresh_signature != state_signature:
+        raise GitHubAPIError("PR state changed before POST; no publication")
     post_error = None
     post_response = None
     try:
@@ -420,12 +574,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lane", required=True)
     parser.add_argument("--artifact", required=True)
     parser.add_argument("--artifact-head", required=True)
+    parser.add_argument("--artifact-meta", required=True)
     parser.add_argument("--pr-number", required=True, type=int)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--policy-sha", required=True)
     parser.add_argument("--observed-slug", required=True)
     parser.add_argument("--trigger-authorized", action="store_true")
+    parser.add_argument("--completeness-adjudicated", action="store_true")
     parser.add_argument("--receipt-dir", required=True)
+    parser.add_argument("--mode", choices=("plan", "publish"), default="publish")
+    parser.add_argument("--intent-file")
+    parser.add_argument("--prior-intent-dir")
     args = parser.parse_args(argv)
     token = os.environ.get("FORMAL_PUBLISH_TOKEN", "")
     registry = publication.load_registry()
@@ -434,16 +593,24 @@ def main(argv: list[str] | None = None) -> int:
         lane_id=args.lane,
         artifact_path=Path(args.artifact),
         artifact_head_file=Path(args.artifact_head),
+        artifact_meta_file=Path(args.artifact_meta),
         pr_number=args.pr_number,
         repository=args.repository,
         policy_sha=args.policy_sha,
         observed_slug=args.observed_slug,
         trigger_authorized=args.trigger_authorized,
+        completeness_adjudicated=args.completeness_adjudicated,
         receipt_dir=Path(args.receipt_dir),
         api=GitHubClient(token),
         now=datetime.now(timezone.utc),
+        mode=args.mode,
+        intent_file=Path(args.intent_file) if args.intent_file else None,
+        prior_intent_dir=(
+            Path(args.prior_intent_dir) if args.prior_intent_dir else None
+        ),
     )
-    _write_receipt(Path(args.receipt_dir), args.lane, receipt)
+    if args.mode == "publish":
+        _write_receipt(Path(args.receipt_dir), args.lane, receipt)
     print(json.dumps(receipt, sort_keys=True))
     return 0
 
