@@ -45,7 +45,7 @@ def test_templates_pin_private_stdio_runtime():
     assert canonical["args"] == [
         "--prerelease=allow",
         "--from",
-        "basic-memory==1.0.0",
+        "basic-memory==1.1.0",
         "basic-memory",
         "mcp",
     ]
@@ -235,6 +235,71 @@ def test_restrictive_tool_filter_still_rejects_divergence():
     }
     previous = {"mcpServers": {"basic-memory": {**record, "tools": ["read"]}}}
     generated = {"mcpServers": {"basic-memory": dict(record)}}
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
+def test_managed_version_pin_bump_is_allowed():
+    """The registry owns the pinned release; a bump is not user divergence."""
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    previous_args = [
+        "--prerelease=allow",
+        "--from",
+        "basic-memory==1.0.0",
+        "basic-memory",
+        "mcp",
+    ]
+    previous = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": previous_args,
+                "env": canonical["env"],
+            }
+        }
+    }
+    generated = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": canonical["env"],
+            }
+        }
+    }
+    assert ensure_basic_memory_ownership(previous, generated, "mcpServers") is None
+
+
+def test_user_pinned_extra_arguments_still_reject_version_bump():
+    """A vault/flag the user added keeps the refusal even with a pin bump."""
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    previous_args = [
+        "--prerelease=allow",
+        "--from",
+        "basic-memory==1.0.0",
+        "--project",
+        "/Users/example/private-vault",
+        "basic-memory",
+        "mcp",
+    ]
+    previous = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": previous_args,
+                "env": canonical["env"],
+            }
+        }
+    }
+    generated = {
+        "mcpServers": {
+            "basic-memory": {
+                "command": canonical["command"],
+                "args": canonical["args"],
+                "env": canonical["env"],
+            }
+        }
+    }
     with pytest.raises(ValueError, match="refusing to overwrite"):
         ensure_basic_memory_ownership(previous, generated, "mcpServers")
 

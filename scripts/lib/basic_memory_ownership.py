@@ -6,6 +6,10 @@ A conflict fails before writes. The owner can remove the old entry to adopt
 the managed defaults, or keep their existing MCP configuration untouched.
 """
 
+import re
+
+_MANAGED_VERSION_PIN = re.compile(r"^basic-memory==\d+\.\d+\.\d+$")
+
 
 def _command_shape(entry):
     command = entry.pop("command", None)
@@ -116,6 +120,39 @@ def _managed_transport_upgrade(previous, generated, *, copilot_wildcard_tools=Fa
     return shape_without_transport(previous) == shape_without_transport(generated)
 
 
+def _managed_pin_upgrade(previous, generated, *, copilot_wildcard_tools=False):
+    """Allow the managed Basic Memory release pin to migrate.
+
+    The registry owns ``--from basic-memory==X.Y.Z``. A managed pin bump changes
+    only that one argument, so it is a registry migration rather than a
+    user-owned divergence. A user-selected vault root, extra flag, different
+    package spec or changed environment value still refuses overwrite.
+    """
+    if not isinstance(previous, dict) or not isinstance(generated, dict):
+        return False
+
+    def normalised(entry):
+        shape = _comparison_shape(
+            dict(entry), copilot_wildcard_tools=copilot_wildcard_tools
+        )
+        if not any(
+            _MANAGED_VERSION_PIN.match(str(argument)) for argument in shape["args"]
+        ):
+            return None
+        shape["args"] = [
+            (
+                "<managed-version-pin>"
+                if _MANAGED_VERSION_PIN.match(str(argument))
+                else argument
+            )
+            for argument in shape["args"]
+        ]
+        return shape
+
+    before = normalised(previous)
+    return before is not None and before == normalised(generated)
+
+
 def _server_map(document, namespace):
     value = document.get(namespace, {})
     if namespace == "mcp" and isinstance(value, dict):
@@ -145,6 +182,12 @@ def ensure_basic_memory_ownership(
         )
         if before_shape != after_shape:
             if _managed_transport_upgrade(
+                previous,
+                after.get("basic-memory"),
+                copilot_wildcard_tools=copilot_wildcard_tools,
+            ):
+                return
+            if _managed_pin_upgrade(
                 previous,
                 after.get("basic-memory"),
                 copilot_wildcard_tools=copilot_wildcard_tools,
