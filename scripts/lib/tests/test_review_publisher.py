@@ -147,7 +147,7 @@ def test_existing_identical_review_is_idempotent_and_mismatch_stops():
     result = plan(reviews=[identical])
     assert result["action"] == "existing"
     assert result["review_id"] == 10
-    assert result["request"] is None
+    assert result["request"]["event"] == "APPROVE"
     different = review(11, "APPROVED", body="different body")
     mismatch = plan(reviews=[different])
     assert mismatch["action"] == "none"
@@ -173,63 +173,135 @@ def test_wrong_actor_and_protected_path_never_plan_approval():
     assert protected["request"]["event"] == "COMMENT"
 
 
+def reconcile(
+    plan_obj,
+    reviews,
+    *,
+    history_complete=True,
+    current_head_sha=HEAD,
+    current_base_sha=BASE,
+    now=NOW,
+):
+    return publisher.reconcile_lost_post(
+        plan_obj,
+        reviews,
+        history_complete=history_complete,
+        current_head_sha=current_head_sha,
+        current_base_sha=current_base_sha,
+        now=now,
+    )
+
+
 def test_lost_post_reconciliation_matches_exact_or_reports_ambiguous():
     planned = plan()
-    assert publisher.reconcile_lost_post(planned, [], history_complete=True) == {
+    assert reconcile(planned, []) == {
         "status": "not_found",
+        "publication_confirmed": False,
+        "eligibility": "unknown",
+        "review_id": None,
         "retry_allowed": False,
         "note": "explicit owner reconciliation required before any retry",
     }
     existing = review(20, "APPROVED", body=planned["request"]["body"])
-    reconciled = publisher.reconcile_lost_post(
-        planned, [existing], history_complete=True
-    )
+    reconciled = reconcile(planned, [existing])
     assert reconciled["status"] == "already_published"
+    assert reconciled["publication_confirmed"] is True
+    assert reconciled["eligibility"] == "eligible"
     assert reconciled["review_id"] == 20
     assert reconciled["retry_allowed"] is False
     conflicting = review(21, "APPROVED", body="edited body")
-    ambiguous = publisher.reconcile_lost_post(
-        planned, [conflicting], history_complete=True
-    )
+    ambiguous = reconcile(planned, [conflicting])
     assert ambiguous["status"] == "ambiguous"
+    assert ambiguous["publication_confirmed"] is False
     assert ambiguous["review_id"] == 21
     assert ambiguous["retry_allowed"] is False
     none_plan = plan(registry=pub.load_registry())
-    assert publisher.reconcile_lost_post(none_plan, [], history_complete=True) == {
+    assert reconcile(none_plan, []) == {
         "status": "not_applicable",
+        "publication_confirmed": False,
+        "eligibility": "unknown",
+        "review_id": None,
         "retry_allowed": False,
     }
 
 
+def test_existing_plan_revalidates_fresh_history_and_identity():
+    planned = plan()
+    body = planned["request"]["body"]
+    existing = review(20, "APPROVED", body=body)
+    existing_plan = plan(reviews=[existing])
+    assert existing_plan["action"] == "existing"
+    assert reconcile(existing_plan, [])["status"] == "not_found"
+    assert reconcile(existing_plan, [])["publication_confirmed"] is False
+    dismissed = review(20, "DISMISSED", body=body)
+    dismissed_result = reconcile(existing_plan, [dismissed])
+    assert dismissed_result["status"] == "not_eligible"
+    assert dismissed_result["publication_confirmed"] is False
+    assert dismissed_result["eligibility"] == "blocked"
+    assert dismissed_result["retry_allowed"] is False
+    with pytest.raises(
+        publisher.PublisherError, match="invalid existing review identity"
+    ):
+        reconcile({**existing_plan, "review_id": None}, [existing])
+    no_id = {
+        "id": None,
+        "user": SIGNER,
+        "state": "APPROVED",
+        "body": body,
+        "commit_id": HEAD,
+        "submitted_at": "2026-12-28T00:20:00Z",
+    }
+    with pytest.raises(ValueError, match="positive integer"):
+        plan(reviews=[no_id])
+
+
+def test_confirmed_publication_eligibility_separates_later_blockers_and_staleness():
+    planned = plan()
+    body = planned["request"]["body"]
+    approval = review(20, "APPROVED", body=body)
+    blocker = review(30, "CHANGES_REQUESTED", body="New blocker")
+    blocked = reconcile(planned, [approval, blocker])
+    assert blocked["status"] == "already_published"
+    assert blocked["publication_confirmed"] is True
+    assert blocked["eligibility"] == "blocked"
+    assert blocked["blockers"] == [30]
+    stale_head = reconcile(planned, [approval], current_head_sha="f" * 40)
+    assert stale_head["status"] == "already_published"
+    assert stale_head["publication_confirmed"] is True
+    assert stale_head["eligibility"] == "stale"
+    stale_base = reconcile(planned, [approval], current_base_sha="f" * 40)
+    assert stale_base["eligibility"] == "stale"
+    existing_plan = plan(reviews=[approval])
+    blocked_existing = reconcile(existing_plan, [approval, blocker])
+    assert blocked_existing["publication_confirmed"] is True
+    assert blocked_existing["eligibility"] == "blocked"
+
+
 def test_invalid_plan_reconciliation_fails_closed():
     with pytest.raises(publisher.PublisherError, match="plan is invalid"):
-        publisher.reconcile_lost_post({"action": "other"}, [], history_complete=True)
+        reconcile({"action": "other"}, [])
     planned = plan()
     with pytest.raises(publisher.PublisherError, match="signer is invalid"):
-        publisher.reconcile_lost_post(
-            {**planned, "signer": None}, [], history_complete=True
-        )
+        reconcile({**planned, "signer": None}, [])
+    with pytest.raises(publisher.PublisherError, match="incomplete"):
+        reconcile(planned, [], history_complete=False)
+    with pytest.raises(publisher.PublisherError, match="current_head_sha"):
+        reconcile(planned, [], current_head_sha="bad")
 
 
 def test_reconciliation_requires_complete_history_and_unique_match():
     planned = plan()
-    with pytest.raises(publisher.PublisherError, match="incomplete"):
-        publisher.reconcile_lost_post(planned, [], history_complete=False)
     existing = review(20, "APPROVED", body=planned["request"]["body"])
     duplicate = review(22, "APPROVED", body=planned["request"]["body"])
-    ambiguous = publisher.reconcile_lost_post(
-        planned, [existing, duplicate], history_complete=True
-    )
+    ambiguous = reconcile(planned, [existing, duplicate])
     assert ambiguous["status"] == "ambiguous"
     assert ambiguous["retry_allowed"] is False
     conflict = review(23, "APPROVED", body="other")
-    mixed = publisher.reconcile_lost_post(
-        planned, [existing, conflict], history_complete=True
-    )
+    mixed = reconcile(planned, [existing, conflict])
     assert mixed["status"] == "ambiguous"
 
 
-def test_existing_match_requires_same_policy_snapshot_and_no_active_blocker():
+def test_existing_match_requires_same_policy_snapshot():
     planned = plan()
     existing = review(20, "APPROVED", body=planned["request"]["body"])
     changed_policy = plan(

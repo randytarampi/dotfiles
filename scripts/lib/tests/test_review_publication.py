@@ -115,9 +115,9 @@ def test_registry_loads_expected_independent_lanes_dormant():
     for lane in registry["lanes"]:
         slug, app_id, bot_id = expected[lane["lane_id"]]
         assert lane["method"] == {
-            "id": "randy-review",
+            "id": "native-code-review",
             "revision": 1,
-            "kind": "canonical",
+            "kind": "native",
         }
         assert lane["role"] == "independent"
         assert lane["app"]["slug"] == slug
