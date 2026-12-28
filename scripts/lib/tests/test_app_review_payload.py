@@ -133,6 +133,7 @@ def test_rename_source_is_protected():
     "path",
     [
         "scripts/lib/review_publication.py",
+        "scripts/lib/review_publisher.py",
         "scripts/lib/review_envelope.py",
         "scripts/lib/woofbot_review_guard.py",
         "configs/review/review-signers.json",
@@ -143,6 +144,7 @@ def test_rename_source_is_protected():
         ".opencode/skills/code-review/SKILL.md",
         "scripts/generate-review-bundles.py",
         "scripts/lib/tests/test_review_publication.py",
+        "scripts/lib/tests/test_review_publisher.py",
     ],
 )
 def test_review_policy_and_generated_skill_paths_are_protected(path):
