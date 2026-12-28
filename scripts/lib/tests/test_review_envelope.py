@@ -32,6 +32,7 @@ def snapshot(**overrides):
         "lane_qualified": True,
         "ci_enforced": True,
         "early_code_approval": True,
+        "decision_relevant_evidence_complete": True,
         "required_checks": {"ci/required": "success", "security/required": "success"},
     }
     data.update(overrides)
@@ -51,7 +52,9 @@ def result(**overrides):
             "## Limits\n\nNo runtime integration was run."
         ),
         "comments": [],
-        "limits": ["Runtime integration not executed"],
+        "limits": [
+            {"text": "Runtime integration not executed", "decision_relevant": False}
+        ],
     }
     body.update(overrides)
     return json.dumps(body)
@@ -279,3 +282,56 @@ def test_invalid_finding_and_comment_anchors_are_refused():
     bad_comment = {**comment, "start_line": 3, "start_side": "RIGHT"}
     with pytest.raises(envelope.EnvelopeError, match="exceeds line"):
         decide(output=result(comments=[bad_comment]))
+
+
+def test_decision_relevant_limit_contradicting_complete_ready_cannot_approve():
+    body = (
+        "## Scope and head\n\nReviewed exact diff.\n\n"
+        "## Verified\n\nNo blocker.\n\n"
+        "## Limits\n\nRequired downstream consumer was not inspected."
+    )
+    proposal = result(
+        body=body,
+        limits=[
+            {
+                "text": "Required downstream consumer was not inspected",
+                "decision_relevant": True,
+            }
+        ],
+    )
+    decision = decide(output=proposal)
+    assert decision["event"] == "COMMENT"
+    assert decision["reason"] == "decision-relevant limitation declared"
+
+
+def test_trusted_decision_relevant_evidence_incomplete_prevents_approval():
+    decision = decide(trusted=snapshot(decision_relevant_evidence_complete=False))
+    assert decision["event"] == "COMMENT"
+    assert decision["reason"] == "decision-relevant evidence incomplete"
+
+
+def test_nonmaterial_limitation_can_coexist_with_complete_review():
+    proposal = result(
+        limits=[
+            {"text": "Runtime integration not executed", "decision_relevant": False}
+        ]
+    )
+    assert decide(output=proposal)["event"] == "APPROVE"
+
+
+def test_limits_must_declare_typed_decision_relevance():
+    with pytest.raises(envelope.EnvelopeError, match="decision_relevant"):
+        decide(output=result(limits=["Runtime integration not executed"]))
+    with pytest.raises(envelope.EnvelopeError, match="Boolean"):
+        decide(
+            output=result(
+                limits=[
+                    {
+                        "text": "Runtime integration not executed",
+                        "decision_relevant": "no",
+                    }
+                ]
+            )
+        )
+    with pytest.raises(envelope.EnvelopeError, match="text and decision_relevant"):
+        decide(output=result(limits=[{"text": "Runtime integration not executed"}]))
