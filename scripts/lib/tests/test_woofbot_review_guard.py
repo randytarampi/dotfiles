@@ -626,3 +626,14 @@ def test_receipt_schema_cannot_carry_artifact_metadata():
     outcome = ledger([blocker, approval], receipts=[bad])
     assert outcome["active_blockers"] == [10]
     assert outcome["issues"]
+
+
+def test_extreme_offset_timestamp_fails_closed_per_receipt():
+    approval = review(
+        11, "APPROVED", body="Verified fixed.", submitted_at="2026-12-28T01:00:00Z"
+    )
+    blocker = review(10, "CHANGES_REQUESTED")
+    bad = receipt_for(approval, [10], expires_at="0001-01-01T00:00:00+01:00")
+    outcome = ledger([blocker, approval], receipts=[bad])
+    assert outcome["active_blockers"] == [10]
+    assert outcome["issues"]
