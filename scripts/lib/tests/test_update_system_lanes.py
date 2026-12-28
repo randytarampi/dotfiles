@@ -53,7 +53,7 @@ def test_lane_order_follows_prerequisites():
 
 def test_dry_run_lists_the_new_lanes():
     line = next(line for line in content().splitlines() if "DRY RUN" in line)
-    for lane in ("Plannotator", "Paseo plugin updates", "skills"):
+    for lane in ("Plannotator", "Paseo plugin updates", "uvx MCP cache", "skills"):
         assert lane in line
 
 
@@ -237,6 +237,92 @@ def test_agent_node_path_repair_rewrites_only_dead_cellar_paths(tmp_path):
     assert healthy.read_text(encoding="utf-8") == (
         '{"config": {"mcpServers": {"x": {"command": "%s"}}}}' % stable
     )
+
+
+def _run_uvx_cache_lane(tmp_path, uvx_exit, gate="1"):
+    """Execute the real uvx cache lane against a temporary config tree."""
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    (repo / "configs" / "mcp").mkdir(parents=True)
+    (repo / "configs" / "mcp" / "basic-memory.json").write_text(
+        json.dumps(
+            {
+                "name": "basic-memory",
+                "type": "command",
+                "command": "uvx",
+                "args": [
+                    "--prerelease=allow",
+                    "--from",
+                    "basic-memory==1.0.0",
+                    "basic-memory",
+                    "mcp",
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    uvx = bin_dir / "uvx"
+    uvx.write_text(
+        "#!/bin/sh\nprintf 'Basic Memory version: 1.0.0\\n'\nexit %d\n" % uvx_exit,
+        encoding="utf-8",
+    )
+    uvx.chmod(0o755)
+    text = content()
+    start = text.index("# shellcheck disable=SC2329\nwarm_uvx_mcp_caches()")
+    end = text.index("if command -v pipx >/dev/null 2>&1; then", start)
+    lane = text[start:end]
+    harness = (
+        """
+set -euo pipefail
+DOTFILES_RUN_MCP_SETUP="$GATE"
+SCRIPT_DIR="$REPO/scripts"
+failures=0
+warnings=0
+ran_lanes=()
+skipped_lanes=()
+failed_lanes=()
+warned_lanes=()
+warn() { printf 'WARN %s\\n' "$*"; }
+info() { printf 'INFO %s\\n' "$*"; }
+"""
+        + lane
+        + """
+printf 'RESULT ran=%s\\n' "${ran_lanes[*]-}"
+printf 'RESULT skipped=%s\\n' "${skipped_lanes[*]-}"
+printf 'RESULT warned=%s\\n' "${warned_lanes[*]-}"
+"""
+    )
+    return subprocess.run(
+        ["bash", "-c", harness],
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "GATE": gate,
+            "REPO": str(repo),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_uvx_mcp_cache_runs_only_with_the_mcp_gate(tmp_path):
+    gated_off = _run_uvx_cache_lane(tmp_path / "off", 0, gate="0")
+    assert "uvx MCP cache warmed" not in gated_off.stdout
+    assert "RESULT skipped=uvx MCP cache" in gated_off.stdout
+
+    warmed = _run_uvx_cache_lane(tmp_path / "on", 0)
+    assert warmed.returncode == 0, warmed.stderr
+    assert "INFO uvx MCP cache warmed: basic-memory==1.0.0" in warmed.stdout
+    assert "RESULT ran=uvx MCP cache" in warmed.stdout
+
+
+def test_uvx_mcp_probe_failure_warns_without_failing_the_run(tmp_path):
+    result = _run_uvx_cache_lane(tmp_path, 1)
+    assert result.returncode == 0, result.stderr
+    assert "offline start will fail" in result.stdout + result.stderr
+    assert "RESULT warned=uvx MCP cache" in result.stdout
 
 
 def test_plannotator_strict_mode_requires_installed_version_readback(tmp_path):
