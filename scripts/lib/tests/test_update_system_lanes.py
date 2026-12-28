@@ -4,6 +4,8 @@ from pathlib import Path
 import json
 import subprocess
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts/update-system.sh"
 PLANNOTATOR = ROOT / "scripts/update-plannotator.sh"
@@ -29,7 +31,7 @@ def test_new_lanes_are_gated_and_invoked():
     assert 'run_update "Paseo plugin check" paseo plugin update --all --check' in text
     assert 'run_update "Paseo plugin updates" paseo plugin update --all --yes' in text
     assert 'if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]]; then' in text
-    assert "paseo_daemon_running" in text
+    assert "paseo_daemon_state" in text
     assert "paseo_stale_agent_paths" in text
     assert (
         'run_update "skills" python3 "$SCRIPT_DIR/configure-skills.py" --update' in text
@@ -132,7 +134,7 @@ python3() {
   esac
   return 0
 }
-paseo_daemon_running() { return "$RUNNING"; }
+paseo_daemon_state() { return "$RUNNING"; }
 paseo_stale_agent_paths() {
   if [ "$SCAN_CODE" != 0 ]; then
     printf 'scan failed\\n'
@@ -238,14 +240,52 @@ def test_agent_record_scan_failure_is_a_warning_not_a_pass():
     assert "RESULT failures=0" in result.stdout
 
 
-def test_agent_record_scan_is_read_only():
-    """The routine updater must never rewrite agent state."""
-    text = content()
-    start = text.index("paseo_stale_agent_paths()")
-    end = text.index("\n}\n", start)
-    body = text[start:end]
-    for writer in ('open(path, "w")', "json.dump(", "os.replace", "shutil.copy"):
-        assert writer not in body
+def test_agent_record_scan_detects_both_locations_and_never_writes(tmp_path):
+    """Detection is behavioural: both documented locations, no writes."""
+    home = tmp_path / "paseo"
+    agents = home / "agents" / "project"
+    agents.mkdir(parents=True)
+    dead = "/opt/homebrew/Cellar/node/26.15.1_2/bin/node"
+    config_record = agents / "config.json"
+    metadata_record = agents / "metadata.json"
+    unrelated = agents / "unrelated.json"
+    malformed = agents / "malformed.json"
+    config_record.write_text(
+        json.dumps({"config": {"mcpServers": {"x": {"command": dead}}}}),
+        encoding="utf-8",
+    )
+    metadata_record.write_text(
+        json.dumps(
+            {"persistence": {"metadata": {"mcpServers": {"y": {"command": dead}}}}}
+        ),
+        encoding="utf-8",
+    )
+    unrelated.write_text(
+        json.dumps({"command": dead, "config": {"mcpServers": {}}}), encoding="utf-8"
+    )
+    malformed.write_text(json.dumps({"persistence": "not-an-object"}), encoding="utf-8")
+    before = {
+        path: (path.read_bytes(), path.stat().st_mtime_ns)
+        for path in (config_record, metadata_record, unrelated, malformed)
+    }
+    lane = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'eval "$(sed -n \'/^paseo_stale_agent_paths()/,/^}/p\' "$1")"; '
+            "paseo_stale_agent_paths",
+            "scan",
+            str(SCRIPT),
+        ],
+        env={"PATH": "/usr/bin:/bin", "PASEO_HOME": str(home)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert lane.returncode == 0, lane.stderr
+    assert "2 Paseo agent record(s) pin a removed Homebrew Node path" in lane.stdout
+    for path, snapshot in before.items():
+        assert (path.read_bytes(), path.stat().st_mtime_ns) == snapshot, path
 
 
 def _run_uvx_cache_lane(tmp_path, uvx_exit=0, gate="1", args=None, output=None):
@@ -340,7 +380,7 @@ def test_uvx_probe_does_not_run_when_the_gate_is_off(tmp_path):
     assert "RESULT skipped=uvx MCP cache" in result.stdout
 
 
-def test_uvx_probe_refuses_an_unexpected_argv_instead_of_guessing(tmp_path):
+def test_uvx_probe_refuses_an_unexpected_binary_token(tmp_path):
     result, recorded = _run_uvx_cache_lane(
         tmp_path,
         args=[
@@ -348,7 +388,6 @@ def test_uvx_probe_refuses_an_unexpected_argv_instead_of_guessing(tmp_path):
             "--from",
             "basic-memory==1.1.0",
             "--python=3.13",
-            "basic-memory",
             "mcp",
         ],
     )
@@ -357,8 +396,16 @@ def test_uvx_probe_refuses_an_unexpected_argv_instead_of_guessing(tmp_path):
     assert "RESULT warned=uvx MCP cache" in result.stdout
 
 
-def test_uvx_probe_rejects_a_version_line_that_is_not_the_tool(tmp_path):
-    result, recorded = _run_uvx_cache_lane(tmp_path, output="uvx 0.14.0\\n")
+@pytest.mark.parametrize(
+    "output",
+    [
+        "uvx 0.14.0\\n",
+        "Basic Memory version: 1.1.00\\n",
+        "Basic Memory version: 9.9.9\\nPin requested: 1.1.0\\n",
+    ],
+)
+def test_uvx_probe_rejects_any_other_version_line(tmp_path, output):
+    result, recorded = _run_uvx_cache_lane(tmp_path, output=output)
     assert recorded  # the probe ran
     assert "offline start will fail" in result.stdout + result.stderr
     assert "RESULT warned=uvx MCP cache" in result.stdout

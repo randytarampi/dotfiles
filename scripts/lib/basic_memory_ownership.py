@@ -126,6 +126,10 @@ def _managed_transport_upgrade(previous, generated, *, copilot_wildcard_tools=Fa
     return shape_without_transport(previous) == shape_without_transport(generated)
 
 
+def _version_tuple(text):
+    return tuple(int(part) for part in text.split("."))
+
+
 def _managed_pin_upgrade(previous, generated, *, copilot_wildcard_tools=False):
     """Allow a managed Basic Memory release pin to migrate.
 
@@ -172,7 +176,12 @@ def _managed_pin_upgrade(previous, generated, *, copilot_wildcard_tools=False):
         or before_tail != after_tail
     ):
         return False
-    return before_version in _MANAGED_PIN_HISTORY and before_version != after_version
+    # Only the exact forward migration from a published pin is authorised.
+    # Reverting to an older pin is an owner action (remove the entry so the
+    # managed default can be adopted), never a silent downgrade.
+    return before_version in _MANAGED_PIN_HISTORY and _version_tuple(
+        after_version
+    ) > _version_tuple(before_version)
 
 
 def _server_map(document, namespace):

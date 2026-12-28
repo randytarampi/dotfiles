@@ -102,14 +102,14 @@ The daemon keeps the Node binary and Paseo version it launched with. A Homebrew 
 
 Persisted agent records carry the same hazard. An agent created before a Node upgrade pins its MCP launch command to the daemon's then-current Cellar binary (the `shared-browser` plugin registers `process.execPath`), so after `brew upgrade node` that agent cannot spawn its MCP servers and the UI reports `Provider 'opencode' is not available` next to `provider.transport` ECONNREFUSED.
 
-`_dot--update-system` only **reports** this condition: `paseo_stale_agent_paths` walks the two persisted locations (`config.mcpServers` and `persistence.metadata.mcpServers`), counts commands under a Homebrew `Cellar` prefix whose target no longer exists, and warns. It never rewrites a record, because a live daemon keeps its own copy and snapshots streaming agents, so an in-place edit is either lost or races a newer write.
+`_dot--update-system` only **reports** this condition: `paseo_stale_agent_paths` walks the two persisted locations (`config.mcpServers` and `persistence.metadata.mcpServers`), counts commands under a Homebrew `Cellar` prefix whose target no longer exists, and warns with the count and the affected file names. It never rewrites a record, because a live daemon keeps its own copy and snapshots streaming agents, so an in-place edit is either lost or races a newer write.
 
 ### Agent Node paths
 
 Repair is an explicit offline procedure, run only while the daemon is stopped:
 
-1. `paseo daemon stop`, then back up `~/.paseo/agents/` to a private path and record the backup location.
-2. For each reported record, set the affected `command` to the stable symlink (for Homebrew Node, `/opt/homebrew/opt/node/bin/node`), write the JSON to a temporary file in the same directory and rename it over the original so a partial write cannot truncate the record.
+1. `paseo daemon stop`, then back up `"${PASEO_HOME:-$HOME/.paseo}"/agents/` to a private path and record the backup location.
+2. Grep that tree for the missing path reported by the scan (the scan prints a count and file names, not offsets), set the affected `command` to a stable symlink you have verified runs (`/opt/homebrew/opt/node/bin/node` for Homebrew Node), write the JSON to a temporary file in the same directory and rename it over the original so a partial write cannot truncate the record.
 3. Start the daemon and confirm the affected agent resumes and lists commands.
 
 An automated offline repair with backups and an ownership check is a separate, unscoped follow-up; the updater intentionally does not do it.
@@ -244,7 +244,7 @@ The variable reaches the plugin through the **daemon** environment, and the plug
 
 A daemon restart is required to consume the persisted environment and to reach a newer daemon version; this script does not restart it and does not claim a running daemon picked either up. Use [daemon refresh](#daemon-refresh) to detect and perform that restart. Until then the staged runtime browser remains the fallback. Verify installed state with `paseo plugin ls --json`. The installer redacts plugin subprocess output because it may contain private paths.
 
-`_dot--update-system` splits these two operations. `paseo plugin update --all --yes` runs **every run, without a gate**: it refreshes only already-installed plugins and never installs, removes, enables or disables one, so it grants no new code trust. Reconciliation (`install-paseo-plugins.py --apply`) stays behind `DOTFILES_RUN_PASEO_PLUGINS_SETUP`: it is what introduces previously absent plugin code, and plugin code runs unsandboxed in the daemon, so the gate is the consent. Reconciliation only adds missing plugins and re-enables disabled ones; a locally installed plugin that the repo does not manage is reported as unlisted and **retained**. Removal requires the explicit `--prune` flag, which update-system never passes. Both lanes refuse to run while the daemon reports drift or an UNKNOWN identity.
+`_dot--update-system` separates preview from apply. The ungated lane is `paseo plugin update --all --check`, which only reports available updates. Reconcile and `paseo plugin update --all --yes` stay behind `DOTFILES_RUN_PASEO_PLUGINS_SETUP`, because the server prepares and builds a candidate revision before it checks whether that plugin is enabled, so an apply can execute new unsandboxed build code even for a disabled plugin. Both lanes require a running daemon: `paseo_daemon_state` reports running, stopped or unavailable, and only `running` proceeds. Reconciliation (`install-paseo-plugins.py --apply`) stays behind `DOTFILES_RUN_PASEO_PLUGINS_SETUP`: it is what introduces previously absent plugin code, and plugin code runs unsandboxed in the daemon, so the gate is the consent. Reconciliation only adds missing plugins and re-enables disabled ones; a locally installed plugin that the repo does not manage is reported as unlisted and **retained**. Removal requires the explicit `--prune` flag, which update-system never passes. Both lanes refuse to run while the daemon reports drift or an UNKNOWN identity.
 
 ## Rollback
 
