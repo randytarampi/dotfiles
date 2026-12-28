@@ -175,23 +175,27 @@ def test_wrong_actor_and_protected_path_never_plan_approval():
 
 def test_lost_post_reconciliation_matches_exact_or_reports_ambiguous():
     planned = plan()
-    assert publisher.reconcile_lost_post(planned, []) == {
+    assert publisher.reconcile_lost_post(planned, [], history_complete=True) == {
         "status": "not_found",
         "retry_allowed": False,
         "note": "explicit owner reconciliation required before any retry",
     }
     existing = review(20, "APPROVED", body=planned["request"]["body"])
-    reconciled = publisher.reconcile_lost_post(planned, [existing])
+    reconciled = publisher.reconcile_lost_post(
+        planned, [existing], history_complete=True
+    )
     assert reconciled["status"] == "already_published"
     assert reconciled["review_id"] == 20
     assert reconciled["retry_allowed"] is False
     conflicting = review(21, "APPROVED", body="edited body")
-    ambiguous = publisher.reconcile_lost_post(planned, [conflicting])
+    ambiguous = publisher.reconcile_lost_post(
+        planned, [conflicting], history_complete=True
+    )
     assert ambiguous["status"] == "ambiguous"
     assert ambiguous["review_id"] == 21
     assert ambiguous["retry_allowed"] is False
     none_plan = plan(registry=pub.load_registry())
-    assert publisher.reconcile_lost_post(none_plan, []) == {
+    assert publisher.reconcile_lost_post(none_plan, [], history_complete=True) == {
         "status": "not_applicable",
         "retry_allowed": False,
     }
@@ -199,7 +203,44 @@ def test_lost_post_reconciliation_matches_exact_or_reports_ambiguous():
 
 def test_invalid_plan_reconciliation_fails_closed():
     with pytest.raises(publisher.PublisherError, match="plan is invalid"):
-        publisher.reconcile_lost_post({"action": "other"}, [])
+        publisher.reconcile_lost_post({"action": "other"}, [], history_complete=True)
     planned = plan()
     with pytest.raises(publisher.PublisherError, match="signer is invalid"):
-        publisher.reconcile_lost_post({**planned, "signer": None}, [])
+        publisher.reconcile_lost_post(
+            {**planned, "signer": None}, [], history_complete=True
+        )
+
+
+def test_reconciliation_requires_complete_history_and_unique_match():
+    planned = plan()
+    with pytest.raises(publisher.PublisherError, match="incomplete"):
+        publisher.reconcile_lost_post(planned, [], history_complete=False)
+    existing = review(20, "APPROVED", body=planned["request"]["body"])
+    duplicate = review(22, "APPROVED", body=planned["request"]["body"])
+    ambiguous = publisher.reconcile_lost_post(
+        planned, [existing, duplicate], history_complete=True
+    )
+    assert ambiguous["status"] == "ambiguous"
+    assert ambiguous["retry_allowed"] is False
+    conflict = review(23, "APPROVED", body="other")
+    mixed = publisher.reconcile_lost_post(
+        planned, [existing, conflict], history_complete=True
+    )
+    assert mixed["status"] == "ambiguous"
+
+
+def test_existing_match_requires_same_policy_snapshot_and_no_active_blocker():
+    planned = plan()
+    existing = review(20, "APPROVED", body=planned["request"]["body"])
+    changed_policy = plan(
+        context=context(policy_sha="f" * 40),
+        reviews=[existing],
+    )
+    assert changed_policy["action"] == "none"
+    assert changed_policy["request"] is None
+    blocker = review(1, "CHANGES_REQUESTED", body="Needs validation")
+    with_blocker = plan(reviews=[blocker, existing])
+    assert with_blocker["action"] == "none"
+    assert "same-signer active blockers" in with_blocker["reason"]
+    duplicates = plan(reviews=[existing, review(22, "APPROVED", body=existing["body"])])
+    assert duplicates["action"] == "none"
