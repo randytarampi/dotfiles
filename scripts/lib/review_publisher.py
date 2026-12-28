@@ -116,42 +116,6 @@ def plan_publication(
     body_digest = _body_digest(request["body"])
 
     snapshot = publication.build_snapshot(registry, lane_id, context=context)
-    existing_same_head = [
-        review
-        for review in reviews
-        if _is_signer(review, login, numeric)
-        and review.get("commit_id") == head
-        and review.get("state") == state
-    ]
-    for review in existing_same_head:
-        body = review.get("body")
-        if isinstance(body, str) and _body_digest(body) == body_digest:
-            return {
-                "action": "existing",
-                "reason": "identical signer review already exists at exact head",
-                "request": None,
-                "idempotency_key": idempotency_key(
-                    registry, lane, snapshot, event, request["body"]
-                ),
-                "review_id": review.get("id"),
-                "proposal": proposal,
-                "lane": lane_id,
-                "signer": login,
-                "signer_id": numeric,
-            }
-    if existing_same_head:
-        return {
-            "action": "none",
-            "reason": "existing signer review at exact head has different body; reconcile explicitly",
-            "request": None,
-            "idempotency_key": None,
-            "review_id": existing_same_head[0].get("id"),
-            "proposal": proposal,
-            "lane": lane_id,
-            "signer": login,
-            "signer_id": numeric,
-        }
-
     if event == "APPROVE":
         ledger = guard.build_ledger(
             reviews,
@@ -172,7 +136,44 @@ def plan_publication(
                 "signer": login,
                 "signer_id": numeric,
             }
+    existing_same_head = [
+        review
+        for review in reviews
+        if _is_signer(review, login, numeric)
+        and review.get("commit_id") == head
+        and review.get("state") == state
+    ]
+    exact_matches = [
+        review
+        for review in existing_same_head
+        if isinstance(review.get("body"), str)
+        and _body_digest(review["body"]) == body_digest
+    ]
     key = idempotency_key(registry, lane, snapshot, event, request["body"])
+    if len(exact_matches) == 1 and len(existing_same_head) == 1:
+        return {
+            "action": "existing",
+            "reason": "identical signer review already exists at exact head",
+            "request": None,
+            "idempotency_key": key,
+            "review_id": exact_matches[0].get("id"),
+            "proposal": proposal,
+            "lane": lane_id,
+            "signer": login,
+            "signer_id": numeric,
+        }
+    if existing_same_head:
+        return {
+            "action": "none",
+            "reason": "existing or conflicting signer review at exact head; reconcile explicitly",
+            "request": None,
+            "idempotency_key": None,
+            "review_id": existing_same_head[0].get("id"),
+            "proposal": proposal,
+            "lane": lane_id,
+            "signer": login,
+            "signer_id": numeric,
+        }
     return {
         "action": "publish",
         "reason": proposal["reason"],
@@ -186,7 +187,9 @@ def plan_publication(
     }
 
 
-def reconcile_lost_post(plan: dict, reviews: list[dict]) -> dict:
+def reconcile_lost_post(
+    plan: dict, reviews: list[dict], *, history_complete: bool
+) -> dict:
     """Classify an ambiguous POST response by exact existing review readback."""
     if not isinstance(plan, dict) or plan.get("action") not in {
         "publish",
@@ -194,8 +197,10 @@ def reconcile_lost_post(plan: dict, reviews: list[dict]) -> dict:
         "none",
     }:
         raise PublisherError("publication plan is invalid")
-    if not isinstance(reviews, list):
+    if not isinstance(reviews, list) or type(history_complete) is not bool:
         raise PublisherError("reconciliation requires complete review history")
+    if not history_complete:
+        raise PublisherError("review history pagination is incomplete")
     action = plan["action"]
     if action == "none":
         return {"status": "not_applicable", "retry_allowed": False}
@@ -226,14 +231,18 @@ def reconcile_lost_post(plan: dict, reviews: list[dict]) -> dict:
         and review.get("commit_id") == request["commit_id"]
         and review.get("state") == state
     ]
-    for review in same_head:
-        body = review.get("body")
-        if isinstance(body, str) and _body_digest(body) == digest:
-            return {
-                "status": "already_published",
-                "review_id": review.get("id"),
-                "retry_allowed": False,
-            }
+    exact_matches = [
+        review
+        for review in same_head
+        if isinstance(review.get("body"), str)
+        and _body_digest(review["body"]) == digest
+    ]
+    if len(same_head) == 1 and len(exact_matches) == 1:
+        return {
+            "status": "already_published",
+            "review_id": exact_matches[0].get("id"),
+            "retry_allowed": False,
+        }
     if same_head:
         return {
             "status": "ambiguous",
