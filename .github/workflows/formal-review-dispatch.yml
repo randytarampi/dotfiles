@@ -18,6 +18,11 @@ on:
         description: "Exact immutable dotfiles commit containing trusted formal policy code"
         required: true
         type: string
+      completeness_adjudicated:
+        description: "Explicit owner completeness adjudication for this formal fixture campaign"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,4 +36,5 @@ jobs:
       agents: ${{ inputs.agents }}
       trusted_ref: ${{ inputs.trusted_ref }}
       formal_review: true
+      formal_completeness_adjudicated: ${{ inputs.completeness_adjudicated }}
     secrets: inherit

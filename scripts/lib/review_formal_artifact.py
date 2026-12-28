@@ -33,13 +33,7 @@ def extract_formal_result(raw: str | bytes) -> dict[str, Any]:
             "model output must be exactly one JSON object with no prose"
         )
     try:
-        parsed = json.loads(body)
-    except (ValueError, UnicodeError) as exc:
-        raise FormalArtifactError("model output is not valid JSON") from exc
-    if not isinstance(parsed, dict):
-        raise FormalArtifactError("model output must be a JSON object")
-    try:
-        return parse_model_result(json.dumps(parsed, ensure_ascii=False))
+        return parse_model_result(body)
     except EnvelopeError as exc:
         raise FormalArtifactError(str(exc)) from exc
 
