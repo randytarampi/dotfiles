@@ -170,3 +170,4 @@ Use the existing typed model discovery and `scripts/lib/selected_service.py` rat
 A client requiring native Piper or sherpa-onnx may correctly report HTTP replacement as **not applicable**. [#222](https://github.com/randytarampi/dotfiles/issues/222) retains the source/protocol investigation and closure evidence. New fallback work belongs to [#451](https://github.com/randytarampi/dotfiles/issues/451); its implementation must prove both Open WebUI and Paseo rather than assuming a gateway configuration alone qualifies either.
 
 Qualification fixture note: formal independent-review smoke check only.
+Second qualification fixture revision for stale-approval dismissal test.
