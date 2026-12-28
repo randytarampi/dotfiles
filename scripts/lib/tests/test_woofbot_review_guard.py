@@ -83,13 +83,14 @@ def receipt_for(review_obj, blockers, ctx=None, **overrides):
     return data
 
 
-def ledger(reviews, *, receipts=(), ctx=None, now=NOW):
+def ledger(reviews, *, receipts=(), ctx=None, verified_receipts=(), now=NOW):
     return guard.build_ledger(
         reviews,
         expected_login=LOGIN,
         expected_id=USER["id"],
         receipts=receipts,
         expected_receipt=ctx if ctx is not None else expected(),
+        verified_receipts=verified_receipts,
         now=now,
     )
 
@@ -477,3 +478,50 @@ def test_supersession_schema_types_are_strict():
         outcome = ledger([blocker, approval], receipts=[bad])
         assert outcome["active_blockers"] == [10]
         assert outcome["issues"]
+
+
+def test_receipt_and_review_must_match_trusted_head():
+    wrong_head = "c" * 40
+    approval = review(
+        11,
+        "APPROVED",
+        body="Verified fixed.",
+        commit_id=wrong_head,
+        submitted_at="2026-12-28T01:00:00Z",
+    )
+    blocker = review(10, "CHANGES_REQUESTED")
+    outcome = ledger([blocker, approval], receipts=[receipt_for(approval, [10])])
+    assert outcome["active_blockers"] == [10]
+    assert any("trusted head" in issue["issue"] for issue in outcome["issues"])
+
+
+def test_two_reconciliation_cycles_accept_independent_run_contexts():
+    blocker_one = review(10, "CHANGES_REQUESTED")
+    approval_one = review(
+        11, "APPROVED", body="Verified first fix.", submitted_at="2026-12-28T01:00:00Z"
+    )
+    ctx_one = expected(run_id=100, run_attempt=1)
+    receipt_one = receipt_for(approval_one, [10], ctx=ctx_one)
+    blocker_two = review(12, "CHANGES_REQUESTED", submitted_at="2026-12-28T02:00:00Z")
+    approval_two = review(
+        13, "APPROVED", body="Verified second fix.", submitted_at="2026-12-28T03:00:00Z"
+    )
+    ctx_two = expected(run_id=200, run_attempt=2)
+    receipt_two = receipt_for(approval_two, [12], ctx=ctx_two)
+    outcome = ledger(
+        [blocker_one, approval_one, blocker_two, approval_two],
+        verified_receipts=[(receipt_one, ctx_one), (receipt_two, ctx_two)],
+    )
+    assert outcome["active_blockers"] == []
+    assert outcome["issues"] == []
+
+
+def test_expired_receipt_does_not_clear_blocker_on_replay():
+    approval = review(
+        11, "APPROVED", body="Verified fixed.", submitted_at="2026-12-28T01:00:00Z"
+    )
+    blocker = review(10, "CHANGES_REQUESTED")
+    expired = receipt_for(approval, [10], expires_at="2026-12-28T11:00:00Z")
+    outcome = ledger([blocker, approval], receipts=[expired])
+    assert outcome["active_blockers"] == [10]
+    assert any("expired" in issue["issue"] for issue in outcome["issues"])
