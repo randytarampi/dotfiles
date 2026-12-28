@@ -150,11 +150,11 @@ def _timestamp(value: object, field: str) -> datetime:
         raise ReviewGuardError(field + " is missing a timestamp")
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as exc:
+        if parsed.tzinfo is None:
+            raise ReviewGuardError(field + " timestamp must include an offset")
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
         raise ReviewGuardError(field + " has an invalid timestamp") from exc
-    if parsed.tzinfo is None:
-        raise ReviewGuardError(field + " timestamp must include an offset")
-    return parsed.astimezone(timezone.utc)
 
 
 def _clean_reason(reason: object) -> str:
