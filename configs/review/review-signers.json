@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "policy_revision": "2026-12-28",
+  "lanes": [
+    {
+      "lane_id": "opencode",
+      "method": {
+        "id": "randy-review",
+        "revision": 1,
+        "kind": "canonical"
+      },
+      "role": "independent",
+      "app": {
+        "slug": "opencode-randytarampi-ca",
+        "app_id": 5458161,
+        "client_id": "Iv23lifEREfi9k3UdVK3",
+        "bot_login": "opencode-randytarampi-ca[bot]",
+        "bot_id": 347518997
+      },
+      "triggers": {
+        "labels": [
+          "review-opencode"
+        ],
+        "mentions": [
+          "/opencode",
+          "@opencode",
+          "/oc",
+          "@oc"
+        ]
+      },
+      "allowed_events": [
+        "COMMENT",
+        "APPROVE",
+        "REQUEST_CHANGES"
+      ],
+      "capabilities": {
+        "formal_approval": false,
+        "formal_request_changes": false,
+        "early_code_approval": false
+      },
+      "mode": "off",
+      "qualified": false,
+      "credentials": {
+        "token_action": "actions/create-github-app-token@v3",
+        "client_id_var": "OPENCODE_GITHUB_CLIENT_ID",
+        "app_id_var": "OPENCODE_GITHUB_APP_ID",
+        "private_key_secret": "OPENCODE_GITHUB_APP_PRIVATE_KEY"
+      }
+    },
+    {
+      "lane_id": "junie",
+      "method": {
+        "id": "randy-review",
+        "revision": 1,
+        "kind": "canonical"
+      },
+      "role": "independent",
+      "app": {
+        "slug": "junie-randytarampi-ca",
+        "app_id": 5458114,
+        "client_id": "Iv23li4Uqvfc5KlMep3Z",
+        "bot_login": "junie-randytarampi-ca[bot]",
+        "bot_id": 347516930
+      },
+      "triggers": {
+        "labels": [
+          "review-junie"
+        ],
+        "mentions": [
+          "@junie-agent",
+          "@junie"
+        ]
+      },
+      "allowed_events": [
+        "COMMENT",
+        "APPROVE",
+        "REQUEST_CHANGES"
+      ],
+      "capabilities": {
+        "formal_approval": false,
+        "formal_request_changes": false,
+        "early_code_approval": false
+      },
+      "mode": "off",
+      "qualified": false,
+      "credentials": {
+        "token_action": "actions/create-github-app-token@v3",
+        "client_id_var": "JUNIE_GITHUB_CLIENT_ID",
+        "app_id_var": "JUNIE_GITHUB_APP_ID",
+        "private_key_secret": "JUNIE_GITHUB_APP_PRIVATE_KEY"
+      }
+    },
+    {
+      "lane_id": "gemini",
+      "method": {
+        "id": "randy-review",
+        "revision": 1,
+        "kind": "canonical"
+      },
+      "role": "independent",
+      "app": {
+        "slug": "gemini-randytarampi-ca",
+        "app_id": 5458181,
+        "client_id": "Iv23liRe3A1n0cIt4SXi",
+        "bot_login": "gemini-randytarampi-ca[bot]",
+        "bot_id": 347520104
+      },
+      "triggers": {
+        "labels": [
+          "review-gemini"
+        ],
+        "mentions": [
+          "@gemini-cli"
+        ]
+      },
+      "allowed_events": [
+        "COMMENT",
+        "APPROVE",
+        "REQUEST_CHANGES"
+      ],
+      "capabilities": {
+        "formal_approval": false,
+        "formal_request_changes": false,
+        "early_code_approval": false
+      },
+      "mode": "off",
+      "qualified": false,
+      "credentials": {
+        "token_action": "actions/create-github-app-token@v3",
+        "client_id_var": "GEMINI_GITHUB_CLIENT_ID",
+        "app_id_var": "GEMINI_GITHUB_APP_ID",
+        "private_key_secret": "GEMINI_GITHUB_APP_PRIVATE_KEY"
+      }
+    }
+  ]
+}

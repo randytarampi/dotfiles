@@ -1,0 +1,17 @@
+# Review publication contract (source-only, dormant)
+
+This is the source-only P1-B contract for trusted review publication. It adds `configs/review/review-signers.json` and `scripts/lib/review_publication.py`; **no workflow, publisher job, App token, or live formal signer is activated by this slice.**
+
+## Registry
+
+`configs/review/review-signers.json` is the single lane/signer registry. Each lane declares: lane and canonical/native method ID plus revision; `independent` or `owner_authority` role; expected actual App slug, numeric App ID, client ID, bot login (`slug[bot]`) and numeric bot user ID; allowed label/mention triggers; allowed events; formal capabilities; `off`/`advisory`/`formal` mode; `qualified`; and credential reference names (never secret values). Formal mode is rejected unless `qualified` is true and capabilities are explicit; non-formal lanes cannot enable formal capabilities. Existing OpenCode, Junie and Gemini lanes are `independent`, canonical `randy-review` rev 1, mode `off`/unqualified. A new independent Woofdy App gets a new row with fresh credential names only after its distinct registration/installation exists; current `WOOFDY_*` credentials are the Woofbot alias and are not an independent lane here.
+
+## Trusted adapter and request builder
+
+`build_snapshot` derives the `review_envelope` trusted snapshot from the registry, trigger authorization, exact repo/PR/head/base/base/diff/policy fields, complete inventory/scope, protected-path state, observed checks/enforcement, author identity and adapter-owned completeness flags. Model output never supplies identity, event, checks, author eligibility or completeness flags. Self-authored PRs (author login/id equals lane bot login/id) are marked ineligible; unauthorized triggers raise; unqualified lanes never receive approval snapshots; `early_code_approval` requires formal qualification plus the explicit capability.
+
+`propose_publication` calls `review_envelope.admit`, verifies the observed App actor equals the lane's expected bot login/id, checks the lane's mode/qualification/capabilities/events, and only then constructs a deterministic request `{event, body, commit_id}`. Unqualified formal approval or request-changes becomes `NONE`; advisory/comment lanes can emit non-voting `COMMENT` only; signer mismatch/stale/unknown/failed checks never approve. `render_review_body` deterministically appends decision/lane/method/signer/head/base/policy metadata, sorted structured findings and typed limits, bounded to 60,000 bytes and refusing reserved markers. Changed-line anchors remain delegated to the existing #480 validator; this contract emits body-level reviews only until B1b wiring qualifies anchors.
+
+## Required before activation
+
+B1b must wire a trusted publisher that mints the lane's expected App token (downscoped, no inference credentials in publisher), re-checks exact current head/base/diff/actor, uses complete review-history pagination and the same-signer guard receipts, handles lost-POST/idempotency/readback, and never lets unqualified lanes vote. Push 2 qualification must prove actual counted APPROVE, REQUEST_CHANGES veto/repair, stale/dismissal, self-author rejection, protected paths, forbidden tools and no unexpected mutation per lane. Protection: these policy modules and their tests are in `PROTECTED_PREFIXES`; changing them requires owner recovery or a qualified human reviewer.
