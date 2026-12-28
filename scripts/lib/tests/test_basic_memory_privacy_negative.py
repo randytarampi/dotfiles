@@ -321,6 +321,19 @@ def test_non_exact_pin_spellings_still_refuse(spec):
         ensure_basic_memory_ownership(previous, generated, "mcpServers")
 
 
+def test_reverse_pin_migration_still_refuses():
+    """Rollback is an owner action, not a silent downgrade."""
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    previous = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, "basic-memory==1.1.0")}
+    }
+    generated = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, "basic-memory==1.0.0")}
+    }
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
 def test_two_pins_still_refuse():
     canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
     record = _pinned_record(canonical, "basic-memory==1.0.0")

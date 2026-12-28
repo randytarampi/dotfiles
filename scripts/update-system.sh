@@ -138,9 +138,10 @@ else
 fi
 
 # shellcheck disable=SC2329
-paseo_daemon_running() {
-  # configure-paseo-daemon.py exits 0 for a deliberately stopped daemon, so a
-  # stateful lane needs positive evidence that a daemon is actually serving.
+paseo_daemon_state() {
+  # 0 = running, 1 = confirmed stopped, 2 = state unavailable. A stopped daemon
+  # is a legitimate skip; an unreadable status is not evidence of anything, so
+  # the caller warns instead of treating it as stopped.
   python3 - <<'PY'
 import json
 import subprocess
@@ -149,10 +150,17 @@ try:
     result = subprocess.run(
         ["paseo", "status", "--json"], capture_output=True, text=True, timeout=20
     )
-    status = json.loads(result.stdout or "{}") if result.returncode == 0 else {}
+    status = json.loads(result.stdout or "{}") if result.returncode == 0 else None
 except (OSError, subprocess.SubprocessError, ValueError):
+    raise SystemExit(2)
+if not isinstance(status, dict):
+    raise SystemExit(2)
+state = status.get("localDaemon")
+if state == "running":
+    raise SystemExit(0)
+if state in {"stopped", "not_running", "not running", "inactive"}:
     raise SystemExit(1)
-raise SystemExit(0 if status.get("localDaemon") == "running" else 1)
+raise SystemExit(2)
 PY
 }
 
@@ -181,10 +189,14 @@ CELLAR = re.compile(
 
 
 def commands(entry):
-    """Yield (server, command) from the two persisted MCP locations only."""
-    containers = (entry, (entry.get("persistence") or {}).get("metadata") or {})
-    for container in containers:
-        servers = (container or {}).get("mcpServers")
+    """Yield (server, command) from the two documented MCP locations only."""
+    config = entry.get("config")
+    persistence = entry.get("persistence")
+    metadata = persistence.get("metadata") if isinstance(persistence, dict) else None
+    for container in (config, metadata):
+        if not isinstance(container, dict):
+            continue
+        servers = container.get("mcpServers")
         if not isinstance(servers, dict):
             continue
         for name, server in servers.items():
@@ -203,6 +215,9 @@ for directory, _, files in os.walk(AGENTS):
             with open(path) as handle:
                 document = json.load(handle)
         except (OSError, ValueError):
+            unreadable += 1
+            continue
+        if not isinstance(document, dict):
             unreadable += 1
             continue
         for server, command in commands(document):
@@ -252,35 +267,48 @@ if command -v paseo >/dev/null 2>&1; then
     warnings=$((warnings + 1))
     warned_lanes+=("Paseo plugins (daemon not current)")
     skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
-  elif ! paseo_daemon_running; then
-    warn "Paseo daemon not running; skipping plugin operations"
-    skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
   else
-    run_update "Paseo plugin check" paseo plugin update --all --check
-    if stale_paths="$(paseo_stale_agent_paths 2>&1)"; then
-      if [[ -n "$stale_paths" ]]; then
-        warn "$stale_paths"
+    paseo_state=0
+    paseo_daemon_state || paseo_state=$?
+    case "$paseo_state" in
+    0)
+      run_update "Paseo plugin check" paseo plugin update --all --check
+      if stale_paths="$(paseo_stale_agent_paths 2>&1)"; then
+        if [[ -n "$stale_paths" ]]; then
+          warn "$stale_paths"
+          warnings=$((warnings + 1))
+          warned_lanes+=("Paseo agent paths")
+        fi
+      else
+        warn "Paseo agent record scan failed: ${stale_paths:-unreadable record}"
         warnings=$((warnings + 1))
         warned_lanes+=("Paseo agent paths")
       fi
-    else
-      warn "Paseo agent record scan failed: ${stale_paths:-unreadable record}"
-      warnings=$((warnings + 1))
-      warned_lanes+=("Paseo agent paths")
-    fi
-    if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]]; then
-      if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
-        ran_lanes+=("Paseo plugins")
-        run_update "Paseo plugin updates" paseo plugin update --all --yes
+      if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]]; then
+        if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
+          ran_lanes+=("Paseo plugins")
+          run_update "Paseo plugin updates" paseo plugin update --all --yes
+        else
+          failures=$((failures + 1))
+          failed_lanes+=("Paseo plugins")
+          warn "Paseo plugin reconciliation failed"
+          skipped_lanes+=("Paseo plugin updates")
+        fi
       else
-        failures=$((failures + 1))
-        failed_lanes+=("Paseo plugins")
-        warn "Paseo plugin reconciliation failed"
-        skipped_lanes+=("Paseo plugin updates")
+        skipped_lanes+=("Paseo plugins" "Paseo plugin updates")
       fi
-    else
-      skipped_lanes+=("Paseo plugins")
-    fi
+      ;;
+    1)
+      info "Paseo daemon is stopped; skipping plugin check and updates"
+      skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
+      ;;
+    *)
+      warn "Paseo daemon state could not be verified; skipping plugin operations"
+      warnings=$((warnings + 1))
+      warned_lanes+=("Paseo plugins (daemon state unknown)")
+      skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
+      ;;
+    esac
   fi
 else
   skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
@@ -328,6 +356,7 @@ if (
     entry.get("command") != "uvx"
     or args[:2] != ["--prerelease=allow", "--from"]
     or len(args) != 5
+    or args[3] != "basic-memory"
     or args[4] != "mcp"
     or not SHAPE.fullmatch(args[2])
 ):
@@ -357,7 +386,10 @@ except (OSError, subprocess.SubprocessError):
 
 output = (result.stdout + result.stderr).strip()
 version = spec.split("==", 1)[1]
-if result.returncode or "Basic Memory version" not in output or version not in output:
+reported = re.search(
+    r"^Basic Memory version: ([0-9]+\.[0-9]+\.[0-9]+)$", output, re.MULTILINE
+)
+if result.returncode or reported is None or reported.group(1) != version:
     print(
         f"Basic Memory probe failed ({spec}); offline start will fail",
         file=sys.stderr,
