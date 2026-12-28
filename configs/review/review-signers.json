@@ -110,7 +110,8 @@
           "review-gemini"
         ],
         "mentions": [
-          "@gemini-cli"
+          "@gemini-cli",
+          "@gemini"
         ]
       },
       "allowed_events": [
