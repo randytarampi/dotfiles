@@ -381,3 +381,56 @@ def test_advisory_lane_can_publish_comment_only():
     )
     assert result["event"] == "COMMENT"
     assert result["request"]["event"] == "COMMENT"
+
+
+def test_renderer_preserves_coverage_limits_order_and_bounds():
+    registry = formal_registry()
+    result = pub.propose_publication(
+        registry,
+        lane_id="opencode",
+        model_output=model_result(),
+        observed_status="complete",
+        context=context(),
+        observed_actor_login="opencode-randytarampi-ca[bot]",
+        observed_actor_id=347518997,
+    )
+    body = result["request"]["body"]
+    assert "## Coverage limits" in body
+    assert "## Declared limits" in body
+    parsed = env.parse_model_result(model_result())
+    assert result["request"]["body"] == pub.render_review_body(
+        {
+            "event": result["event"],
+            "reason": result["reason"],
+            "result": parsed,
+        },
+        pub.lane_for(registry, "opencode"),
+        registry,
+        pub.build_snapshot(registry, "opencode", context=context()),
+    )
+    huge = {
+        "body": "x" * 60_001,
+        "findings": [],
+        "limits": [],
+        "coverage": {"complete": True, "limits": []},
+    }
+    with pytest.raises(pub.PublicationError, match="publication limit"):
+        pub.render_review_body(
+            {"event": "COMMENT", "reason": "test", "result": huge},
+            pub.lane_for(registry, "opencode"),
+            registry,
+            pub.build_snapshot(registry, "opencode", context=context()),
+        )
+    marker = {
+        "body": "## Scope and head\n\n<!-- agent-review:test -->",
+        "findings": [],
+        "limits": [],
+        "coverage": {"complete": True, "limits": []},
+    }
+    with pytest.raises(pub.PublicationError, match="reserved marker"):
+        pub.render_review_body(
+            {"event": "COMMENT", "reason": "test", "result": marker},
+            pub.lane_for(registry, "opencode"),
+            registry,
+            pub.build_snapshot(registry, "opencode", context=context()),
+        )
