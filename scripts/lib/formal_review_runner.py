@@ -351,6 +351,11 @@ def publish_lane(
     files = api.get_files(repository, pr_number)
     if not isinstance(files, list) or not files:
         raise GitHubAPIError("PR file inventory is empty or unavailable")
+    changed_files = pull.get("changed_files")
+    if type(changed_files) is not int or changed_files < 1:
+        raise GitHubAPIError("PR changed_files count is missing or invalid")
+    if len(files) != changed_files:
+        raise GitHubAPIError("PR file inventory is incomplete")
     paths: list[str] = []
     for item in files:
         if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
@@ -371,8 +376,15 @@ def publish_lane(
     if diff_sha256 != meta["diff_sha256"]:
         raise GitHubAPIError("artifact diff digest does not match live PR diff")
     anchors, _hunks = payload_module.parse_diff(diff_text)
-    diff_paths = set(anchors)
-    if not diff_paths or not diff_paths <= set(paths):
+    diff_headers = set()
+    for line in diff_text.splitlines():
+        if line.startswith("diff --git "):
+            match = re.match(r'^diff --git "?a/(.*?)"? "?b/(.*?)"?$', line)
+            if not match:
+                raise GitHubAPIError("cannot parse diff file headers")
+            diff_headers.add(match.group(1))
+            diff_headers.add(match.group(2))
+    if not anchors or not diff_headers or diff_headers != set(paths):
         raise GitHubAPIError("diff paths do not match complete file inventory")
     payload_module.validate_comment_anchors(result["comments"], diff_text)
     if result["comments"]:
@@ -441,12 +453,16 @@ def publish_lane(
     )
     if mode not in ("plan", "publish"):
         raise GitHubAPIError("invalid publisher mode")
-    if prior_intent_dir is not None:
-        prior = prior_intent_dir / (lane_id + "-intent.json")
-        if prior.exists() and plan["action"] == "publish":
-            raise GitHubAPIError(
-                "prior publication intent exists; explicit owner reconciliation required before retry"
-            )
+    if prior_intent_dir is not None and plan["action"] == "publish":
+        for prior in sorted(prior_intent_dir.rglob(lane_id + "-intent.json")):
+            try:
+                prior_data = json.loads(prior.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise GitHubAPIError("prior publication intent is unreadable") from exc
+            if isinstance(prior_data, dict) and prior_data.get("action") == "publish":
+                raise GitHubAPIError(
+                    "prior publication intent exists; explicit owner reconciliation required before retry"
+                )
     intent_record = {
         "lane": lane_id,
         "repository": repository,

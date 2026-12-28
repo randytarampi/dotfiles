@@ -806,6 +806,19 @@ jobs:
           [[ "${base}" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "sha=${actual}" >> "$GITHUB_OUTPUT"
           echo "base=${base}" >> "$GITHUB_OUTPUT"
+      - name: Stage exact PR diff binding
+        id: diff_meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          umask 077
+          gh pr diff "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --color never > "${RUNNER_TEMP}/review-diff.patch"
+          size="$(wc -c < "${RUNNER_TEMP}/review-diff.patch")"
+          [[ "${size}" -gt 0 && "${size}" -le 300000 ]] || exit 1
+          sha="$(sha256sum "${RUNNER_TEMP}/review-diff.patch" | cut -d' ' -f1)"
+          echo "diff_sha=${sha}" >> "$GITHUB_OUTPUT"
       - name: Stage and verify trusted review assets
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -887,6 +900,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+          DIFF_SHA: ${{ steps.diff_meta.outputs.diff_sha }}
           REVIEW_FILE: ${{ runner.temp }}/junie-review.md
           FORMAL_FILE: ${{ runner.temp }}/junie-formal.json
           FORMAL_HEAD_FILE: ${{ runner.temp }}/junie-formal-head.txt
@@ -895,8 +909,6 @@ jobs:
           BASE_SHA: ${{ steps.verify_head.outputs.base }}
         run: |
           set -euo pipefail
-          DIFF_SHA="$(gh pr diff "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --color never | sha256sum | cut -d' ' -f1)"
-          export DIFF_SHA
           python3 - <<'PY'
           import hashlib
           import json
@@ -964,6 +976,19 @@ jobs:
           [[ "${base}" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "sha=${actual}" >> "$GITHUB_OUTPUT"
           echo "base=${base}" >> "$GITHUB_OUTPUT"
+      - name: Stage exact PR diff binding
+        id: diff_meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          umask 077
+          gh pr diff "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --color never > "${RUNNER_TEMP}/review-diff.patch"
+          size="$(wc -c < "${RUNNER_TEMP}/review-diff.patch")"
+          [[ "${size}" -gt 0 && "${size}" -le 300000 ]] || exit 1
+          sha="$(sha256sum "${RUNNER_TEMP}/review-diff.patch" | cut -d' ' -f1)"
+          echo "diff_sha=${sha}" >> "$GITHUB_OUTPUT"
       - name: Stage and verify trusted review assets
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -1069,6 +1094,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+          DIFF_SHA: ${{ steps.diff_meta.outputs.diff_sha }}
           REVIEW_FILE: ${{ runner.temp }}/gemini-review.md
           FORMAL_FILE: ${{ runner.temp }}/gemini-formal.json
           FORMAL_HEAD_FILE: ${{ runner.temp }}/gemini-formal-head.txt
@@ -1077,8 +1103,6 @@ jobs:
           BASE_SHA: ${{ steps.verify_head.outputs.base }}
         run: |
           set -euo pipefail
-          DIFF_SHA="$(gh pr diff "${PR_NUMBER}" --repo "${GITHUB_REPOSITORY}" --color never | sha256sum | cut -d' ' -f1)"
-          export DIFF_SHA
           python3 - <<'PY'
           import hashlib
           import json
@@ -1233,12 +1257,18 @@ jobs:
               opencode|junie|gemini) ;;
               *) echo "Unsupported formal reviewer: ${agent}" >&2; exit 1 ;;
             esac
-            artifact_id="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=formal-intent-${PR_NUMBER}-${agent}&per_page=100" --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')"
-            if [[ -n "${artifact_id}" ]]; then
-              gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "prior-${agent}.zip"
-              unzip -q -o "prior-${agent}.zip" -d prior-intents
-              rm -f "prior-${agent}.zip"
+            listing="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=formal-intent-${PR_NUMBER}-${agent}&per_page=100" --jq '[.artifacts[] | {id, expired}]')"
+            expired_count="$(printf '%s' "${listing}" | jq '[.[] | select(.expired == true)] | length')"
+            if [[ "${expired_count}" != "0" ]]; then
+              echo "Expired prior formal intent requires explicit owner reconciliation for ${agent}" >&2
+              exit 1
             fi
+            for artifact_id in $(printf '%s' "${listing}" | jq -r '.[].id'); do
+              zip_path="prior-${agent}-${artifact_id}.zip"
+              gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${zip_path}"
+              unzip -q -o "${zip_path}" -d "prior-intents/${artifact_id}"
+              rm -f "${zip_path}"
+            done
           done
       - name: Mint OpenCode formal publisher token
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',opencode,') }}
