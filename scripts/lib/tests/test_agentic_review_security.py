@@ -27,9 +27,9 @@ def test_normal_lanes_pin_and_verify_trusted_assets_without_workspace_checkout()
     assert 'required: false\n        default: ""' not in workflow
     assert "inputs.trusted_ref || github.sha" not in workflow
     assert 'trusted_sha="b144' not in workflow
-    # Three trusted asset checks plus three exact PR-head checks.
+    # Three trusted asset checks plus three exact PR-head checks, plus formal publisher.
     assert workflow.count("rev-parse HEAD") == 6
-    assert workflow.count("verify-ci-assets.py") == 3
+    assert workflow.count("verify-ci-assets.py") == 4
     assert "repository: randytarampi/dotfiles" not in workflow
     assert "ref: main" not in workflow
     # Every normal reviewer lane uses non-persistent read-only checkout credentials.

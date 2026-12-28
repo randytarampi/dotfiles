@@ -28,6 +28,7 @@ NON_TRACKED_CONFIGS = {
     "configs/review/app-review-template.md",  # review-body template used by the App review workflow, not a deploy input
     "configs/review/assets-manifest.json",
     "configs/review/review-signers.json",  # CI-only review signer registry, not a deploy input
+    "configs/review/formal-review-prompt.md",  # CI-only formal review output contract, not a deploy input
     # Point-in-time catalogue snapshots (PR E0) are review documentation, not
     # deploy inputs; a hash trigger would rerun config on every snapshot.
     "configs/litellm/model-snapshot-2026-10-22.md",
@@ -86,6 +87,8 @@ NON_TRACKED_SCRIPTS = {
     "scripts/lib/woofbot_review_guard.py",  # Pure review blocker ledger/receipt validation; never a chezmoi config input
     "scripts/lib/review_publication.py",  # Pure review publication registry/adapter/request contract; never a chezmoi config input
     "scripts/lib/review_publisher.py",  # Pure trusted review publisher planner; never a chezmoi config input
+    "scripts/lib/review_formal_artifact.py",  # Typed review artifact validator; never a chezmoi config input
+    "scripts/lib/formal_review_runner.py",  # Trusted formal review publisher driver; never a chezmoi config input
     "scripts/submit-app-review.sh",  # Local dispatch wrapper for the App review workflow; never a chezmoi deploy input
     "scripts/onboard-agentic-review.py",  # CI-only asset verified by check-ci-assets
     "scripts/verify-ci-assets.py",  # self-verifying manifest checker
