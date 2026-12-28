@@ -85,6 +85,7 @@ NON_TRACKED_SCRIPTS = {
     "scripts/lib/review_envelope.py",  # Side-effect-free review admission library; not a chezmoi config input
     "scripts/lib/woofbot_review_guard.py",  # Pure review blocker ledger/receipt validation; never a chezmoi config input
     "scripts/lib/review_publication.py",  # Pure review publication registry/adapter/request contract; never a chezmoi config input
+    "scripts/lib/review_publisher.py",  # Pure trusted review publisher planner; never a chezmoi config input
     "scripts/submit-app-review.sh",  # Local dispatch wrapper for the App review workflow; never a chezmoi deploy input
     "scripts/onboard-agentic-review.py",  # CI-only asset verified by check-ci-assets
     "scripts/verify-ci-assets.py",  # self-verifying manifest checker
