@@ -880,10 +880,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           # Env indirection keeps event-derived prompt interpolation out of the
           # action input expression (zizmor template-injection).
-          EVENT_PROMPT: ${{ inputs.formal_review == true && '' || needs.parse.outputs.prompt || '' }}
+          EVENT_PROMPT: ${{ needs.parse.outputs.prompt || '' }}
         with:
           junie_api_key: ${{ secrets.JUNIE_API_KEY }}
-          prompt: ${{ env.EVENT_PROMPT != '' && env.EVENT_PROMPT || env.CODE_REVIEW_PROMPT }}
+          prompt: ${{ inputs.formal_review && env.CODE_REVIEW_PROMPT || (env.EVENT_PROMPT != '' && env.EVENT_PROMPT || env.CODE_REVIEW_PROMPT) }}
           attach_github_context_to_custom_prompt: "true"
           silent_mode: "true"
       - name: Save Junie review
@@ -1190,7 +1190,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      actions: read
     steps:
       - name: Verify owner dispatch and trusted reference
         env:
@@ -1257,40 +1256,6 @@ jobs:
           pattern: "*-formal-${{ github.run_id }}"
           path: formal-reviews
           merge-multiple: true
-      - name: Download prior formal intents
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
-          AGENTS: ${{ needs.parse.outputs.agents }}
-        run: |
-          set -euo pipefail
-          mkdir -p prior-intents
-          IFS=',' read -ra agents <<<"${AGENTS}"
-          for agent in "${agents[@]}"; do
-            case "${agent}" in
-              opencode|junie|gemini) ;;
-              *) echo "Unsupported formal reviewer: ${agent}" >&2; exit 1 ;;
-            esac
-            raw_pages="$(gh api --paginate --slurp "/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=formal-intent-${PR_NUMBER}-${agent}&per_page=100")"
-            total_count="$(printf '%s' "${raw_pages}" | jq '.[0].total_count // 0')"
-            listing="$(printf '%s' "${raw_pages}" | jq '[.[].artifacts[]? | {id, expired}]')"
-            listing_count="$(printf '%s' "${listing}" | jq 'length')"
-            if [[ "${listing_count}" != "${total_count}" ]]; then
-              echo "Incomplete prior formal intent artifact discovery for ${agent}" >&2
-              exit 1
-            fi
-            expired_count="$(printf '%s' "${listing}" | jq '[.[] | select(.expired == true)] | length')"
-            if [[ "${expired_count}" != "0" ]]; then
-              echo "Expired prior formal intent requires explicit owner reconciliation for ${agent}" >&2
-              exit 1
-            fi
-            for artifact_id in $(printf '%s' "${listing}" | jq -r '.[].id'); do
-              zip_path="prior-${agent}-${artifact_id}.zip"
-              gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" > "${zip_path}"
-              unzip -q -o "${zip_path}" -d "prior-intents/${artifact_id}"
-              rm -f "${zip_path}"
-            done
-          done
       - name: Mint OpenCode formal publisher token
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',opencode,') }}
         id: opencode_token
@@ -1378,7 +1343,6 @@ jobs:
             --trigger-authorized
             --mode publish
             --intent-file "formal-intents/opencode-intent.json"
-            --prior-intent-dir prior-intents
             --receipt-dir formal-receipts
           )
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
@@ -1442,7 +1406,6 @@ jobs:
             --trigger-authorized
             --mode publish
             --intent-file "formal-intents/junie-intent.json"
-            --prior-intent-dir prior-intents
             --receipt-dir formal-receipts
           )
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
@@ -1506,7 +1469,6 @@ jobs:
             --trigger-authorized
             --mode publish
             --intent-file "formal-intents/gemini-intent.json"
-            --prior-intent-dir prior-intents
             --receipt-dir formal-receipts
           )
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then

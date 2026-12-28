@@ -42,7 +42,7 @@ def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
     job = workflow["jobs"]["formal_publish"]
     assert job["concurrency"]["cancel-in-progress"] is False
     assert "formal-publish-" in job["concurrency"]["group"]
-    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    assert job["permissions"] == {"contents": "read"}
     assert job["if"].startswith("${{ always() && inputs.formal_review")
     assert "github.actor == github.repository_owner" in job["if"]
     assert "github.event_name == 'workflow_dispatch'" in job["if"]
@@ -55,8 +55,7 @@ def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
     assert "--mode plan" in rendered
     assert "--mode publish" in rendered
     assert "--intent-file" in rendered
-    assert "--prior-intent-dir" in rendered
-    assert "Download prior formal intents" in rendered
+    assert "formal-intent" in rendered
     assert "--completeness-adjudicated" in rendered
     assert "Verify owner dispatch and trusted reference" in rendered
     assert "sandbox/formal-qualification" in rendered

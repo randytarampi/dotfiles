@@ -64,7 +64,9 @@ class FakeAPI:
         self.files = files or [{"filename": "docs/voice.md"}]
         self.reviews = []
         self.posted = []
+        self.comments = []
         self._next_id = 99
+        self._next_comment_id = 500
 
     def get_bot_user(self, slug):
         assert slug == "opencode-randytarampi-ca"
@@ -121,6 +123,19 @@ class FakeAPI:
 
     def get_reviews(self, _repository, _pr):
         return list(self.reviews)
+
+    def get_issue_comments(self, _repository, _pr):
+        return list(self.comments)
+
+    def post_issue_comment(self, _repository, _pr, body):
+        comment = {
+            "id": self._next_comment_id,
+            "body": body,
+            "user": dict(SIGNER),
+        }
+        self._next_comment_id += 1
+        self.comments.append(comment)
+        return dict(comment)
 
     def post_review(self, _repository, _pr, payload):
         self.posted.append(payload)
@@ -375,4 +390,52 @@ def test_plan_mode_persists_intent_without_posting_and_prior_intent_blocks(tmp_p
     with pytest.raises(runner.GitHubAPIError, match="prior publication intent"):
         runner.publish_lane(
             formal_registry(), mode="plan", prior_intent_dir=prior, **base_kwargs
+        )
+
+
+def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
+    api = FakeAPI()
+    artifact = tmp_path / "opencode-formal.json"
+    head = tmp_path / "opencode-formal-head.txt"
+    meta = tmp_path / "opencode-formal-meta.json"
+    import hashlib
+
+    artifact.write_text(model_result(), encoding="utf-8")
+    head.write_text(HEAD + "\n", encoding="utf-8")
+    meta.write_text(
+        json.dumps(
+            {
+                "head_sha": HEAD,
+                "base_sha": BASE,
+                "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    receipt_dir = tmp_path / "receipts"
+    base_kwargs = {
+        "lane_id": "opencode",
+        "artifact_path": artifact,
+        "artifact_head_file": head,
+        "artifact_meta_file": meta,
+        "pr_number": 601,
+        "repository": "randytarampi/dotfiles",
+        "policy_sha": "c" * 40,
+        "observed_slug": "opencode-randytarampi-ca",
+        "trigger_authorized": True,
+        "completeness_adjudicated": True,
+        "receipt_dir": receipt_dir,
+        "api": api,
+        "now": NOW,
+    }
+    runner.publish_lane(formal_registry(), mode="plan", run_id="run-one", **base_kwargs)
+    # A fresh run plans the same publish intent; its own comment is distinct from run-one's.
+    runner.publish_lane(formal_registry(), mode="plan", run_id="run-two", **base_kwargs)
+    with pytest.raises(runner.GitHubAPIError, match="prior publication intent"):
+        runner.publish_lane(
+            formal_registry(),
+            mode="publish",
+            intent_file=receipt_dir / "opencode-intent.json",
+            run_id="run-two",
+            **base_kwargs,
         )
