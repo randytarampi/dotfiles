@@ -88,7 +88,7 @@ def test_shared_basic_memory_is_registered_for_every_managed_global_client():
     assert template["args"] == [
         "--prerelease=allow",
         "--from",
-        "basic-memory==1.0.0",
+        "basic-memory==1.1.0",
         "basic-memory",
         "mcp",
     ]
