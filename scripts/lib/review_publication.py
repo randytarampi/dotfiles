@@ -336,6 +336,19 @@ def render_review_body(
             else "None."
         ),
         "",
+        "## Coverage limits",
+        "",
+        (
+            json.dumps(
+                result["coverage"]["limits"],
+                sort_keys=True,
+                indent=2,
+                ensure_ascii=False,
+            )
+            if result["coverage"]["limits"]
+            else "None."
+        ),
+        "",
         "## Declared limits",
         "",
         (
@@ -364,8 +377,10 @@ def propose_publication(
 ) -> dict:
     """Admit model output and build a deterministic review request if allowed.
 
-    The caller must have minted the token for the lane's expected App and
-    verified the observed actor; a mismatch returns NONE with no request.
+    The caller must have minted the token for the lane's expected App,
+    verified the observed actor, and derived trigger_authorized from the
+    registry's allowed label/mention set bound to this PR/event; a mismatch
+    returns NONE with no request.
     """
     lane = lane_for(registry, lane_id)
     snapshot = build_snapshot(registry, lane_id, context=context)
