@@ -808,6 +808,7 @@ jobs:
           echo "base=${base}" >> "$GITHUB_OUTPUT"
       - name: Stage exact PR diff binding
         id: diff_meta
+        if: ${{ inputs.formal_review }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
@@ -850,7 +851,13 @@ jobs:
           FORMAL_REVIEW: ${{ inputs.formal_review }}
         run: |
           if [[ "${FORMAL_REVIEW}" == "true" ]]; then
-            prompt_file="${TRUSTED_DOTFILES}/configs/review/formal-review-prompt.md"
+            prompt_file="${RUNNER_TEMP}/formal-review-prompt-with-diff.md"
+            {
+              cat "${TRUSTED_DOTFILES}/configs/review/formal-review-prompt.md"
+              printf '\n\n--- BEGIN EXACT PR DIFF ---\n\n'
+              cat "${RUNNER_TEMP}/review-diff.patch"
+              printf '\n--- END EXACT PR DIFF ---\n'
+            } > "${prompt_file}"
           else
             prompt_file="${TRUSTED_DOTFILES}/configs/review/code-review-prompt.md"
           fi
@@ -978,6 +985,7 @@ jobs:
           echo "base=${base}" >> "$GITHUB_OUTPUT"
       - name: Stage exact PR diff binding
         id: diff_meta
+        if: ${{ inputs.formal_review }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
@@ -1020,7 +1028,13 @@ jobs:
           FORMAL_REVIEW: ${{ inputs.formal_review }}
         run: |
           if [[ "${FORMAL_REVIEW}" == "true" ]]; then
-            prompt_file="${TRUSTED_DOTFILES}/configs/review/formal-review-prompt.md"
+            prompt_file="${RUNNER_TEMP}/formal-review-prompt-with-diff.md"
+            {
+              cat "${TRUSTED_DOTFILES}/configs/review/formal-review-prompt.md"
+              printf '\n\n--- BEGIN EXACT PR DIFF ---\n\n'
+              cat "${RUNNER_TEMP}/review-diff.patch"
+              printf '\n--- END EXACT PR DIFF ---\n'
+            } > "${prompt_file}"
           else
             prompt_file="${TRUSTED_DOTFILES}/configs/review/code-review-prompt.md"
           fi
@@ -1257,7 +1271,14 @@ jobs:
               opencode|junie|gemini) ;;
               *) echo "Unsupported formal reviewer: ${agent}" >&2; exit 1 ;;
             esac
-            listing="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=formal-intent-${PR_NUMBER}-${agent}&per_page=100" --jq '[.artifacts[] | {id, expired}]')"
+            raw_pages="$(gh api --paginate --slurp "/repos/${GITHUB_REPOSITORY}/actions/artifacts?name=formal-intent-${PR_NUMBER}-${agent}&per_page=100")"
+            total_count="$(printf '%s' "${raw_pages}" | jq '.[0].total_count // 0')"
+            listing="$(printf '%s' "${raw_pages}" | jq '[.[].artifacts[]? | {id, expired}]')"
+            listing_count="$(printf '%s' "${listing}" | jq 'length')"
+            if [[ "${listing_count}" != "${total_count}" ]]; then
+              echo "Incomplete prior formal intent artifact discovery for ${agent}" >&2
+              exit 1
+            fi
             expired_count="$(printf '%s' "${listing}" | jq '[.[] | select(.expired == true)] | length')"
             if [[ "${expired_count}" != "0" ]]; then
               echo "Expired prior formal intent requires explicit owner reconciliation for ${agent}" >&2
