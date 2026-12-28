@@ -316,3 +316,15 @@ def test_existing_match_requires_same_policy_snapshot():
     assert "same-signer active blockers" in with_blocker["reason"]
     duplicates = plan(reviews=[existing, review(22, "APPROVED", body=existing["body"])])
     assert duplicates["action"] == "none"
+
+
+def test_non_approval_events_report_unknown_merge_eligibility():
+    planned = plan(context=context(protected_paths=True))
+    assert planned["action"] == "publish"
+    assert planned["request"]["event"] == "COMMENT"
+    existing = review(20, "COMMENTED", body=planned["request"]["body"])
+    result = reconcile(planned, [existing])
+    assert result["status"] == "already_published"
+    assert result["publication_confirmed"] is True
+    assert result["eligibility"] == "unknown"
+    assert result["retry_allowed"] is False
