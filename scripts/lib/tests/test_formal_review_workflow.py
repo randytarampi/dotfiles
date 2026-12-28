@@ -1,0 +1,70 @@
+"""Static wiring/security tests for the connected formal review workflow."""
+
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOW_PATH = ROOT / ".github" / "workflows" / "agentic-review.yml"
+DISPATCH_PATH = ROOT / ".github" / "workflows" / "formal-review-dispatch.yml"
+
+
+def load(path=WORKFLOW_PATH):
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def triggers(workflow):
+    return workflow.get("on") or workflow.get(True)
+
+
+def test_formal_mode_defaults_off_and_is_separate_from_comment_lane():
+    workflow = load()
+    inputs = triggers(workflow)["workflow_call"]["inputs"]
+    formal = inputs["formal_review"]
+    assert formal["type"] == "boolean"
+    assert formal["default"] is False
+    jobs = workflow["jobs"]
+    assert "!inputs.formal_review" in jobs["opencode_publish"]["if"]
+    assert "!inputs.formal_review" in jobs["notify"]["if"]
+    assert "opencode-review.md" in str(jobs["opencode"]["steps"])
+    assert "formal-review-prompt.md" in str(jobs["opencode"]["steps"])
+    for agent in ("junie", "gemini"):
+        assert f"Validate {agent.capitalize()} formal review" in str(
+            jobs[agent]["steps"]
+        )
+        assert "junie-formal.json" in str(
+            jobs[agent]["steps"]
+        ) or "gemini-formal.json" in str(jobs[agent]["steps"])
+
+
+def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
+    workflow = load()
+    job = workflow["jobs"]["formal_publish"]
+    assert job["concurrency"]["cancel-in-progress"] is False
+    assert "formal-publish-" in job["concurrency"]["group"]
+    assert job["permissions"] == {"contents": "read"}
+    assert job["if"].startswith("${{ always() && inputs.formal_review")
+    rendered = yaml.safe_dump(job, sort_keys=True)
+    for lane in ("opencode", "junie", "gemini"):
+        assert f"--lane {lane}" in rendered
+        assert f"formal-reviews/{lane}-formal.json" in rendered
+    assert "--trigger-authorized" in rendered
+    assert "formal-receipts" in rendered
+    assert "permission-pull-requests: write" in rendered
+    assert "permission-contents: read" in rendered
+    assert "permission-checks: read" in rendered
+    assert "OPENCODE_GITHUB_APP_PRIVATE_KEY" in rendered
+    assert "JUNIE_GITHUB_APP_PRIVATE_KEY" in rendered
+    assert "GEMINI_GITHUB_APP_PRIVATE_KEY" in rendered
+
+
+def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
+    dispatch = load(DISPATCH_PATH)
+    assert list(triggers(dispatch)) == ["workflow_dispatch"]
+    job = dispatch["jobs"]["formal_review"]
+    assert job["uses"] == "./.github/workflows/agentic-review.yml"
+    assert job["with"]["formal_review"] is True
+    assert "pr_number" in job["with"]
+    assert "trusted_ref" in job["with"]
+    assert job["secrets"] == "inherit"
+    assert list(triggers(load(WORKFLOW_PATH))) == ["workflow_call"]
