@@ -54,6 +54,7 @@ TRUSTED_KEYS = frozenset(
         "ci_enforced",
         "early_code_approval",
         "decision_relevant_evidence_complete",
+        "independent_completeness_verified",
         "required_checks",
     }
 )
@@ -292,6 +293,7 @@ def _snapshot(trusted: dict[str, Any]) -> None:
         "ci_enforced",
         "early_code_approval",
         "decision_relevant_evidence_complete",
+        "independent_completeness_verified",
     ):
         if type(trusted.get(key)) is not bool:
             raise EnvelopeError("invalid trusted Boolean " + key)
@@ -347,6 +349,14 @@ def admit(
         return {
             "event": "COMMENT",
             "reason": "decision-relevant evidence incomplete",
+            "result": result,
+        }
+    # The adapter owns the independent completeness decision: it must resolve
+    # free-text body/limit contradictions rather than trusting a model label.
+    if not trusted["independent_completeness_verified"]:
+        return {
+            "event": "COMMENT",
+            "reason": "independent completeness decision unresolved",
             "result": result,
         }
     if any(item["decision_relevant"] for item in result["limits"]):
