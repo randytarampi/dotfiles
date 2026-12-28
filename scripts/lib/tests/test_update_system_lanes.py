@@ -240,6 +240,31 @@ def test_agent_record_scan_failure_is_a_warning_not_a_pass():
     assert "RESULT failures=0" in result.stdout
 
 
+def test_daemon_state_helper_never_reads_malformed_status_as_stopped(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    paseo = bin_dir / "paseo"
+    paseo.write_text(
+        "#!/bin/sh\nprintf '%s\\n' '{\"localDaemon\": [\"running\"]}'\n",
+        encoding="utf-8",
+    )
+    paseo.chmod(0o755)
+    lane = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'eval "$(sed -n \'/^paseo_daemon_state()/,/^}/p\' "$1")"; paseo_daemon_state',
+            "state",
+            str(SCRIPT),
+        ],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert lane.returncode == 2, (lane.returncode, lane.stdout, lane.stderr)
+
+
 def test_agent_record_scan_detects_both_locations_and_never_writes(tmp_path):
     """Detection is behavioural: both documented locations, no writes."""
     home = tmp_path / "paseo"
@@ -250,6 +275,7 @@ def test_agent_record_scan_detects_both_locations_and_never_writes(tmp_path):
     metadata_record = agents / "metadata.json"
     unrelated = agents / "unrelated.json"
     malformed = agents / "malformed.json"
+    both_record = agents / "both.json"
     config_record.write_text(
         json.dumps({"config": {"mcpServers": {"x": {"command": dead}}}}),
         encoding="utf-8",
@@ -260,13 +286,22 @@ def test_agent_record_scan_detects_both_locations_and_never_writes(tmp_path):
         ),
         encoding="utf-8",
     )
+    both_record.write_text(
+        json.dumps(
+            {
+                "config": {"mcpServers": {"x": {"command": dead}}},
+                "persistence": {"metadata": {"mcpServers": {"x": {"command": dead}}}},
+            }
+        ),
+        encoding="utf-8",
+    )
     unrelated.write_text(
         json.dumps({"command": dead, "config": {"mcpServers": {}}}), encoding="utf-8"
     )
     malformed.write_text(json.dumps({"persistence": "not-an-object"}), encoding="utf-8")
     before = {
         path: (path.read_bytes(), path.stat().st_mtime_ns)
-        for path in (config_record, metadata_record, unrelated, malformed)
+        for path in (config_record, metadata_record, both_record, unrelated, malformed)
     }
     lane = subprocess.run(
         [
@@ -283,12 +318,17 @@ def test_agent_record_scan_detects_both_locations_and_never_writes(tmp_path):
         check=False,
     )
     assert lane.returncode == 0, lane.stderr
-    assert "2 Paseo agent record(s) pin a removed Homebrew Node path" in lane.stdout
+    assert "3 Paseo agent record(s) pin a removed Homebrew Node path" in lane.stdout
+    for name in ("config.json", "metadata.json", "both.json"):
+        assert name in lane.stdout
+    assert "unrelated.json" not in lane.stdout
     for path, snapshot in before.items():
         assert (path.read_bytes(), path.stat().st_mtime_ns) == snapshot, path
 
 
-def _run_uvx_cache_lane(tmp_path, uvx_exit=0, gate="1", args=None, output=None):
+def _run_uvx_cache_lane(
+    tmp_path, uvx_exit=0, gate="1", args=None, output=None, stderr_text=""
+):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     (repo / "configs" / "mcp").mkdir(parents=True)
@@ -312,13 +352,21 @@ def _run_uvx_cache_lane(tmp_path, uvx_exit=0, gate="1", args=None, output=None):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     calls = tmp_path / "calls"
+    stdout_file = tmp_path / "stdout"
+    stderr_file = tmp_path / "stderr"
+    stdout_file.write_text(
+        output if output is not None else "Basic Memory version: 1.1.0\n",
+        encoding="utf-8",
+    )
+    stderr_file.write_text(stderr_text, encoding="utf-8")
     uvx = bin_dir / "uvx"
     uvx.write_text(
         "#!/bin/sh\n"
         f'printf "%s\\n" "$*" >> "{calls}"\n'
         f'printf "UV_OFFLINE=%s\\n" "${{UV_OFFLINE:-unset}}" >> "{calls}"\n'
         f'printf "NO_PROMOS=%s\\n" "${{BASIC_MEMORY_NO_PROMOS:-unset}}" >> "{calls}"\n'
-        'printf "' + (output or "Basic Memory version: 1.1.0\\n") + '"\n'
+        f'cat "{stdout_file}"\n'
+        f'cat "{stderr_file}" 1>&2\n'
         f"exit {uvx_exit}\n",
         encoding="utf-8",
     )
@@ -407,8 +455,19 @@ def test_uvx_probe_refuses_an_unexpected_binary_token(tmp_path):
 def test_uvx_probe_rejects_any_other_version_line(tmp_path, output):
     result, recorded = _run_uvx_cache_lane(tmp_path, output=output)
     assert recorded  # the probe ran
-    assert "offline start will fail" in result.stdout + result.stderr
+    assert "offline startup was not verified" in result.stdout + result.stderr
     assert "RESULT warned=uvx MCP cache" in result.stdout
+
+
+def test_uvx_probe_accepts_stdout_without_trailing_newline(tmp_path):
+    result, recorded = _run_uvx_cache_lane(
+        tmp_path,
+        output="Basic Memory version: 1.1.0",
+        stderr_text="note: cache revalidated\n",
+    )
+    assert recorded
+    assert "INFO uvx MCP cache warmed: basic-memory==1.1.0" in result.stdout
+    assert "RESULT warned=\n" in result.stdout
 
 
 def test_uvx_probe_failure_warns_without_failing_the_run(tmp_path):
