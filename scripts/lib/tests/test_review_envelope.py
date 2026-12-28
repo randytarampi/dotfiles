@@ -33,6 +33,7 @@ def snapshot(**overrides):
         "ci_enforced": True,
         "early_code_approval": True,
         "decision_relevant_evidence_complete": True,
+        "independent_completeness_verified": True,
         "required_checks": {"ci/required": "success", "security/required": "success"},
     }
     data.update(overrides)
@@ -335,3 +336,34 @@ def test_limits_must_declare_typed_decision_relevance():
         )
     with pytest.raises(envelope.EnvelopeError, match="text and decision_relevant"):
         decide(output=result(limits=[{"text": "Runtime integration not executed"}]))
+
+
+def test_missing_evidence_in_body_needs_independent_completeness_decision():
+    body = (
+        "## Scope and head\n\nReviewed exact diff.\n\n"
+        "## Verified\n\nNo blocker.\n\n"
+        "## Limits\n\nRequired downstream consumer was not inspected."
+    )
+    omitted = result(body=body, limits=[])
+    false_label = result(
+        body=body,
+        limits=[
+            {
+                "text": "Required downstream consumer was not inspected",
+                "decision_relevant": False,
+            }
+        ],
+    )
+    for proposal in (omitted, false_label):
+        decision = decide(
+            output=proposal,
+            trusted=snapshot(independent_completeness_verified=False),
+        )
+        assert decision["event"] == "COMMENT"
+        assert decision["reason"] == "independent completeness decision unresolved"
+
+
+def test_independent_completeness_flag_alone_prevents_approval():
+    decision = decide(trusted=snapshot(independent_completeness_verified=False))
+    assert decision["event"] == "COMMENT"
+    assert decision["reason"] == "independent completeness decision unresolved"
