@@ -1,9 +1,9 @@
 """Pure same-signer Woofbot blocker ledger, reconciliation and receipt checks.
 
 No GitHub/network/file/CLI side effects. Workflow wiring and trusted run-origin
-verification belong to the later integration slice (B0b). Callers must pass
-only receipts whose origin was verified from trusted workflow run metadata and
-artifact identity; body markers alone never clear blockers.
+verification belong to the later integration slice (B0b). Callers must supply
+receipts paired with externally verified origin metadata; body markers alone
+never clear blockers.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ GENERIC_REASON = re.compile(
 MAX_REVIEWS = 3000
 MAX_BODY_BYTES = 60_000
 MAX_TOTAL_BYTES = 60_000
+MAX_ARTIFACT_BYTES = 100_000_000
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -32,28 +33,7 @@ RECEIPT_SCHEMA_VERSION = 1
 EVENTS = ("APPROVE", "COMMENT", "REQUEST_CHANGES")
 STATES = ("APPROVED", "COMMENTED", "CHANGES_REQUESTED", "DISMISSED")
 
-EXPECTED_KEYS = frozenset(
-    {
-        "repository",
-        "repository_id",
-        "pr_number",
-        "base_sha",
-        "head_sha",
-        "diff_sha256",
-        "workflow_path",
-        "workflow_revision",
-        "run_id",
-        "run_attempt",
-        "run_ref",
-        "event",
-        "owner_login",
-        "owner_id",
-        "signer_login",
-        "signer_id",
-        "policy_version",
-    }
-)
-RECEIPT_KEYS = EXPECTED_KEYS | frozenset(
+RECEIPT_KEYS = frozenset(
     {
         "schema_version",
         "blocker_ids",
@@ -62,11 +42,40 @@ RECEIPT_KEYS = EXPECTED_KEYS | frozenset(
         "review_id",
         "review_state",
         "review_commit_id",
+        "review_submitted_at",
         "review_body_sha256",
         "issued_at",
         "expires_at",
+    }
+)
+VERIFICATION_KEYS = frozenset(
+    {
+        "artifact_id",
         "artifact_name",
         "artifact_digest",
+        "artifact_size_in_bytes",
+        "artifact_expired",
+        "run_id",
+        "run_attempt",
+        "workflow_path",
+        "workflow_revision",
+        "run_ref",
+        "event",
+        "repository",
+        "repository_id",
+        "pr_number",
+        "base_sha",
+        "head_sha",
+        "merge_base_sha",
+        "diff_sha256",
+        "owner_login",
+        "owner_id",
+        "rerun_actor_login",
+        "rerun_actor_id",
+        "publisher_job",
+        "policy_version",
+        "signer_login",
+        "signer_id",
     }
 )
 RECONCILIATION_KEYS = frozenset({"blocker_ids", "reason", "evidence_sha256"})
@@ -86,7 +95,12 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict:
 
 
 def parse_pages(raw: str) -> list[dict]:
-    """Accept concatenated JSON arrays emitted by gh api --paginate."""
+    """Accept concatenated JSON arrays emitted by gh api --paginate.
+
+    The caller must obtain complete API pagination before passing pages here;
+    this parser rejects malformed, duplicated-property, empty or oversized
+    streams but cannot detect a syntactically valid incomplete subset.
+    """
     if not isinstance(raw, str):
         raise ReviewGuardError("review history is absent")
     decoder = json.JSONDecoder(object_pairs_hook=_unique_object)
@@ -194,90 +208,95 @@ def parse_review_chronology(
         submitted = _timestamp(review.get("submitted_at"), "submitted_at")
         signer.append((submitted, rid, review))
     signer.sort(key=lambda item: (item[0], item[1]))
+    groups: dict[datetime, list[dict]] = {}
+    for submitted, _rid, review in signer:
+        groups.setdefault(submitted, []).append(review)
+    for group in groups.values():
+        if len(group) > 1 and any(
+            item["state"] in {"APPROVED", "CHANGES_REQUESTED"} for item in group
+        ):
+            raise ReviewGuardError("ambiguous same-timestamp decisive review events")
     return [item[2] for item in signer]
 
 
-def _validate_expected(expected: object) -> dict:
-    if not isinstance(expected, dict) or set(expected) != EXPECTED_KEYS:
-        raise ReviewGuardError("trusted receipt context has missing or unknown fields")
-    if not isinstance(expected.get("repository"), str) or not REPO.fullmatch(
-        expected["repository"]
-    ):
-        raise ReviewGuardError("trusted receipt context has invalid repository")
+def _validate_verification(verification: object) -> dict:
+    if not isinstance(verification, dict) or set(verification) != VERIFICATION_KEYS:
+        raise ReviewGuardError("verification metadata has missing or unknown fields")
+    _positive_int(verification.get("artifact_id"), "artifact ID")
+    _text(verification.get("artifact_name"), "artifact name")
+    _hex(verification.get("artifact_digest"), HEX64, "artifact archive digest")
+    size = _positive_int(verification.get("artifact_size_in_bytes"), "artifact size")
+    if size > MAX_ARTIFACT_BYTES:
+        raise ReviewGuardError("artifact exceeds safe size bound")
+    if type(verification.get("artifact_expired")) is not bool:
+        raise ReviewGuardError("artifact expiry must be Boolean")
+    if verification["artifact_expired"]:
+        raise ReviewGuardError("artifact proof is expired")
     for key in (
-        "repository_id",
-        "pr_number",
         "run_id",
         "run_attempt",
+        "repository_id",
+        "pr_number",
         "owner_id",
+        "rerun_actor_id",
         "signer_id",
     ):
-        _positive_int(expected.get(key), "trusted " + key)
-    for key in ("base_sha", "head_sha", "workflow_revision"):
-        _hex(expected.get(key), HEX40, "trusted " + key)
-    _hex(expected.get("diff_sha256"), HEX64, "trusted diff digest")
-    if not isinstance(expected.get("workflow_path"), str):
-        raise ReviewGuardError("trusted workflow path is invalid")
-    if not isinstance(expected.get("run_ref"), str) or not REF.fullmatch(
-        expected["run_ref"]
+        _positive_int(verification.get(key), "verified " + key)
+    for key in ("base_sha", "head_sha", "merge_base_sha", "workflow_revision"):
+        _hex(verification.get(key), HEX40, "verified " + key)
+    _hex(verification.get("diff_sha256"), HEX64, "verified diff digest")
+    if not isinstance(verification.get("repository"), str) or not REPO.fullmatch(
+        verification["repository"]
     ):
-        raise ReviewGuardError("trusted run ref is invalid")
+        raise ReviewGuardError("verified repository is invalid")
+    if not isinstance(verification.get("run_ref"), str) or not REF.fullmatch(
+        verification["run_ref"]
+    ):
+        raise ReviewGuardError("verified run ref is invalid")
     for key in (
+        "workflow_path",
         "event",
         "owner_login",
-        "signer_login",
+        "rerun_actor_login",
+        "publisher_job",
         "policy_version",
+        "signer_login",
     ):
-        _text(expected.get(key), "trusted " + key)
-    return expected
+        _text(verification.get(key), "verified " + key)
+    if (
+        verification["owner_login"] != verification["rerun_actor_login"]
+        or verification["owner_id"] != verification["rerun_actor_id"]
+    ):
+        raise ReviewGuardError("verified rerun actor differs from original owner")
+    if verification["event"] != "workflow_dispatch":
+        raise ReviewGuardError("verified event is not trusted owner dispatch")
+    return verification
 
 
 def validate_receipt(
     receipt: object,
     *,
     review: dict,
-    expected: object,
+    verification: object,
     blockers: list[int],
     now: datetime,
 ) -> dict:
-    """Validate a caller-verified run-origin receipt against one review.
+    """Validate a canonical receipt against a separately verified origin.
 
-    This establishes schema, binding and blocker-set consistency only. The
-    caller must have verified the actual run/attempt, workflow revision and
-    artifact identity from trusted GitHub metadata before supplying it.
+    The caller must have verified the GitHub artifact identity/archive digest,
+    workflow run/attempt/revision, publisher job and signer from trusted REST
+    metadata. This module never trusts a caller-supplied URL or artifact name
+    alone and never hashes an archive that contains this receipt.
     """
     if not isinstance(now, datetime) or now.tzinfo is None:
         raise ReviewGuardError("receipt validation requires an aware current time")
-    expected = _validate_expected(expected)
+    checked = _validate_verification(verification)
     if not isinstance(receipt, dict) or set(receipt) != RECEIPT_KEYS:
         raise ReviewGuardError("receipt has missing or unknown fields")
     if type(receipt.get("schema_version")) is not int or receipt["schema_version"] != 1:
         raise ReviewGuardError("unsupported review receipt version")
-    for key in (
-        "repository",
-        "repository_id",
-        "pr_number",
-        "base_sha",
-        "head_sha",
-        "diff_sha256",
-        "workflow_path",
-        "workflow_revision",
-        "run_id",
-        "run_attempt",
-        "run_ref",
-        "event",
-        "owner_login",
-        "owner_id",
-        "signer_login",
-        "signer_id",
-        "policy_version",
-    ):
-        if receipt[key] != expected[key]:
-            raise ReviewGuardError("receipt trusted context mismatch: " + key)
     _hex(receipt.get("evidence_sha256"), HEX64, "evidence")
     _hex(receipt.get("review_body_sha256"), HEX64, "review body")
-    _hex(receipt.get("artifact_digest"), HEX64, "artifact")
-    _text(receipt.get("artifact_name"), "artifact name")
     _clean_reason(receipt.get("reason"))
     raw_blockers = receipt.get("blocker_ids")
     if (
@@ -293,16 +312,24 @@ def validate_receipt(
         raise ReviewGuardError("receipt does not match the canonical review ID")
     if receipt.get("review_state") != "APPROVED" or review.get("state") != "APPROVED":
         raise ReviewGuardError("receipt must bind an APPROVED review")
-    if review.get("commit_id") != expected["head_sha"]:
+    if receipt.get("review_commit_id") != review.get("commit_id"):
+        raise ReviewGuardError("receipt does not match the review commit")
+    if review.get("commit_id") != checked["head_sha"]:
         raise ReviewGuardError("review commit does not match the trusted head")
-    if receipt.get("review_commit_id") != expected["head_sha"]:
-        raise ReviewGuardError("receipt does not match the trusted reviewed head")
+    review_submitted = _timestamp(review.get("submitted_at"), "review submitted_at")
+    if (
+        _timestamp(receipt.get("review_submitted_at"), "receipt review_submitted_at")
+        != review_submitted
+    ):
+        raise ReviewGuardError("receipt does not match the review server timestamp")
+    if review_submitted > now.astimezone(timezone.utc):
+        raise ReviewGuardError("review timestamp is in the future")
     user = review.get("user")
     if not isinstance(user, dict):
         raise ReviewGuardError("review actor is missing")
     if (
-        user.get("login") != expected["signer_login"]
-        or user.get("id") != expected["signer_id"]
+        user.get("login") != checked["signer_login"]
+        or user.get("id") != checked["signer_id"]
     ):
         raise ReviewGuardError("receipt signer does not match the review actor")
     body = review.get("body")
@@ -329,45 +356,31 @@ def build_ledger(
     *,
     expected_login: str,
     expected_id: int,
-    receipts: list[dict] = (),
-    expected_receipt: dict | None = None,
     verified_receipts: list[tuple[dict, dict]] = (),
     now: datetime | None = None,
 ) -> dict:
-    """Build the explicit active-blocker ledger without trusting body markers.
-
-    Each receipt is validated with its own independently verified expected
-    context so distinct runs/attempts can clear distinct blocker cycles.
-    """
+    """Build the explicit active-blocker ledger without trusting body markers."""
     ordered = parse_review_chronology(
         reviews, expected_login=expected_login, expected_id=expected_id
     )
-    entries: list[tuple[dict, dict]] = []
-    legacy_receipts = list(receipts)
-    if legacy_receipts:
-        if expected_receipt is None:
-            raise ReviewGuardError("receipt verification context is missing")
-        entries.extend((receipt, expected_receipt) for receipt in legacy_receipts)
+    receipt_map: dict[int, tuple[dict, dict]] = {}
     for entry in verified_receipts:
         if not isinstance(entry, (tuple, list)) or len(entry) != 2:
-            raise ReviewGuardError("verified receipt must pair receipt and context")
-        entries.append((entry[0], entry[1]))
-    receipt_map: dict[int, tuple[dict, dict]] = {}
-    for receipt, context in entries:
+            raise ReviewGuardError(
+                "verified receipt must pair receipt and verification metadata"
+            )
+        receipt, verification = entry
         if not isinstance(receipt, dict):
             raise ReviewGuardError("receipt must be an object")
-        _validate_expected(context)
         rid = _positive_int(receipt.get("review_id"), "receipt review ID")
         if rid in receipt_map:
             raise ReviewGuardError("duplicated receipt for review")
-        receipt_map[rid] = (receipt, context)
+        receipt_map[rid] = (receipt, verification)
     signer_ids = {review["id"] for review in ordered}
     if any(rid not in signer_ids for rid in receipt_map):
         raise ReviewGuardError("receipt names an unknown or foreign review")
     if receipt_map and now is None:
         raise ReviewGuardError("receipt verification context is missing")
-    if expected_receipt is not None and not legacy_receipts:
-        _validate_expected(expected_receipt)
 
     pending: set[int] = set()
     issues: list[dict] = []
@@ -378,12 +391,12 @@ def build_ledger(
         if state == "CHANGES_REQUESTED":
             pending.add(rid)
         if state == "APPROVED" and rid in receipt_map:
-            receipt, context = receipt_map[rid]
+            receipt, verification = receipt_map[rid]
             try:
                 validate_receipt(
                     receipt,
                     review=review,
-                    expected=context,
+                    verification=verification,
                     blockers=sorted(pending),
                     now=now,
                 )
@@ -417,8 +430,6 @@ def outstanding_blockers(
     *,
     expected_login: str,
     expected_id: int,
-    receipts: list[dict] = (),
-    expected_receipt: dict | None = None,
     verified_receipts: list[tuple[dict, dict]] = (),
     now: datetime | None = None,
 ) -> list[int]:
@@ -426,8 +437,6 @@ def outstanding_blockers(
         reviews,
         expected_login=expected_login,
         expected_id=expected_id,
-        receipts=receipts,
-        expected_receipt=expected_receipt,
         verified_receipts=verified_receipts,
         now=now,
     )["active_blockers"]
@@ -458,8 +467,6 @@ def evaluate_guard(
     payload: dict,
     expected_login: str,
     expected_id: int,
-    receipts: list[dict] = (),
-    expected_receipt: dict | None = None,
     verified_receipts: list[tuple[dict, dict]] = (),
     owner_reconciliation: dict | None = None,
     now: datetime | None = None,
@@ -494,8 +501,6 @@ def evaluate_guard(
         reviews,
         expected_login=expected_login,
         expected_id=expected_id,
-        receipts=receipts,
-        expected_receipt=expected_receipt,
         verified_receipts=verified_receipts,
         now=now,
     )
