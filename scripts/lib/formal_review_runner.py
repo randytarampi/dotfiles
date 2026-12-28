@@ -557,13 +557,18 @@ def publish_lane(
             if "formal-review-intent:" in body and not INTENT_MARKER.search(body):
                 raise GitHubAPIError("malformed prior formal intent marker")
             for match in INTENT_MARKER.finditer(body):
-                if match.groups()[:4] != (
-                    lane_id,
-                    plan["idempotency_key"],
-                    head_sha,
-                    base_sha,
+                if (
+                    match.group(1) != lane_id
+                    or match.group(3) != head_sha
+                    or match.group(4) != base_sha
                 ):
                     continue
+                author = comment.get("user")
+                if not isinstance(author, dict) or (
+                    author.get("login") != lane["app"]["bot_login"]
+                    or author.get("id") != lane["app"]["bot_id"]
+                ):
+                    raise GitHubAPIError("unaudited formal intent marker author")
                 if comment.get("id") == own_comment_id:
                     own_seen = True
                     continue
