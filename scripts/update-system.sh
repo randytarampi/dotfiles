@@ -156,6 +156,8 @@ except (OSError, subprocess.SubprocessError, ValueError):
 if not isinstance(status, dict):
     raise SystemExit(2)
 state = status.get("localDaemon")
+if not isinstance(state, str):
+    raise SystemExit(2)
 if state == "running":
     raise SystemExit(0)
 if state in {"stopped", "not_running", "not running", "inactive"}:
@@ -204,7 +206,7 @@ def commands(entry):
                 yield name, server["command"]
 
 
-stale = []
+stale = set()
 unreadable = 0
 for directory, _, files in os.walk(AGENTS):
     for name in files:
@@ -220,14 +222,19 @@ for directory, _, files in os.walk(AGENTS):
         if not isinstance(document, dict):
             unreadable += 1
             continue
-        for server, command in commands(document):
-            if CELLAR.match(command) and not os.path.exists(command):
-                stale.append(f"{os.path.basename(path)}:{server}")
+        # One entry per record: a record that pins the same command in both
+        # documented layouts is still one file for the operator to repair.
+        if any(
+            CELLAR.match(command) and not os.path.exists(command)
+            for _, command in commands(document)
+        ):
+            stale.add(os.path.relpath(path, AGENTS))
 
 if stale:
     print(
-        f"{len(stale)} Paseo agent record(s) pin a removed Homebrew Node path; "
-        "repair offline before the next daemon start (docs/paseo.md)"
+        f"{len(stale)} Paseo agent record(s) pin a removed Homebrew Node path: "
+        + ", ".join(sorted(stale))
+        + "; repair offline before the next daemon start (docs/paseo.md)"
     )
 if unreadable:
     print(f"{unreadable} Paseo agent record(s) unreadable", file=sys.stderr)
@@ -384,14 +391,15 @@ except (OSError, subprocess.SubprocessError):
     print(f"Basic Memory probe could not run ({spec})", file=sys.stderr)
     raise SystemExit(1)
 
-output = (result.stdout + result.stderr).strip()
 version = spec.split("==", 1)[1]
+# Parse stdout alone: a valid line without a trailing newline must not be
+# merged with a stderr notice.
 reported = re.search(
-    r"^Basic Memory version: ([0-9]+\.[0-9]+\.[0-9]+)$", output, re.MULTILINE
+    r"^Basic Memory version: ([0-9]+\.[0-9]+\.[0-9]+)$", result.stdout, re.MULTILINE
 )
 if result.returncode or reported is None or reported.group(1) != version:
     print(
-        f"Basic Memory probe failed ({spec}); offline start will fail",
+        f"Basic Memory probe failed ({spec}); offline startup was not verified",
         file=sys.stderr,
     )
     raise SystemExit(1)
