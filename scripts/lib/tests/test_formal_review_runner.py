@@ -76,6 +76,7 @@ class FakeAPI:
     def get_pull(self, _repository, _pr):
         return {
             "state": "open",
+            "changed_files": len(self.files),
             "base": {
                 "ref": "main",
                 "sha": BASE,
@@ -368,7 +369,9 @@ def test_plan_mode_persists_intent_without_posting_and_prior_intent_blocks(tmp_p
     assert (receipt_dir / "opencode-intent.json").is_file()
     prior = tmp_path / "prior"
     prior.mkdir()
-    (prior / "opencode-intent.json").write_text('{"old": true}', encoding="utf-8")
+    (prior / "opencode-intent.json").write_text(
+        '{"action": "publish"}', encoding="utf-8"
+    )
     with pytest.raises(runner.GitHubAPIError, match="prior publication intent"):
         runner.publish_lane(
             formal_registry(), mode="plan", prior_intent_dir=prior, **base_kwargs
