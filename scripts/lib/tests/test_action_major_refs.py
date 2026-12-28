@@ -56,7 +56,10 @@ def action_refs():
 
 def is_approved_ref(path, value):
     if value == OWNED_REF:
-        return path == ".github/workflows/agent-review.yml"
+        return path in {
+            ".github/workflows/agent-review.yml",
+            ".github/workflows/formal-review-dispatch.yml",
+        }
     if value == OPENCODE_ACTION:
         return path == ".github/workflows/agentic-review.yml"
     if value in KEY_BEARING_SHA_REFS.get(path, set()):
@@ -68,8 +71,12 @@ def test_refs_major_only():
     refs = list(action_refs())
     assert refs
     assert all(is_approved_ref(path, ref) for path, _, ref in refs), refs
-    assert [ref for _, _, ref in refs].count(OWNED_REF) == 1
-    repos = {"/".join(ref.split("@", 1)[0].split("/")[:2]) for _, _, ref in refs}
+    assert [ref for _, _, ref in refs].count(OWNED_REF) == 2
+    repos = {
+        "/".join(ref.split("@", 1)[0].split("/")[:2])
+        for _, _, ref in refs
+        if not ref.startswith(("$/", "./"))
+    }
     assert repos == {
         "actions/checkout",
         "actions/setup-python",
