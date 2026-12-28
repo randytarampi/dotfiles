@@ -29,7 +29,7 @@ if [[ "${DOTFILES_RUN_UPDATE_SYSTEM_SETUP:-0}" != "1" ]]; then
 fi
 
 if [[ "$COMMON_DRY_RUN" == "1" ]]; then
-  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, Paseo daemon, Plannotator, Paseo plugins, uv tools, pipx tools, pi, opencode, skills, junie, ollama models, omlx models"
+  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, Paseo daemon, Plannotator, Paseo plugin updates, gated Paseo plugin reconcile, uv tools, pipx tools, gated uvx MCP cache warm, pi, opencode, skills, junie, ollama models, omlx models"
   exit 0
 fi
 
@@ -137,6 +137,86 @@ else
   skipped_lanes+=("npm globals")
 fi
 
+# shellcheck disable=SC2329
+repair_paseo_agent_node_paths() {
+  # Paseo persists each agent's MCP launch command when the agent is created;
+  # the shared-browser plugin records the daemon's own Node binary, which on
+  # macOS is a versioned Homebrew Cellar path. Once `brew upgrade node` removes
+  # that Cellar directory, every persisted agent fails to spawn its MCP servers
+  # and the UI reports "Provider 'opencode' is not available" (recorded
+  # 2026-12-28: 26.15.1_2 → 26.15.1_3). Rewrite only dead Cellar command paths,
+  # only to the stable `opt` symlink that survives upgrades. No plugin, agent,
+  # session or history is removed.
+  local agents_dir="${PASEO_HOME:-$HOME/.paseo}/agents"
+  [[ -d "$agents_dir" ]] || return 0
+  python3 - "$agents_dir" <<'PY'
+import json
+import os
+import re
+import sys
+
+AGENTS = sys.argv[1]
+CELLAR = re.compile(
+    r"^(?P<prefix>.*)/Cellar/(?P<formula>[^/]+)/[^/]+/(?P<rest>.+)$"
+)
+rewritten = []
+unreadable = 0
+
+
+def repair(node):
+    """Return True when a dead Cellar command path was replaced."""
+    changed = False
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "command" and isinstance(value, str) and not os.path.exists(value):
+                match = CELLAR.match(value)
+                if match:
+                    stable = os.path.join(
+                        match.group("prefix"),
+                        "opt",
+                        match.group("formula"),
+                        match.group("rest"),
+                    )
+                    if os.path.exists(stable):
+                        node[key] = stable
+                        changed = True
+                        continue
+            changed = repair(value) or changed
+    elif isinstance(node, list):
+        for item in node:
+            changed = repair(item) or changed
+    return changed
+
+
+for directory, _, files in os.walk(AGENTS):
+    for name in files:
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            with open(path) as handle:
+                document = json.load(handle)
+        except (OSError, ValueError):
+            unreadable += 1
+            continue
+        if not repair(document):
+            continue
+        try:
+            with open(path, "w") as handle:
+                json.dump(document, handle, indent=2)
+                handle.write("\n")
+            rewritten.append(os.path.basename(path))
+        except OSError:
+            unreadable += 1
+
+if rewritten:
+    print(f"Repaired stale Node paths in {len(rewritten)} Paseo agent record(s)")
+if unreadable:
+    print(f"{unreadable} Paseo agent record(s) unreadable", file=sys.stderr)
+sys.exit(1 if unreadable else 0)
+PY
+}
+
 # The daemon keeps the Node binary and CLI version it launched with; restart it
 # only behind the owner gate.
 if command -v paseo >/dev/null 2>&1; then
@@ -157,24 +237,44 @@ else
   skipped_lanes+=("Paseo daemon")
 fi
 
-if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]] && command -v paseo >/dev/null 2>&1; then
+# Plugin updates are non-destructive: `paseo plugin update` refreshes only
+# already-installed plugins and never installs, removes, enables or disables
+# one, so it needs no consent gate. The gate covers reconciliation, which is
+# what introduces previously absent plugin code that then runs unsandboxed in
+# the daemon.
+if command -v paseo >/dev/null 2>&1; then
   # A failed daemon refresh or UNKNOWN Node identity leaves native plugin
   # operations unsafe even when their independent gate is enabled.
   if ! python3 "$SCRIPT_DIR/configure-paseo-daemon.py" >/dev/null 2>&1; then
     warn "Paseo daemon drift or unknown identity; skipping plugin changes"
     warned_lanes+=("Paseo plugins (daemon not current)")
-    skipped_lanes+=("Paseo plugins" "Paseo plugin updates")
-  elif python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
-    ran_lanes+=("Paseo plugins")
-    run_update "Paseo plugin updates" paseo plugin update --all --yes
+    skipped_lanes+=("Paseo plugin updates" "Paseo plugins")
   else
-    failures=$((failures + 1))
-    failed_lanes+=("Paseo plugins")
-    warn "Paseo plugin reconciliation failed; skipping native plugin updates"
-    skipped_lanes+=("Paseo plugin updates")
+    if repairs="$(repair_paseo_agent_node_paths 2>&1)"; then
+      if [[ -n "$repairs" ]]; then
+        info "$repairs"
+        ran_lanes+=("Paseo agent path repair")
+      fi
+    else
+      warn "Paseo agent records: ${repairs:-repair failed}"
+      warnings=$((warnings + 1))
+      warned_lanes+=("Paseo agent node paths")
+    fi
+    run_update "Paseo plugin updates" paseo plugin update --all --yes
+    if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]]; then
+      if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
+        ran_lanes+=("Paseo plugins")
+      else
+        failures=$((failures + 1))
+        failed_lanes+=("Paseo plugins")
+        warn "Paseo plugin reconciliation failed"
+      fi
+    else
+      skipped_lanes+=("Paseo plugins")
+    fi
   fi
 else
-  skipped_lanes+=("Paseo plugins")
+  skipped_lanes+=("Paseo plugin updates" "Paseo plugins")
 fi
 
 if [[ "${DOTFILES_RUN_PLANNOTATOR_SETUP:-0}" == "1" ]]; then

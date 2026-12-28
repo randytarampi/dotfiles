@@ -13,6 +13,9 @@ setup() {
   export DOTFILES_RUN_PASEO_DAEMON_SETUP=0
   export DOTFILES_RUN_OMLX_SETUP=0
   export DOTFILES_RUN_OPENCODE_PLUGIN_UPDATE=0
+  # The uvx-MCP cache lane resolves real packages; keep the suite off it. The
+  # Makefile loads ~/.env into the environment, so this must be explicit.
+  export DOTFILES_RUN_MCP_SETUP=0
 }
 
 @test "update-system skips when its gate is disabled" {
@@ -65,7 +68,7 @@ NVMSH
   local tool
   # Script 07 invokes the OMO installer via npx or bunx; never let this
   # isolated update-lane test invoke a real package manager or the network.
-  for tool in brew sudo apt-get apt dpkg dnf pacman winget npm npx bunx uv pipx pi junie ollama omllx curl; do
+  for tool in brew sudo apt-get apt dpkg dnf pacman winget npm npx bunx uv pipx pi junie ollama omllx curl paseo; do
     printf '#!/bin/sh\nprintf "%%s|%%s\\n" "$(basename "$0")" "$*" >> "%s"\nexit 0\n' "$BATS_TEST_TMPDIR/calls" >"$bin/$tool"
     chmod +x "$bin/$tool"
   done
