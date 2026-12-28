@@ -294,8 +294,10 @@ def validate_receipt(
         raise ReviewGuardError("receipt does not match the canonical review ID")
     if receipt.get("review_state") != "APPROVED" or review.get("state") != "APPROVED":
         raise ReviewGuardError("receipt must bind an APPROVED review")
-    if receipt.get("review_commit_id") != review.get("commit_id"):
-        raise ReviewGuardError("receipt does not match the review commit")
+    if review.get("commit_id") != expected["head_sha"]:
+        raise ReviewGuardError("review commit does not match the trusted head")
+    if receipt.get("review_commit_id") != expected["head_sha"]:
+        raise ReviewGuardError("receipt does not match the trusted reviewed head")
     user = review.get("user")
     if not isinstance(user, dict):
         raise ReviewGuardError("review actor is missing")
@@ -330,27 +332,42 @@ def build_ledger(
     expected_id: int,
     receipts: list[dict] = (),
     expected_receipt: dict | None = None,
+    verified_receipts: list[tuple[dict, dict]] = (),
     now: datetime | None = None,
 ) -> dict:
-    """Build the explicit active-blocker ledger without trusting body markers."""
+    """Build the explicit active-blocker ledger without trusting body markers.
+
+    Each receipt is validated with its own independently verified expected
+    context so distinct runs/attempts can clear distinct blocker cycles.
+    """
     ordered = parse_review_chronology(
         reviews, expected_login=expected_login, expected_id=expected_id
     )
-    receipt_map: dict[int, dict] = {}
-    receipt_list = list(receipts)
-    for receipt in receipt_list:
+    entries: list[tuple[dict, dict]] = []
+    legacy_receipts = list(receipts)
+    if legacy_receipts:
+        if expected_receipt is None:
+            raise ReviewGuardError("receipt verification context is missing")
+        entries.extend((receipt, expected_receipt) for receipt in legacy_receipts)
+    for entry in verified_receipts:
+        if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+            raise ReviewGuardError("verified receipt must pair receipt and context")
+        entries.append((entry[0], entry[1]))
+    receipt_map: dict[int, tuple[dict, dict]] = {}
+    for receipt, context in entries:
         if not isinstance(receipt, dict):
             raise ReviewGuardError("receipt must be an object")
+        _validate_expected(context)
         rid = _positive_int(receipt.get("review_id"), "receipt review ID")
         if rid in receipt_map:
             raise ReviewGuardError("duplicated receipt for review")
-        receipt_map[rid] = receipt
+        receipt_map[rid] = (receipt, context)
     signer_ids = {review["id"] for review in ordered}
     if any(rid not in signer_ids for rid in receipt_map):
         raise ReviewGuardError("receipt names an unknown or foreign review")
-    if receipt_map and (expected_receipt is None or now is None):
+    if receipt_map and now is None:
         raise ReviewGuardError("receipt verification context is missing")
-    if expected_receipt is not None:
+    if expected_receipt is not None and not legacy_receipts:
         _validate_expected(expected_receipt)
 
     pending: set[int] = set()
@@ -362,11 +379,12 @@ def build_ledger(
         if state == "CHANGES_REQUESTED":
             pending.add(rid)
         if state == "APPROVED" and rid in receipt_map:
+            receipt, context = receipt_map[rid]
             try:
                 validate_receipt(
-                    receipt_map[rid],
+                    receipt,
                     review=review,
-                    expected=expected_receipt,
+                    expected=context,
                     blockers=sorted(pending),
                     now=now,
                 )
@@ -402,6 +420,7 @@ def outstanding_blockers(
     expected_id: int,
     receipts: list[dict] = (),
     expected_receipt: dict | None = None,
+    verified_receipts: list[tuple[dict, dict]] = (),
     now: datetime | None = None,
 ) -> list[int]:
     return build_ledger(
@@ -410,6 +429,7 @@ def outstanding_blockers(
         expected_id=expected_id,
         receipts=receipts,
         expected_receipt=expected_receipt,
+        verified_receipts=verified_receipts,
         now=now,
     )["active_blockers"]
 
@@ -441,6 +461,7 @@ def evaluate_guard(
     expected_id: int,
     receipts: list[dict] = (),
     expected_receipt: dict | None = None,
+    verified_receipts: list[tuple[dict, dict]] = (),
     owner_reconciliation: dict | None = None,
     now: datetime | None = None,
 ) -> dict:
@@ -476,6 +497,7 @@ def evaluate_guard(
         expected_id=expected_id,
         receipts=receipts,
         expected_receipt=expected_receipt,
+        verified_receipts=verified_receipts,
         now=now,
     )
     active = ledger["active_blockers"]
