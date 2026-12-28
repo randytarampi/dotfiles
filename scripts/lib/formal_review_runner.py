@@ -31,6 +31,9 @@ from review_formal_artifact import extract_formal_result, serialize_formal_resul
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 LINK_NEXT = re.compile(r'<([^>]+)>;\s*rel="next"')
+INTENT_MARKER = re.compile(
+    r"<!--\s*formal-review-intent:v1\s+lane=([a-z0-9-]+)\s+key=([0-9a-f]{64})\s+head=([0-9a-f]{40})\s+base=([0-9a-f]{40})\s+run=([A-Za-z0-9._:-]+)\s*-->"
+)
 MAX_PAGES = 40
 EXPECTED_CHECK_APP_ID = 15368
 
@@ -196,6 +199,18 @@ class GitHubClient:
             f"/repos/{repository}/pulls/{pr_number}/reviews?per_page=100"
         )
 
+    def get_issue_comments(self, repository: str, pr_number: int) -> list[dict]:
+        return self._paginated(
+            f"/repos/{repository}/issues/{pr_number}/comments?per_page=100"
+        )
+
+    def post_issue_comment(self, repository: str, pr_number: int, body: str) -> dict:
+        return self._json(
+            "POST",
+            f"/repos/{repository}/issues/{pr_number}/comments",
+            body={"body": body},
+        )
+
     def get_check_runs(self, repository: str, ref: str) -> list[dict]:
         return self._paginated(
             f"/repos/{repository}/commits/{ref}/check-runs?per_page=100&filter=latest",
@@ -285,6 +300,7 @@ def publish_lane(
     mode: str = "publish",
     intent_file: Path | None = None,
     prior_intent_dir: Path | None = None,
+    run_id: str = "local",
 ) -> dict:
     if not HEX40.fullmatch(policy_sha):
         raise GitHubAPIError("trusted policy SHA is invalid")
@@ -484,9 +500,26 @@ def publish_lane(
         ),
     }
     if mode == "plan":
+        comment_id = None
+        if plan["action"] == "publish":
+            marker = (
+                f"<!-- formal-review-intent:v1 lane={lane_id} "
+                f"key={plan['idempotency_key']} head={head_sha} base={base_sha} run={run_id} -->"
+            )
+            comment = api.post_issue_comment(
+                repository,
+                pr_number,
+                marker + "\nFormal review publication intent; no review posted yet.\n",
+            )
+            if not isinstance(comment, dict) or type(comment.get("id")) is not int:
+                raise GitHubAPIError("durable intent comment identity is invalid")
+            comment_id = comment["id"]
         receipt_dir.mkdir(parents=True, exist_ok=True)
         (receipt_dir / (lane_id + "-intent.json")).write_text(
-            json.dumps(intent_record, sort_keys=True, indent=2) + "\n",
+            json.dumps(
+                {**intent_record, "comment_id": comment_id}, sort_keys=True, indent=2
+            )
+            + "\n",
             encoding="utf-8",
         )
         return {
@@ -494,6 +527,7 @@ def publish_lane(
             "mode": "plan",
             "plan_action": plan["action"],
             "idempotency_key": plan["idempotency_key"],
+            "comment_id": comment_id,
             "publication_confirmed": False,
             "eligibility": "unknown",
             "review_id": plan.get("review_id"),
@@ -504,8 +538,40 @@ def publish_lane(
         recorded = json.loads(intent_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise GitHubAPIError("publication intent is invalid") from exc
-    if recorded != intent_record:
+    if not isinstance(recorded, dict):
+        raise GitHubAPIError("publication intent is invalid")
+    own_comment_id = recorded.get("comment_id")
+    if {k: recorded.get(k) for k in intent_record} != intent_record:
         raise GitHubAPIError("publication intent does not match fresh state")
+    if plan["action"] == "publish":
+        comments = api.get_issue_comments(repository, pr_number)
+        if not isinstance(comments, list):
+            raise GitHubAPIError("PR comment history is invalid")
+        own_seen = False
+        for comment in comments:
+            if not isinstance(comment, dict) or not isinstance(
+                comment.get("body"), str
+            ):
+                continue
+            body = comment["body"]
+            if "formal-review-intent:" in body and not INTENT_MARKER.search(body):
+                raise GitHubAPIError("malformed prior formal intent marker")
+            for match in INTENT_MARKER.finditer(body):
+                if match.groups()[:4] != (
+                    lane_id,
+                    plan["idempotency_key"],
+                    head_sha,
+                    base_sha,
+                ):
+                    continue
+                if comment.get("id") == own_comment_id:
+                    own_seen = True
+                    continue
+                raise GitHubAPIError(
+                    "prior publication intent exists; explicit owner reconciliation required before retry"
+                )
+        if not own_seen:
+            raise GitHubAPIError("durable intent comment is missing")
     receipt: dict[str, Any] = {
         "lane": lane_id,
         "repository": repository,
@@ -601,6 +667,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mode", choices=("plan", "publish"), default="publish")
     parser.add_argument("--intent-file")
     parser.add_argument("--prior-intent-dir")
+    parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
     args = parser.parse_args(argv)
     token = os.environ.get("FORMAL_PUBLISH_TOKEN", "")
     registry = publication.load_registry()
@@ -624,6 +691,7 @@ def main(argv: list[str] | None = None) -> int:
         prior_intent_dir=(
             Path(args.prior_intent_dir) if args.prior_intent_dir else None
         ),
+        run_id=args.run_id,
     )
     if args.mode == "publish":
         _write_receipt(Path(args.receipt_dir), args.lane, receipt)
