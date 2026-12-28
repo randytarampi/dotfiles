@@ -1168,7 +1168,11 @@ jobs:
           [[ "${POLICY_REF}" =~ ^[0-9a-f]{40}$ ]]
           main_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
           sandbox_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/branches/sandbox/formal-qualification" --jq '.commit.sha' 2>/dev/null || true)"
-          [[ "${POLICY_REF}" == "${main_sha}" || ( -n "${sandbox_sha}" && "${POLICY_REF}" == "${sandbox_sha}" ) ]]
+          if [[ "${POLICY_REF}" != "${main_sha}" ]]; then
+            [[ -n "${sandbox_sha}" && "${POLICY_REF}" == "${sandbox_sha}" ]]
+            changed="$(gh api "/repos/${GITHUB_REPOSITORY}/compare/${main_sha}...${POLICY_REF}" --jq '.files[].filename')"
+            [[ "$(printf '%s\n' "${changed}" | sort -u)" == "configs/review/review-signers.json" ]]
+          fi
       - name: Verify requested formal reviewers succeeded
         env:
           AGENTS: ${{ needs.parse.outputs.agents }}
