@@ -24,7 +24,7 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # changed, added or reordered.
 # 2026-11-27: retire the redundant Linux package sub-gate; the environment
 # template is byte-identical to the pre-#406 version at 440e04d9.
-# 2026-12-28: LiteLLM 1.108.26 -> 1.115.1, Open WebUI 0.14.0 -> 0.14.3
+# 2026-12-28: LiteLLM 1.108.26 -> 1.108.35 (LTS), Open WebUI 0.14.0 -> 0.14.3
 # and Open Terminal 0.17.20 -> 0.19.4 pin bumps; baseline refreshed.
 # 2026-12-11: removed the Idea and Xcode MCP registration lanes.
 # 2026-12-12: added the opt-in retired MCP cleanup gate.

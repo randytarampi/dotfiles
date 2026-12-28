@@ -270,6 +270,75 @@ def test_managed_version_pin_bump_is_allowed():
     assert ensure_basic_memory_ownership(previous, generated, "mcpServers") is None
 
 
+def _pinned_record(canonical, spec):
+    return {
+        "command": canonical["command"],
+        "args": ["--prerelease=allow", "--from", spec, "basic-memory", "mcp"],
+        "env": canonical["env"],
+    }
+
+
+def test_user_selected_newer_pin_still_refuses():
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    previous = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, "basic-memory==9.9.9")}
+    }
+    generated = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, canonical["args"][2])}
+    }
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
+def test_unknown_forward_pin_still_refuses():
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    previous = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, "basic-memory==1.0.1")}
+    }
+    generated = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, canonical["args"][2])}
+    }
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "basic-memory==1.0.0\n",
+        "basic-memory==1.0.0\u0661",
+        "basic-memory==01.0.0",
+        "basic-memory[litellm]==1.0.0",
+    ],
+)
+def test_non_exact_pin_spellings_still_refuse(spec):
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    previous = {"mcpServers": {"basic-memory": _pinned_record(canonical, spec)}}
+    generated = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, canonical["args"][2])}
+    }
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
+def test_two_pins_still_refuse():
+    canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    record = _pinned_record(canonical, "basic-memory==1.0.0")
+    record["args"] = [
+        "--prerelease=allow",
+        "--from",
+        "basic-memory==1.0.0",
+        "basic-memory==1.1.0",
+        "mcp",
+    ]
+    previous = {"mcpServers": {"basic-memory": record}}
+    generated = {
+        "mcpServers": {"basic-memory": _pinned_record(canonical, canonical["args"][2])}
+    }
+    with pytest.raises(ValueError, match="refusing to overwrite"):
+        ensure_basic_memory_ownership(previous, generated, "mcpServers")
+
+
 def test_user_pinned_extra_arguments_still_reject_version_bump():
     """A vault/flag the user added keeps the refusal even with a pin bump."""
     canonical = json.loads(TEMPLATE.read_text(encoding="utf-8"))
