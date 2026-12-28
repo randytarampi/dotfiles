@@ -24,7 +24,8 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # changed, added or reordered.
 # 2026-11-27: retire the redundant Linux package sub-gate; the environment
 # template is byte-identical to the pre-#406 version at 440e04d9.
-# Refreshed for the LiteLLM 1.108.26 and Open WebUI 0.14.0 pin bumps.
+# 2026-12-28: LiteLLM 1.108.26 -> 1.115.1, Open WebUI 0.14.0 -> 0.14.3
+# and Open Terminal 0.17.20 -> 0.19.4 pin bumps; baseline refreshed.
 # 2026-12-11: removed the Idea and Xcode MCP registration lanes.
 # 2026-12-12: added the opt-in retired MCP cleanup gate.
 # 2026-12-13: added the commented, default-off DOTFILES_USE_DIRECT_MEDIA_FALLBACK
@@ -36,7 +37,7 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # 2026-12-25: added the commented 120-second speech probe allowances for
 # Open WebUI and Paseo.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "9398cfdf252835d6334c7eb96964468b04ceff226cd7bcf855b3a119cfd2861d"
+    "21c2e52baa941e2ea9c54d844567bea5558512ed203328a399c6a5dff9cb6b9b"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 

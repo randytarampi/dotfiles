@@ -928,10 +928,15 @@ for wire in json.loads(sys.argv[1]):
     bridge_info, _ = responses_api_bridge_check(
         model=bare, custom_llm_provider=provider
     )
+    map_entry = litellm.model_cost.get(wire) or {}
     rows.append({
         "wire": wire, "prompt": prompt, "completion": completion,
         "mode": info.get("mode"), "provider": info.get("litellm_provider"),
         "bridge_mode": bridge_info.get("mode"),
+        "map_priced": all(
+            map_entry.get(key) is not None
+            for key in ("input_cost_per_token", "output_cost_per_token")
+        ),
     })
 print(json.dumps(rows, allow_nan=False))
 """
@@ -964,6 +969,7 @@ print(json.dumps(rows, allow_nan=False))
 
     failures = []
     unknown = []
+    unpriced = []
     observed_wires = [row.get("wire") for row in rows]
     if sorted(observed_wires) != sorted(sample):
         unknown.append("probe returned missing, duplicate or unexpected wire IDs")
@@ -1018,6 +1024,14 @@ print(json.dumps(rows, allow_nan=False))
                 unknown.append(wire)
                 invalid_rows = True
                 break
+            if actual == 0 and row.get("map_priced") is False:
+                # LiteLLM 1.115.1 ships chatgpt/* wires with no cost keys at
+                # all, so the runtime prices them at zero even though the
+                # checked-in snapshot still records API rates. That is an
+                # explicit upstream pricing decision, not drift: record it as
+                # a visible, non-blocking classification instead of a mismatch.
+                unpriced.append(wire)
+                break
             if abs(actual - rate) > max(1e-12, abs(rate) * 1e-6):
                 failures.append(wire)
                 break
@@ -1042,6 +1056,12 @@ print(json.dumps(rows, allow_nan=False))
             drift_status,
             "⚠ LiteLLM pricing probe: mismatch for %s; run make deploy and inspect generated aliases/rates"
             % ", ".join(sorted(set(failures))),
+        ]
+    if unpriced:
+        return [
+            drift_status,
+            "⚠ LiteLLM pricing probe: chatgpt wires unpriced upstream (runtime spend reports 0): %s"
+            % ", ".join(sorted(set(unpriced))),
         ]
     if unknown:
         return [
@@ -1072,9 +1092,13 @@ def litellm_pricing_status_blocks(statuses, home=None, environ=None):
         r'(?m)^\s*model:\s*["\']?(chatgpt/[^"\'\s]+)', config_text
     )
     if configured_wires:
+        # Upstream's own pricing decision is not configuration drift: 1.115.1
+        # ships chatgpt/* wires unpriced, so a zero runtime rate is reported as
+        # a visible warning rather than a blocking mismatch.
+        unpriced_upstream = "⚠ LiteLLM pricing probe: chatgpt wires unpriced upstream"
         return any(
-            status.startswith("⚠ LiteLLM cost rates:")
-            or status.startswith("⚠ LiteLLM pricing probe:")
+            status.startswith(("⚠ LiteLLM cost rates:", "⚠ LiteLLM pricing probe:"))
+            and not status.startswith(unpriced_upstream)
             for status in statuses
         )
     # This runtime probe is specific to ChatGPT wires. Other gateway

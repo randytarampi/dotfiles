@@ -2,7 +2,7 @@
 
 Deploy reconciliation never probes inference. Run `make openwebui-stt` as an explicit owner action to probe the bounded local STT route; read-only checks still never probe.
 
-> **Current managed integration:** the repository pins Open WebUI `0.14.0` by default in `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl` (override: `DOTFILES_OPENWEBUI_VERSION`). The reconciler lives in `scripts/lib/openwebui.py`; configure it with `scripts/configure-openwebui.py`, and consult `dot_dotfiles/shell/.env.example` for the supported environment contract. Enable with `DOTFILES_RUN_OPENWEBUI_SETUP=1` and the normal owner-approved deployment flow. Check the installed version and health on each target host. [Issue #85](https://github.com/randytarampi/dotfiles/issues/85) closed its bounded H1 read-only embedding-inventory scope; destructive H2 reindexing remains separate. Gateway-first/direct-local audio decision plumbing exists in `scripts/lib/speech_routes.py` and is invoked by the Open WebUI and Paseo generators. [Issue #451](https://github.com/randytarampi/dotfiles/issues/451) remains open for the exact enablement/default, gateway-error precedence, qualified fallback and owner-host consumer acceptance; source plumbing alone is not delivered operational behaviour. Historical research, the alternatives study, the 0.11.4 pilot receipts and the detailed acceptance ledger remain in the [immutable 2026-12-26 snapshot](https://github.com/randytarampi/dotfiles/blob/5d1b5e62278d33762adc7cb9a8dd607a5deab4ab/docs/chat-frontend.md); that snapshot is evidence, not current instructions.
+> **Current managed integration:** the repository pins Open WebUI `0.14.3` by default in `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl` (override: `DOTFILES_OPENWEBUI_VERSION`). The reconciler lives in `scripts/lib/openwebui.py`; configure it with `scripts/configure-openwebui.py`, and consult `dot_dotfiles/shell/.env.example` for the supported environment contract. Enable with `DOTFILES_RUN_OPENWEBUI_SETUP=1` and the normal owner-approved deployment flow. Check the installed version and health on each target host. [Issue #85](https://github.com/randytarampi/dotfiles/issues/85) closed its bounded H1 read-only embedding-inventory scope; destructive H2 reindexing remains separate. Gateway-first/direct-local audio decision plumbing exists in `scripts/lib/speech_routes.py` and is invoked by the Open WebUI and Paseo generators. [Issue #451](https://github.com/randytarampi/dotfiles/issues/451) remains open for the exact enablement/default, gateway-error precedence, qualified fallback and owner-host consumer acceptance; source plumbing alone is not delivered operational behaviour. Historical research, the alternatives study, the 0.11.4 pilot receipts and the detailed acceptance ledger remain in the [immutable 2026-12-26 snapshot](https://github.com/randytarampi/dotfiles/blob/5d1b5e62278d33762adc7cb9a8dd607a5deab4ab/docs/chat-frontend.md); that snapshot is evidence, not current instructions.
 
 ## Scope and adopted shape
 
@@ -118,7 +118,7 @@ The service environment files (`service.env`, `terminal.env`, `litellm/…/servi
 
 Local models are discovered live through each connection's native model-list mechanism (Ollama native API; `/v1/models` for OpenAI-protocol connections); there is no checked-in chat catalogue. Admin pin/hide/order preferences are persisted Open WebUI state. Run `make deploy` to recompute desired state and reconcile managed connections; an ordinary service restart reloads database state and does not reconcile. The existing `check-model-drift` gate continues to cover OpenCode catalogues only; OpenCode tier presets remain independent.
 
-Update pinned Open WebUI releases deliberately: change `DOTFILES_OPENWEBUI_VERSION` (default `0.14.0` in `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl`). Rehearse before deployment and check release notes for security fixes first. Since 0.12.0 the deploy template stops the service and backs up `webui.db` (+ WAL/SHM) automatically whenever the pinned version changes, before the upgrade runs. SQLite data is not always backward-compatible: the first boot of a newer release migrates the database irreversibly, so rollback means restoring a pre-upgrade backup from the data directory.
+Update pinned Open WebUI releases deliberately: change `DOTFILES_OPENWEBUI_VERSION` (default `0.14.3` in `.chezmoiscripts/run_onchange_30-openwebui.sh.tmpl`). Rehearse before deployment and check release notes for security fixes first. Since 0.12.0 the deploy template stops the service and backs up `webui.db` (+ WAL/SHM) automatically whenever the pinned version changes, before the upgrade runs. SQLite data is not always backward-compatible: the first boot of a newer release migrates the database irreversibly, so rollback means restoring a pre-upgrade backup from the data directory.
 
 ### Audio settings bundle
 
@@ -178,8 +178,8 @@ Before the live write, the reconciler records a private `pending_route` marker; 
 
 | Product | Pin | Deployment |
 |---|---|---|
-| Open WebUI | 0.14.0 | Existing gated venv, loopback service and chat Caddy site |
-| Open Terminal | 0.17.20 | Existing independent macOS gate |
+| Open WebUI | 0.14.3 | Existing gated venv, loopback service and chat Caddy site |
+| Open Terminal | 0.19.4 | Existing independent macOS gate |
 | Open WebUI Computer (cptr) | 0.9.21 | Existing independent macOS gate; full host access |
 | Tether | 0.1.16 recommended | **User-owned external computer**; not installed, configured or started on this host |
 | Open WebUI Terminals | 0.4.3 candidate | Not installed; 0.3.x-to-0.4.x requires manual migration |
@@ -215,7 +215,7 @@ For rollback, **stop WebUI**, restore the pre-upgrade SQLite database with match
 | Core reconciliation | Delivered and readback-verified in R6 (2026-10-20/21): gateway-mode baseline and post-restart reconciles clean; health reached on attempt 3, consistent with the documented LiteLLM boot delay. |
 | Gateway consumer outcomes | Consumer-verified in R6: STT returned a valid shape; TTS returned `audio/mpeg` (~11.9 KB); upload → processing → retrieval found the marker. Outcomes survived restart. |
 | Revoked-key recovery | Consumer-verified in R6: missing LiteLLM key failed closed with “LiteLLM key file is unavailable”; nothing was written and ownership was preserved. Restoring the key and reconciling recovered service. |
-| Installed 0.14.0 | Owner-reported host deployment on 13 December 2026; this dates the observation, not the initial upgrade. No current host-health claim without readback. |
+| Installed 0.14.3 | Upgraded from 0.14.0 on 28 December 2026 through the gated deploy script: pre-upgrade `webui.db` backup written (`webui.db.bak-20261228-123557-pre-upgrade-0.14.0`), `open-webui` 0.14.3 and `open-terminal` 0.19.4 installed, all three LaunchAgents running and `/health` answering `200` after the restart. Chat/TTS/STT outcomes were not re-probed and no device pairing was exercised. |
 | 0.11.4 pilot | Historical; live API envelopes, prefix-id repair and the bootout/bootstrap retry were validated then. Revalidate API behavior when changing the pin. |
 | Embedding H1 | Closed bounded inventory; unknown collection representation and no authoritative per-collection interface remain explicit limits. H2 reset/reindex is not run. |
 | Secret sweep / repeated UNKNOWN | Limitation: redaction is enforced at writer level, not swept across every state file, backup and diagnostic surface; UNKNOWN preserves last-known-good by default rather than an explicitly tested policy. |
@@ -227,7 +227,7 @@ The full acceptance ledger, quality-lint register and implementation record live
 - Update this guide for architecture changes; keep `docs-drift` green (link from `AGENTS.md`/`README.md`).
 - New gates → `.env.example` + [orchestration.md](orchestration.md).
 - New Caddy route → [caddy.md](caddy.md) + `scripts/configure-caddy.py`.
-- Upstream locale-title fix landed before 0.13.0 and the pinned 0.14.0 includes it. The `DEFAULT_LOCALE` mapping remains the deploy-time behavior; this is no longer a pending upgrade watch item.
+- Upstream locale-title fix landed before 0.13.0 and the pinned 0.14.3 includes it. The `DEFAULT_LOCALE` mapping remains the deploy-time behavior; this is no longer a pending upgrade watch item.
 
 ## Non-goals
 
