@@ -53,6 +53,7 @@ TRUSTED_KEYS = frozenset(
         "lane_qualified",
         "ci_enforced",
         "early_code_approval",
+        "decision_relevant_evidence_complete",
         "required_checks",
     }
 )
@@ -162,11 +163,24 @@ def parse_model_result(raw: str) -> dict[str, Any]:
         raise EnvelopeError("coverage.complete must be Boolean")
     if coverage["complete"] and coverage["limits"]:
         raise EnvelopeError("complete coverage cannot declare coverage limits")
-    for field in (coverage["limits"], result["limits"]):
-        if not isinstance(field, list) or len(field) > 30:
-            raise EnvelopeError("coverage limits are invalid")
-        for item in field:
-            _text(item, "limit", limit=1000)
+    coverage_limits = coverage["limits"]
+    if not isinstance(coverage_limits, list) or len(coverage_limits) > 30:
+        raise EnvelopeError("coverage limits are invalid")
+    for item in coverage_limits:
+        _text(item, "limit", limit=1000)
+    # Top-level limits are structured disclosures. Free-text body/limit
+    # contradictions still require independent interpretation; the typed
+    # decision_relevant flag plus the adapter-owned snapshot flag are the
+    # admission inputs, never a claim that schema proves semantics.
+    limits = result["limits"]
+    if not isinstance(limits, list) or len(limits) > 30:
+        raise EnvelopeError("limits are invalid")
+    for item in limits:
+        if not isinstance(item, dict) or set(item) != {"text", "decision_relevant"}:
+            raise EnvelopeError("limit must declare text and decision_relevant")
+        _text(item["text"], "limit", limit=1000)
+        if type(item["decision_relevant"]) is not bool:
+            raise EnvelopeError("limit decision_relevant must be Boolean")
 
     body = _text(result["body"], "review body", minimum=30, limit=MAX_BODY_BYTES)
     if MARKER.search(body):
@@ -277,6 +291,7 @@ def _snapshot(trusted: dict[str, Any]) -> None:
         "lane_qualified",
         "ci_enforced",
         "early_code_approval",
+        "decision_relevant_evidence_complete",
     ):
         if type(trusted.get(key)) is not bool:
             raise EnvelopeError("invalid trusted Boolean " + key)
@@ -328,6 +343,18 @@ def admit(
         or not result["coverage"]["complete"]
     ):
         return {"event": "COMMENT", "reason": "partial review", "result": result}
+    if not trusted["decision_relevant_evidence_complete"]:
+        return {
+            "event": "COMMENT",
+            "reason": "decision-relevant evidence incomplete",
+            "result": result,
+        }
+    if any(item["decision_relevant"] for item in result["limits"]):
+        return {
+            "event": "COMMENT",
+            "reason": "decision-relevant limitation declared",
+            "result": result,
+        }
     if not trusted["lane_qualified"] or not trusted["author_eligible"]:
         return {"event": "COMMENT", "reason": "reviewer not eligible", "result": result}
     if "engineering" not in result["facets"]:
