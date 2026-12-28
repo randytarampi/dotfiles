@@ -1,0 +1,49 @@
+name: review-qualification-publisher
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event.pull_request.base.ref == 'review-qualification/target-main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deterministic App publisher (sandbox, no model inference)
+        env:
+          APP_CLIENT_ID: ${{ vars.WOOFDY_GITHUB_APP_CLIENT_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.WOOFDY_GITHUB_APP_PRIVATE_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW_EVENT: ${{ vars.REVIEW_QUALIFICATION_EVENT || 'APPROVE' }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APP_CLIENT_ID" ] || [ -z "$APP_PRIVATE_KEY" ]; then
+            echo "::error::WOOFDY App credentials unavailable"; exit 1
+          fi
+          umask 077
+          printf '%s' "$APP_PRIVATE_KEY" > "$RUNNER_TEMP/app.pem"
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+          now=$(date +%s); exp=$((now+540))
+          payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' "$now" "$exp" "$APP_CLIENT_ID" | b64url)
+          unsigned="$header.$payload"
+          signature=$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign "$RUNNER_TEMP/app.pem" | b64url)
+          jwt="$unsigned.$signature"
+          curl -sS -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" "https://api.github.com/app" -o "$RUNNER_TEMP/app.json"
+          echo "app:"; jq '{slug,id,permissions}' "$RUNNER_TEMP/app.json"
+          curl -sS -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/installation" -o "$RUNNER_TEMP/inst.json"
+          echo "installation:"; jq '{id,app_slug,app_id,permissions,repository_selection}' "$RUNNER_TEMP/inst.json"
+          iid=$(jq -r .id "$RUNNER_TEMP/inst.json")
+          curl -sS -X POST -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" "https://api.github.com/app/installations/$iid/access_tokens" -o "$RUNNER_TEMP/tok.json"
+          tok=$(jq -r .token "$RUNNER_TEMP/tok.json")
+          echo "review_event=$REVIEW_EVENT pr=$PR_NUMBER head=$HEAD_SHA"
+          payload_json=$(jq -n --arg h "$HEAD_SHA" --arg e "$REVIEW_EVENT" '{commit_id:$h,event:$e,body:"Sandbox Phase A deterministic App review (no model inference)."}')
+          code=$(curl -sS -o "$RUNNER_TEMP/review.json" -w '%{http_code}' -X POST -H "Authorization: token $tok" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/pulls/$PR_NUMBER/reviews" -d "$payload_json")
+          echo "review_status=$code"
+          jq '{id,state,user:.user.login,commit_id}' "$RUNNER_TEMP/review.json" 2>/dev/null || head -c 400 "$RUNNER_TEMP/review.json"
+          rm -f "$RUNNER_TEMP/app.pem" "$RUNNER_TEMP/tok.json"
