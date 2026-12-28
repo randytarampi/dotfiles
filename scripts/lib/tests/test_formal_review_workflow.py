@@ -75,11 +75,15 @@ def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
     dispatch = load(DISPATCH_PATH)
     assert list(triggers(dispatch)) == ["workflow_dispatch"]
     job = dispatch["jobs"]["formal_review"]
-    assert job["uses"] == "./.github/workflows/agentic-review.yml"
+    assert (
+        job["uses"] == "randytarampi/dotfiles/.github/workflows/agentic-review.yml@main"
+    )
     assert job["with"]["formal_review"] is True
     assert "pr_number" in job["with"]
     assert "trusted_ref" in job["with"]
-    assert job["secrets"] == "inherit"
+    assert "OPENCODE_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
+    assert "JUNIE_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
+    assert "GEMINI_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
     assert "completeness_adjudicated" in str(
         triggers(dispatch)["workflow_dispatch"]["inputs"]
     )
