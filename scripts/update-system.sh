@@ -29,7 +29,7 @@ if [[ "${DOTFILES_RUN_UPDATE_SYSTEM_SETUP:-0}" != "1" ]]; then
 fi
 
 if [[ "$COMMON_DRY_RUN" == "1" ]]; then
-  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, Paseo daemon, Plannotator, Paseo plugin updates, gated Paseo plugin reconcile, uv tools, pipx tools, gated uvx MCP cache warm, pi, opencode, skills, junie, ollama models, omlx models"
+  info "[DRY RUN] Would update: brew (macOS), apt/dnf/pacman (Linux), winget (Windows), npm globals, Paseo daemon, Plannotator, Paseo plugin updates, gated Paseo plugin reconcile, uv tools, pipx tools, gated uvx MCP cache warm, ungated Paseo plugin check, pi, opencode, skills, junie, ollama models, omlx models"
   exit 0
 fi
 
@@ -138,15 +138,33 @@ else
 fi
 
 # shellcheck disable=SC2329
-repair_paseo_agent_node_paths() {
-  # Paseo persists each agent's MCP launch command when the agent is created;
-  # the shared-browser plugin records the daemon's own Node binary, which on
-  # macOS is a versioned Homebrew Cellar path. Once `brew upgrade node` removes
-  # that Cellar directory, every persisted agent fails to spawn its MCP servers
-  # and the UI reports "Provider 'opencode' is not available" (recorded
-  # 2026-12-28: 26.15.1_2 → 26.15.1_3). Rewrite only dead Cellar command paths,
-  # only to the stable `opt` symlink that survives upgrades. No plugin, agent,
-  # session or history is removed.
+paseo_daemon_running() {
+  # configure-paseo-daemon.py exits 0 for a deliberately stopped daemon, so a
+  # stateful lane needs positive evidence that a daemon is actually serving.
+  python3 - <<'PY'
+import json
+import subprocess
+
+try:
+    result = subprocess.run(
+        ["paseo", "status", "--json"], capture_output=True, text=True, timeout=20
+    )
+    status = json.loads(result.stdout or "{}") if result.returncode == 0 else {}
+except (OSError, subprocess.SubprocessError, ValueError):
+    raise SystemExit(1)
+raise SystemExit(0 if status.get("localDaemon") == "running" else 1)
+PY
+}
+
+# shellcheck disable=SC2329
+paseo_stale_agent_paths() {
+  # Read-only. Paseo stores each agent's MCP launch command at creation time,
+  # and the shared-browser plugin records the daemon's own Node binary, which
+  # on macOS is a versioned Homebrew Cellar path. Report records that still
+  # point at a Cellar binary that no longer exists. Repairing them is an
+  # offline, owner-run procedure (docs/paseo.md): a live daemon keeps its own
+  # copy and snapshots streaming agents, so an in-place rewrite is lost or
+  # races the daemon.
   local agents_dir="${PASEO_HOME:-$HOME/.paseo}/agents"
   [[ -d "$agents_dir" ]] || return 0
   python3 - "$agents_dir" <<'PY'
@@ -157,37 +175,25 @@ import sys
 
 AGENTS = sys.argv[1]
 CELLAR = re.compile(
-    r"^(?P<prefix>.*)/Cellar/(?P<formula>[^/]+)/[^/]+/(?P<rest>.+)$"
+    r"^(?:/opt/homebrew|/usr/local|/home/linuxbrew/\.linuxbrew)"
+    r"/Cellar/(?P<formula>[^/]+)/[^/]+/(?P<rest>.+)$"
 )
-rewritten = []
+
+
+def commands(entry):
+    """Yield (server, command) from the two persisted MCP locations only."""
+    containers = (entry, (entry.get("persistence") or {}).get("metadata") or {})
+    for container in containers:
+        servers = (container or {}).get("mcpServers")
+        if not isinstance(servers, dict):
+            continue
+        for name, server in servers.items():
+            if isinstance(server, dict) and isinstance(server.get("command"), str):
+                yield name, server["command"]
+
+
+stale = []
 unreadable = 0
-
-
-def repair(node):
-    """Return True when a dead Cellar command path was replaced."""
-    changed = False
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == "command" and isinstance(value, str) and not os.path.exists(value):
-                match = CELLAR.match(value)
-                if match:
-                    stable = os.path.join(
-                        match.group("prefix"),
-                        "opt",
-                        match.group("formula"),
-                        match.group("rest"),
-                    )
-                    if os.path.exists(stable):
-                        node[key] = stable
-                        changed = True
-                        continue
-            changed = repair(value) or changed
-    elif isinstance(node, list):
-        for item in node:
-            changed = repair(item) or changed
-    return changed
-
-
 for directory, _, files in os.walk(AGENTS):
     for name in files:
         if not name.endswith(".json"):
@@ -199,18 +205,15 @@ for directory, _, files in os.walk(AGENTS):
         except (OSError, ValueError):
             unreadable += 1
             continue
-        if not repair(document):
-            continue
-        try:
-            with open(path, "w") as handle:
-                json.dump(document, handle, indent=2)
-                handle.write("\n")
-            rewritten.append(os.path.basename(path))
-        except OSError:
-            unreadable += 1
+        for server, command in commands(document):
+            if CELLAR.match(command) and not os.path.exists(command):
+                stale.append(f"{os.path.basename(path)}:{server}")
 
-if rewritten:
-    print(f"Repaired stale Node paths in {len(rewritten)} Paseo agent record(s)")
+if stale:
+    print(
+        f"{len(stale)} Paseo agent record(s) pin a removed Homebrew Node path; "
+        "repair offline before the next daemon start (docs/paseo.md)"
+    )
 if unreadable:
     print(f"{unreadable} Paseo agent record(s) unreadable", file=sys.stderr)
 sys.exit(1 if unreadable else 0)
@@ -230,6 +233,7 @@ if command -v paseo >/dev/null 2>&1; then
       run_update "Paseo daemon" python3 "$SCRIPT_DIR/configure-paseo-daemon.py" --apply
     else
       warn "Paseo daemon needs attention (drift or UNKNOWN); inspect with make paseo-daemon-check before restarting"
+      warnings=$((warnings + 1))
       warned_lanes+=("Paseo daemon")
     fi
   fi
@@ -237,44 +241,49 @@ else
   skipped_lanes+=("Paseo daemon")
 fi
 
-# Plugin updates are non-destructive: `paseo plugin update` refreshes only
-# already-installed plugins and never installs, removes, enables or disables
-# one, so it needs no consent gate. The gate covers reconciliation, which is
-# what introduces previously absent plugin code that then runs unsandboxed in
-# the daemon.
+# `paseo plugin update` prepares and builds a candidate revision before it
+# checks whether that plugin is enabled (Paseo 0.22.4, server plugins/index.js),
+# so even a disabled plugin can execute new unsandboxed build code. Routine
+# passes therefore run only the read-only `--check`; applying updates stays
+# behind DOTFILES_RUN_PASEO_PLUGINS_SETUP.
 if command -v paseo >/dev/null 2>&1; then
-  # A failed daemon refresh or UNKNOWN Node identity leaves native plugin
-  # operations unsafe even when their independent gate is enabled.
   if ! python3 "$SCRIPT_DIR/configure-paseo-daemon.py" >/dev/null 2>&1; then
     warn "Paseo daemon drift or unknown identity; skipping plugin changes"
+    warnings=$((warnings + 1))
     warned_lanes+=("Paseo plugins (daemon not current)")
-    skipped_lanes+=("Paseo plugin updates" "Paseo plugins")
+    skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
+  elif ! paseo_daemon_running; then
+    warn "Paseo daemon not running; skipping plugin operations"
+    skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
   else
-    if repairs="$(repair_paseo_agent_node_paths 2>&1)"; then
-      if [[ -n "$repairs" ]]; then
-        info "$repairs"
-        ran_lanes+=("Paseo agent path repair")
+    run_update "Paseo plugin check" paseo plugin update --all --check
+    if stale_paths="$(paseo_stale_agent_paths 2>&1)"; then
+      if [[ -n "$stale_paths" ]]; then
+        warn "$stale_paths"
+        warnings=$((warnings + 1))
+        warned_lanes+=("Paseo agent paths")
       fi
     else
-      warn "Paseo agent records: ${repairs:-repair failed}"
+      warn "Paseo agent record scan failed: ${stale_paths:-unreadable record}"
       warnings=$((warnings + 1))
-      warned_lanes+=("Paseo agent node paths")
+      warned_lanes+=("Paseo agent paths")
     fi
-    run_update "Paseo plugin updates" paseo plugin update --all --yes
     if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]]; then
       if python3 "$SCRIPT_DIR/install-paseo-plugins.py" --apply; then
         ran_lanes+=("Paseo plugins")
+        run_update "Paseo plugin updates" paseo plugin update --all --yes
       else
         failures=$((failures + 1))
         failed_lanes+=("Paseo plugins")
         warn "Paseo plugin reconciliation failed"
+        skipped_lanes+=("Paseo plugin updates")
       fi
     else
       skipped_lanes+=("Paseo plugins")
     fi
   fi
 else
-  skipped_lanes+=("Paseo plugin updates" "Paseo plugins")
+  skipped_lanes+=("Paseo plugin check" "Paseo plugin updates" "Paseo plugins")
 fi
 
 if [[ "${DOTFILES_RUN_PLANNOTATOR_SETUP:-0}" == "1" ]]; then
@@ -291,64 +300,70 @@ fi
 
 # shellcheck disable=SC2329
 warm_uvx_mcp_caches() {
-  # A pinned `uvx` MCP resolves its whole dependency graph from the uv cache
-  # when its client starts it with UV_OFFLINE=1. Interpreter drift then breaks
-  # it with no visible cause: uvx picks a newer Python, no compatible wheel is
-  # cached, and offline resolution fails (recorded 2026-12-28: the cache held
-  # only cp312 asyncpg wheels while uvx resolved 3.13, so basic-memory could not
-  # start in any agent). Re-resolving with the network enabled keeps the cache
-  # valid for whichever interpreter uvx picks now. The probe runs the tool's
-  # `--version`, never its server subcommand.
-  local configs="$SCRIPT_DIR/../configs/mcp"
-  [[ -d "$configs" ]] || return 0
+  # Only the audited Basic Memory shape is probed: `uvx --prerelease=allow
+  # --from basic-memory==<x.y.z> basic-memory mcp`. Any other argv is an error
+  # rather than a guess, so a mis-parsed token cannot report a warm cache. The
+  # entry's declared environment is preserved except UV_OFFLINE, which is
+  # removed for this one resolution; the probe runs `<binary> --version` and
+  # requires the tool's own version line, so `uvx`'s own output cannot pass.
+  local entry="$SCRIPT_DIR/../configs/mcp/basic-memory.json"
+  [[ -f "$entry" ]] || return 0
   command -v uvx >/dev/null 2>&1 || return 0
-  python3 - "$configs" <<'PY'
-import glob
+  python3 - "$entry" <<'PY'
 import json
 import os
+import re
 import subprocess
 import sys
 
-CONFIGS = sys.argv[1]
-warm, failed = [], []
-for path in sorted(glob.glob(os.path.join(CONFIGS, "*.json"))):
-    try:
-        with open(path) as handle:
-            document = json.load(handle)
-    except (OSError, ValueError):
-        continue
-    if not isinstance(document, dict) or document.get("command") != "uvx":
-        continue
-    args = [str(item) for item in document.get("args") or []]
-    if "--from" not in args:
-        continue
-    boundary = args.index("--from") + 2
-    if boundary >= len(args):
-        continue
-    spec, binary = args[args.index("--from") + 1], args[boundary]
-    env = dict(os.environ)
-    env.pop("UV_OFFLINE", None)
-    probe = ["uvx", *args[:boundary], binary, "--version"]
-    try:
-        result = subprocess.run(
-            probe, env=env, capture_output=True, text=True, timeout=300, check=False
-        )
-    except (OSError, subprocess.SubprocessError):
-        failed.append(spec)
-        continue
-    if result.returncode:
-        failed.append(spec)
-    else:
-        warm.append(spec)
+SHAPE = re.compile(r"basic-memory==[0-9]+\.[0-9]+\.[0-9]+", re.ASCII)
+try:
+    entry = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    print("Basic Memory MCP entry is unreadable", file=sys.stderr)
+    raise SystemExit(1)
 
-if warm:
-    print("uvx MCP cache warmed: " + ", ".join(warm))
-if failed:
+args = [str(argument) for argument in entry.get("args") or []]
+if (
+    entry.get("command") != "uvx"
+    or args[:2] != ["--prerelease=allow", "--from"]
+    or len(args) != 5
+    or args[4] != "mcp"
+    or not SHAPE.fullmatch(args[2])
+):
     print(
-        "uvx MCP probe failed (offline start will fail): " + ", ".join(failed),
+        "Basic Memory MCP argv is not the audited uvx shape; refusing to guess",
         file=sys.stderr,
     )
-sys.exit(1 if failed else 0)
+    raise SystemExit(1)
+
+spec, binary = args[2], args[3]
+env = dict(os.environ)
+env.pop("UV_OFFLINE", None)
+env.update({key: str(value) for key, value in (entry.get("env") or {}).items()})
+env.pop("UV_OFFLINE", None)
+try:
+    result = subprocess.run(
+        ["uvx", "--prerelease=allow", "--from", spec, binary, "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=240,
+        check=False,
+    )
+except (OSError, subprocess.SubprocessError):
+    print(f"Basic Memory probe could not run ({spec})", file=sys.stderr)
+    raise SystemExit(1)
+
+output = (result.stdout + result.stderr).strip()
+version = spec.split("==", 1)[1]
+if result.returncode or "Basic Memory version" not in output or version not in output:
+    print(
+        f"Basic Memory probe failed ({spec}); offline start will fail",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+print(f"uvx MCP cache warmed: {spec}")
 PY
 }
 

@@ -127,16 +127,21 @@ NVMSH
 @test "opencode lane fails closed when the managed install cannot be proved" {
   setup_managed_opencode
   rm -f "$HOME/.opencode/bin/opencode"
-  rm -f "$BATS_TEST_TMPDIR/stubbin/opencode"
-  # No PATH binary at all + broken channel stub (curl emits nothing) ->
-  # the installer must fail closed and the upgrade must never run.
+  # A PATH binary that cannot answer --version (rather than no binary) keeps the
+  # fixture hermetic: the installer must fail closed and never run the upgrade,
+  # and nothing falls through to a real opencode on the developer host.
+  printf '#!/bin/sh\nexit 1\n' >"$BATS_TEST_TMPDIR/stubbin/opencode"
+  chmod +x "$BATS_TEST_TMPDIR/stubbin/opencode"
   run env DOTFILES_RUN_UPDATE_SYSTEM_SETUP=1 DOTFILES_RUN_OPENCODE_TOOLS_SETUP=1 \
     PATH="$BATS_TEST_TMPDIR/stubbin:$HOME/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" \
     bash "$REPO_ROOT/scripts/update-system.sh"
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"opencode install/verify"* ]]
-  ! grep -q "PATHV1 upgrade" "$BATS_TEST_TMPDIR/calls" || true
+  if grep -q "PATHV1 upgrade" "$BATS_TEST_TMPDIR/calls"; then
+    printf 'unexpected PATH v1 upgrade\n' >&2
+    return 1
+  fi
   ! grep -q "MANAGED upgrade" "$BATS_TEST_TMPDIR/calls"
 }
 
@@ -176,5 +181,8 @@ SH
 
   [ "$status" -eq 1 ]
   [[ "$output" == *"opencode upgrade"* ]]
-  ! grep -q "PATHV1 upgrade" "$BATS_TEST_TMPDIR/calls"
+  if grep -q "PATHV1 upgrade" "$BATS_TEST_TMPDIR/calls"; then
+    printf 'unexpected PATH v1 upgrade\n' >&2
+    return 1
+  fi
 }

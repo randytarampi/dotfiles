@@ -24,9 +24,13 @@ def test_new_lanes_are_gated_and_invoked():
         'if ! python3 "$SCRIPT_DIR/configure-paseo-daemon.py" >/dev/null 2>&1; then'
         in text
     )
-    # Plugin updates are non-destructive and ungated; reconciliation stays gated.
+    # The read-only check is ungated; applying updates stays behind the gate,
+    # because a candidate build runs before Paseo checks `enabled`.
+    assert 'run_update "Paseo plugin check" paseo plugin update --all --check' in text
     assert 'run_update "Paseo plugin updates" paseo plugin update --all --yes' in text
     assert 'if [[ "${DOTFILES_RUN_PASEO_PLUGINS_SETUP:-0}" == "1" ]]; then' in text
+    assert "paseo_daemon_running" in text
+    assert "paseo_stale_agent_paths" in text
     assert (
         'run_update "skills" python3 "$SCRIPT_DIR/configure-skills.py" --update' in text
     )
@@ -53,7 +57,13 @@ def test_lane_order_follows_prerequisites():
 
 def test_dry_run_lists_the_new_lanes():
     line = next(line for line in content().splitlines() if "DRY RUN" in line)
-    for lane in ("Plannotator", "Paseo plugin updates", "uvx MCP cache", "skills"):
+    for lane in (
+        "Plannotator",
+        "Paseo plugin updates",
+        "Paseo plugin check",
+        "uvx MCP cache",
+        "skills",
+    ):
         assert lane in line
 
 
@@ -88,10 +98,18 @@ def test_plannotator_strict_mode_reports_update_failure(tmp_path):
     assert loose.returncode == 0, loose.stderr
 
 
-def _run_isolated_paseo_lane(reconcile_code, daemon_code=0, gate="1", repair_code=0):
+def _run_isolated_paseo_lane(
+    reconcile_code=0,
+    daemon_code=0,
+    gate="1",
+    running=0,
+    stale=0,
+    update_code=0,
+    scan_code=0,
+):
     """Execute the actual shell lane with inert commands; no host services."""
     text = content()
-    start = text.index("# Plugin updates are non-destructive")
+    start = text.index("# `paseo plugin update` prepares")
     end = text.index('if [[ "' + "$" + '{DOTFILES_RUN_PLANNOTATOR_SETUP:-0}"', start)
     lane = text[start:end]
     harness = (
@@ -114,14 +132,18 @@ python3() {
   esac
   return 0
 }
-paseo() { printf 'PASEO_UPDATE_CALLED\\n'; }
-repair_paseo_agent_node_paths() {
-  if [ "$REPAIR_CODE" != 0 ]; then
-    printf 'repair exploded\\n'
+paseo_daemon_running() { return "$RUNNING"; }
+paseo_stale_agent_paths() {
+  if [ "$SCAN_CODE" != 0 ]; then
+    printf 'scan failed\\n'
     return 1
+  fi
+  if [ "$STALE" = 1 ]; then
+    printf '1 Paseo agent record(s) pin a removed Homebrew Node path; repair offline\\n'
   fi
   return 0
 }
+paseo() { printf 'PASEO %s\\n' "$*"; return "$UPDATE_CODE"; }
 run_update() {
   local lane="$1"
   shift
@@ -135,7 +157,7 @@ run_update() {
 """
         + lane
         + """
-printf 'RESULT failures=%s\\n' "$failures"
+printf 'RESULT failures=%s warnings=%s\\n' "$failures" "$warnings"
 printf 'RESULT skipped=%s\\n' "${skipped_lanes[*]-}"
 printf 'RESULT warned=%s\\n' "${warned_lanes[*]-}"
 """
@@ -147,7 +169,10 @@ printf 'RESULT warned=%s\\n' "${warned_lanes[*]-}"
             "GATE": gate,
             "RECONCILE_CODE": str(reconcile_code),
             "DAEMON_CHECK_CODE": str(daemon_code),
-            "REPAIR_CODE": str(repair_code),
+            "RUNNING": str(running),
+            "STALE": str(stale),
+            "UPDATE_CODE": str(update_code),
+            "SCAN_CODE": str(scan_code),
         },
         capture_output=True,
         text=True,
@@ -155,117 +180,106 @@ printf 'RESULT warned=%s\\n' "${warned_lanes[*]-}"
     )
 
 
-def test_plugin_update_runs_without_the_reconcile_gate():
-    result = _run_isolated_paseo_lane(0, gate="0")
+def test_plugin_check_runs_without_the_reconcile_gate():
+    result = _run_isolated_paseo_lane(gate="0")
     assert result.returncode == 0, result.stderr
-    assert "PASEO_UPDATE_CALLED" in result.stdout
-    assert "RECONCILE_CALLED" not in result.stdout
+    assert "PASEO plugin update --all --check" in result.stdout
+    assert "PASEO plugin update --all --yes" not in result.stdout
     assert "RESULT failures=0" in result.stdout
     assert "RESULT skipped=Paseo plugins" in result.stdout
 
 
-def test_plugin_reconcile_runs_only_with_the_gate():
-    result = _run_isolated_paseo_lane(0, gate="1")
+def test_plugin_update_requires_the_gate_and_runs_after_reconcile():
+    result = _run_isolated_paseo_lane(gate="1")
     assert result.returncode == 0, result.stderr
     assert "RECONCILE_CALLED" in result.stdout
-    assert "RESULT failures=0" in result.stdout
-    assert "RESULT skipped=\n" in result.stdout
+    assert "PASEO plugin update --all --yes" in result.stdout
+    assert result.stdout.index("RECONCILE_CALLED") < result.stdout.index(
+        "PASEO plugin update --all --yes"
+    )
 
 
-def test_reconcile_failure_is_reported_without_blocking_updates():
-    result = _run_isolated_paseo_lane(1, gate="1")
-    assert result.returncode == 0, result.stderr
-    assert "PASEO_UPDATE_CALLED" in result.stdout
+def test_reconcile_failure_reports_without_applying_updates():
+    result = _run_isolated_paseo_lane(reconcile_code=1, gate="1")
+    assert "PASEO plugin update --all --yes" not in result.stdout
     assert "RESULT failures=1" in result.stdout
+    assert "RESULT skipped=Paseo plugin updates" in result.stdout
 
 
-def test_plugin_update_skipped_when_daemon_state_is_unverified():
-    for daemon_code in (1, 2):
-        result = _run_isolated_paseo_lane(0, daemon_code=daemon_code)
-        assert result.returncode == 0, result.stderr
-        assert "PASEO_UPDATE_CALLED" not in result.stdout
-        assert "RESULT skipped=Paseo plugin updates Paseo plugins" in result.stdout
-
-
-def test_agent_node_path_repair_failure_warns_without_blocking_updates():
-    result = _run_isolated_paseo_lane(0, gate="0", repair_code=1)
-    assert result.returncode == 0, result.stderr
-    assert "PASEO_UPDATE_CALLED" in result.stdout
-    assert "RESULT warned=Paseo agent node paths" in result.stdout
-
-
-def test_agent_node_path_repair_rewrites_only_dead_cellar_paths(tmp_path):
-    """The repair rewrites a removed Cellar command path to its stable opt path."""
-    prefix = tmp_path / "brew"
-    dead = prefix / "Cellar" / "node" / "26.15.1_2" / "bin" / "node"
-    stable = prefix / "opt" / "node" / "bin" / "node"
-    stable.parent.mkdir(parents=True)
-    stable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    agents = tmp_path / "paseo" / "agents" / "project"
-    agents.mkdir(parents=True)
-    broken = agents / "stale.json"
-    healthy = agents / "healthy.json"
-    broken.write_text(
-        '{"config": {"mcpServers": {"x": {"command": "%s"}}}}' % dead, encoding="utf-8"
+def test_stateful_lanes_skip_when_daemon_is_not_current():
+    result = _run_isolated_paseo_lane(daemon_code=1)
+    assert "PASEO plugin update" not in result.stdout
+    assert (
+        "RESULT skipped=Paseo plugin check Paseo plugin updates Paseo plugins"
+        in result.stdout
     )
-    healthy.write_text(
-        '{"config": {"mcpServers": {"x": {"command": "%s"}}}}' % stable,
-        encoding="utf-8",
-    )
-    lane = subprocess.run(
-        [
-            "bash",
-            "-c",
-            'eval "$(sed -n \'/^repair_paseo_agent_node_paths()/,/^}/p\' "$1")"; '
-            "repair_paseo_agent_node_paths",
-            "repair",
-            str(SCRIPT),
-        ],
-        env={
-            "PATH": "/usr/bin:/bin",
-            "PASEO_HOME": str(tmp_path / "paseo"),
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert lane.returncode == 0, lane.stderr
-    assert "Repaired stale Node paths in 1 Paseo agent record(s)" in lane.stdout
-    rewritten = broken.read_text(encoding="utf-8")
-    assert str(dead) not in rewritten
-    assert str(stable) in rewritten
-    assert healthy.read_text(encoding="utf-8") == (
-        '{"config": {"mcpServers": {"x": {"command": "%s"}}}}' % stable
+    assert "failures=0 warnings=1" in result.stdout
+
+
+def test_stateful_lanes_skip_when_daemon_is_stopped():
+    result = _run_isolated_paseo_lane(running=1)
+    assert "PASEO plugin update" not in result.stdout
+    assert (
+        "RESULT skipped=Paseo plugin check Paseo plugin updates Paseo plugins"
+        in result.stdout
     )
 
 
-def _run_uvx_cache_lane(tmp_path, uvx_exit, gate="1"):
-    """Execute the real uvx cache lane against a temporary config tree."""
+def test_stale_agent_paths_are_reported_as_a_warning():
+    result = _run_isolated_paseo_lane(stale=1, gate="0")
+    assert "PASEO plugin update --all --check" in result.stdout
+    assert "RESULT warned=Paseo agent paths" in result.stdout
+    assert "failures=0 warnings=1" in result.stdout
+
+
+def test_agent_record_scan_failure_is_a_warning_not_a_pass():
+    result = _run_isolated_paseo_lane(scan_code=1, gate="0")
+    assert "RESULT warned=Paseo agent paths" in result.stdout
+    assert "RESULT failures=0" in result.stdout
+
+
+def test_agent_record_scan_is_read_only():
+    """The routine updater must never rewrite agent state."""
+    text = content()
+    start = text.index("paseo_stale_agent_paths()")
+    end = text.index("\n}\n", start)
+    body = text[start:end]
+    for writer in ('open(path, "w")', "json.dump(", "os.replace", "shutil.copy"):
+        assert writer not in body
+
+
+def _run_uvx_cache_lane(tmp_path, uvx_exit=0, gate="1", args=None, output=None):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
     (repo / "configs" / "mcp").mkdir(parents=True)
+    entry = {
+        "name": "basic-memory",
+        "type": "command",
+        "command": "uvx",
+        "args": args
+        or [
+            "--prerelease=allow",
+            "--from",
+            "basic-memory==1.1.0",
+            "basic-memory",
+            "mcp",
+        ],
+        "env": {"UV_OFFLINE": "1", "BASIC_MEMORY_NO_PROMOS": "1"},
+    }
     (repo / "configs" / "mcp" / "basic-memory.json").write_text(
-        json.dumps(
-            {
-                "name": "basic-memory",
-                "type": "command",
-                "command": "uvx",
-                "args": [
-                    "--prerelease=allow",
-                    "--from",
-                    "basic-memory==1.0.0",
-                    "basic-memory",
-                    "mcp",
-                ],
-            }
-        ),
-        encoding="utf-8",
+        json.dumps(entry), encoding="utf-8"
     )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
+    calls = tmp_path / "calls"
     uvx = bin_dir / "uvx"
     uvx.write_text(
-        "#!/bin/sh\nprintf 'Basic Memory version: 1.0.0\\n'\nexit %d\n" % uvx_exit,
+        "#!/bin/sh\n"
+        f'printf "%s\\n" "$*" >> "{calls}"\n'
+        f'printf "UV_OFFLINE=%s\\n" "${{UV_OFFLINE:-unset}}" >> "{calls}"\n'
+        f'printf "NO_PROMOS=%s\\n" "${{BASIC_MEMORY_NO_PROMOS:-unset}}" >> "{calls}"\n'
+        'printf "' + (output or "Basic Memory version: 1.1.0\\n") + '"\n'
+        f"exit {uvx_exit}\n",
         encoding="utf-8",
     )
     uvx.chmod(0o755)
@@ -294,7 +308,7 @@ printf 'RESULT skipped=%s\\n' "${skipped_lanes[*]-}"
 printf 'RESULT warned=%s\\n' "${warned_lanes[*]-}"
 """
     )
-    return subprocess.run(
+    result = subprocess.run(
         ["bash", "-c", harness],
         env={
             "PATH": f"{bin_dir}:/usr/bin:/bin",
@@ -305,23 +319,54 @@ printf 'RESULT warned=%s\\n' "${warned_lanes[*]-}"
         text=True,
         check=False,
     )
+    recorded = calls.read_text().splitlines() if calls.exists() else []
+    return result, recorded
 
 
-def test_uvx_mcp_cache_runs_only_with_the_mcp_gate(tmp_path):
-    gated_off = _run_uvx_cache_lane(tmp_path / "off", 0, gate="0")
-    assert "uvx MCP cache warmed" not in gated_off.stdout
-    assert "RESULT skipped=uvx MCP cache" in gated_off.stdout
-
-    warmed = _run_uvx_cache_lane(tmp_path / "on", 0)
-    assert warmed.returncode == 0, warmed.stderr
-    assert "INFO uvx MCP cache warmed: basic-memory==1.0.0" in warmed.stdout
-    assert "RESULT ran=uvx MCP cache" in warmed.stdout
-
-
-def test_uvx_mcp_probe_failure_warns_without_failing_the_run(tmp_path):
-    result = _run_uvx_cache_lane(tmp_path, 1)
+def test_uvx_probe_runs_the_audited_argv_without_uv_offline(tmp_path):
+    result, recorded = _run_uvx_cache_lane(tmp_path / "on")
     assert result.returncode == 0, result.stderr
+    assert recorded[:1] == [
+        "--prerelease=allow --from basic-memory==1.1.0 basic-memory --version"
+    ]
+    assert "UV_OFFLINE=unset" in recorded
+    assert "NO_PROMOS=1" in recorded
+    assert "INFO uvx MCP cache warmed: basic-memory==1.1.0" in result.stdout
+
+
+def test_uvx_probe_does_not_run_when_the_gate_is_off(tmp_path):
+    result, recorded = _run_uvx_cache_lane(tmp_path / "off", gate="0")
+    assert recorded == []
+    assert "RESULT skipped=uvx MCP cache" in result.stdout
+
+
+def test_uvx_probe_refuses_an_unexpected_argv_instead_of_guessing(tmp_path):
+    result, recorded = _run_uvx_cache_lane(
+        tmp_path,
+        args=[
+            "--prerelease=allow",
+            "--from",
+            "basic-memory==1.1.0",
+            "--python=3.13",
+            "basic-memory",
+            "mcp",
+        ],
+    )
+    assert recorded == []
+    assert "not the audited uvx shape" in result.stdout + result.stderr
+    assert "RESULT warned=uvx MCP cache" in result.stdout
+
+
+def test_uvx_probe_rejects_a_version_line_that_is_not_the_tool(tmp_path):
+    result, recorded = _run_uvx_cache_lane(tmp_path, output="uvx 0.14.0\\n")
+    assert recorded  # the probe ran
     assert "offline start will fail" in result.stdout + result.stderr
+    assert "RESULT warned=uvx MCP cache" in result.stdout
+
+
+def test_uvx_probe_failure_warns_without_failing_the_run(tmp_path):
+    result, _ = _run_uvx_cache_lane(tmp_path, uvx_exit=1)
+    assert result.returncode == 0, result.stderr
     assert "RESULT warned=uvx MCP cache" in result.stdout
 
 

@@ -100,7 +100,19 @@ The script preflights edits in a private home and does not automatically install
 
 The daemon keeps the Node binary and Paseo version it launched with. A Homebrew Node upgrade deletes the previous Cellar path, so plugin installs spawn a missing executable; an upgraded CLI leaves the daemon behind the version plugin floors are evaluated against.
 
-Persisted agent records carry the same hazard. An agent created before a Node upgrade pins its MCP launch command to the daemon's then-current Cellar binary (the `shared-browser` plugin registers `process.execPath`), so after `brew upgrade node` that agent cannot spawn its MCP servers and the UI reports `Provider 'opencode' is not available` next to `provider.transport` ECONNREFUSED (recorded 2026-12-28: `26.15.1_2` → `26.15.1_3`). `_dot--update-system` repairs these records before refreshing plugins: it rewrites only a recorded `command` path that no longer exists and only to the stable `opt` symlink (`/opt/homebrew/opt/node/bin/node`), never removing a plugin, agent, session or history. A daemon restart is still required for a running daemon to drop its in-memory copy.
+Persisted agent records carry the same hazard. An agent created before a Node upgrade pins its MCP launch command to the daemon's then-current Cellar binary (the `shared-browser` plugin registers `process.execPath`), so after `brew upgrade node` that agent cannot spawn its MCP servers and the UI reports `Provider 'opencode' is not available` next to `provider.transport` ECONNREFUSED.
+
+`_dot--update-system` only **reports** this condition: `paseo_stale_agent_paths` walks the two persisted locations (`config.mcpServers` and `persistence.metadata.mcpServers`), counts commands under a Homebrew `Cellar` prefix whose target no longer exists, and warns. It never rewrites a record, because a live daemon keeps its own copy and snapshots streaming agents, so an in-place edit is either lost or races a newer write.
+
+### Agent Node paths
+
+Repair is an explicit offline procedure, run only while the daemon is stopped:
+
+1. `paseo daemon stop`, then back up `~/.paseo/agents/` to a private path and record the backup location.
+2. For each reported record, set the affected `command` to the stable symlink (for Homebrew Node, `/opt/homebrew/opt/node/bin/node`), write the JSON to a temporary file in the same directory and rename it over the original so a partial write cannot truncate the record.
+3. Start the daemon and confirm the affected agent resumes and lists commands.
+
+An automated offline repair with backups and an ownership check is a separate, unscoped follow-up; the updater intentionally does not do it.
 
 `make paseo-daemon-check` compares `daemonNode`/`daemonVersion` from `paseo daemon status --json` with the Node executable selected by the CLI and its version (verified via the CLI shebang or status `cliNode`, not a guessed Homebrew prefix). It exits 0 for current, 2 for proven drift, and 1 for UNKNOWN or unreadable status. All check paths are read-only; UNKNOWN never triggers automatic repair.
 

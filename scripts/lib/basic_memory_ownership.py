@@ -8,7 +8,13 @@ the managed defaults, or keep their existing MCP configuration untouched.
 
 import re
 
-_MANAGED_VERSION_PIN = re.compile(r"^basic-memory==\d+\.\d+\.\d+$")
+# Releases this repository has published as the managed pin. A stored entry
+# may migrate only from one of these to a different managed pin; a
+# user-selected version (newer, older or unrelated) still refuses overwrite.
+_MANAGED_PIN_HISTORY = ("1.0.0",)
+_MANAGED_VERSION_PIN = re.compile(
+    r"basic-memory==([0-9]+)\.([0-9]+)\.([0-9]+)", re.ASCII
+)
 
 
 def _command_shape(entry):
@@ -121,36 +127,52 @@ def _managed_transport_upgrade(previous, generated, *, copilot_wildcard_tools=Fa
 
 
 def _managed_pin_upgrade(previous, generated, *, copilot_wildcard_tools=False):
-    """Allow the managed Basic Memory release pin to migrate.
+    """Allow a managed Basic Memory release pin to migrate.
 
-    The registry owns ``--from basic-memory==X.Y.Z``. A managed pin bump changes
-    only that one argument, so it is a registry migration rather than a
-    user-owned divergence. A user-selected vault root, extra flag, different
-    package spec or changed environment value still refuses overwrite.
+    The registry owns ``--from basic-memory==X.Y.Z``. A bump is a registry
+    migration only when the stored pin is a release this repository has
+    published, the generated pin differs, exactly one pin operand exists, and
+    every other argument, the command, the environment and the policy keys are
+    unchanged. A user-selected version — newer, older or unrelated — still
+    refuses overwrite, as does a second pin, an extra flag or a changed env.
     """
     if not isinstance(previous, dict) or not isinstance(generated, dict):
         return False
 
-    def normalised(entry):
-        shape = _comparison_shape(
-            dict(entry), copilot_wildcard_tools=copilot_wildcard_tools
-        )
-        if not any(
-            _MANAGED_VERSION_PIN.match(str(argument)) for argument in shape["args"]
-        ):
-            return None
-        shape["args"] = [
-            (
-                "<managed-version-pin>"
-                if _MANAGED_VERSION_PIN.match(str(argument))
-                else argument
-            )
-            for argument in shape["args"]
+    def parts(shape):
+        arguments = [str(argument) for argument in shape["args"]]
+        pinned = [
+            (index, match)
+            for index, argument in enumerate(arguments)
+            for match in [_MANAGED_VERSION_PIN.fullmatch(argument)]
+            if match
         ]
-        return shape
+        if len(pinned) != 1:
+            return None
+        index, match = pinned[0]
+        version = ".".join(match.groups())
+        rest = {key: value for key, value in shape.items() if key != "args"}
+        return rest, tuple(arguments[:index]), version, tuple(arguments[index + 1 :])
 
-    before = normalised(previous)
-    return before is not None and before == normalised(generated)
+    before = parts(
+        _comparison_shape(dict(previous), copilot_wildcard_tools=copilot_wildcard_tools)
+    )
+    after = parts(
+        _comparison_shape(
+            dict(generated), copilot_wildcard_tools=copilot_wildcard_tools
+        )
+    )
+    if before is None or after is None:
+        return False
+    before_rest, before_head, before_version, before_tail = before
+    after_rest, after_head, after_version, after_tail = after
+    if (
+        before_rest != after_rest
+        or before_head != after_head
+        or before_tail != after_tail
+    ):
+        return False
+    return before_version in _MANAGED_PIN_HISTORY and before_version != after_version
 
 
 def _server_map(document, namespace):
