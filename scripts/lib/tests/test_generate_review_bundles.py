@@ -188,3 +188,13 @@ def test_dry_run_previews_without_writing(generator, tmp_path, monkeypatch):
     assert generator.main() == 0
     assert not (tmp_path / "out.md").exists()
     assert json.loads(manifest.read_text())["assets"]["out.md"] == "old"
+
+
+def test_update_ci_assets_delegates_generated_assets_to_generator():
+    makefile = (Path(__file__).resolve().parents[3] / "Makefile").read_text(
+        encoding="utf-8"
+    )
+    section = makefile.split("update-ci-assets:", 1)[1].split("\n\n", 1)[0]
+    assert "scripts/generate-review-bundles.py --write" in section
+    assert "configs/review/code-review-prompt.md" not in section
+    assert ".github/skills/code-review/SKILL.md" not in section
