@@ -289,6 +289,84 @@ else
   skipped_lanes+=("uv tools")
 fi
 
+# shellcheck disable=SC2329
+warm_uvx_mcp_caches() {
+  # A pinned `uvx` MCP resolves its whole dependency graph from the uv cache
+  # when its client starts it with UV_OFFLINE=1. Interpreter drift then breaks
+  # it with no visible cause: uvx picks a newer Python, no compatible wheel is
+  # cached, and offline resolution fails (recorded 2026-12-28: the cache held
+  # only cp312 asyncpg wheels while uvx resolved 3.13, so basic-memory could not
+  # start in any agent). Re-resolving with the network enabled keeps the cache
+  # valid for whichever interpreter uvx picks now. The probe runs the tool's
+  # `--version`, never its server subcommand.
+  local configs="$SCRIPT_DIR/../configs/mcp"
+  [[ -d "$configs" ]] || return 0
+  command -v uvx >/dev/null 2>&1 || return 0
+  python3 - "$configs" <<'PY'
+import glob
+import json
+import os
+import subprocess
+import sys
+
+CONFIGS = sys.argv[1]
+warm, failed = [], []
+for path in sorted(glob.glob(os.path.join(CONFIGS, "*.json"))):
+    try:
+        with open(path) as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        continue
+    if not isinstance(document, dict) or document.get("command") != "uvx":
+        continue
+    args = [str(item) for item in document.get("args") or []]
+    if "--from" not in args:
+        continue
+    boundary = args.index("--from") + 2
+    if boundary >= len(args):
+        continue
+    spec, binary = args[args.index("--from") + 1], args[boundary]
+    env = dict(os.environ)
+    env.pop("UV_OFFLINE", None)
+    probe = ["uvx", *args[:boundary], binary, "--version"]
+    try:
+        result = subprocess.run(
+            probe, env=env, capture_output=True, text=True, timeout=300, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        failed.append(spec)
+        continue
+    if result.returncode:
+        failed.append(spec)
+    else:
+        warm.append(spec)
+
+if warm:
+    print("uvx MCP cache warmed: " + ", ".join(warm))
+if failed:
+    print(
+        "uvx MCP probe failed (offline start will fail): " + ", ".join(failed),
+        file=sys.stderr,
+    )
+sys.exit(1 if failed else 0)
+PY
+}
+
+if [[ "${DOTFILES_RUN_MCP_SETUP:-0}" == "1" ]]; then
+  if cache_state="$(warm_uvx_mcp_caches 2>&1)"; then
+    if [[ -n "$cache_state" ]]; then
+      info "$cache_state"
+      ran_lanes+=("uvx MCP cache")
+    fi
+  else
+    warn "$cache_state"
+    warnings=$((warnings + 1))
+    warned_lanes+=("uvx MCP cache")
+  fi
+else
+  skipped_lanes+=("uvx MCP cache")
+fi
+
 if command -v pipx >/dev/null 2>&1; then
   run_update "pipx tools" pipx upgrade-all
 else
