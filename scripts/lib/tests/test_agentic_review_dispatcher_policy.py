@@ -123,7 +123,7 @@ def test_authorised_opencode_comment_does_not_trigger_gemini(tmp_path):
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        ("@junie-agent Review dependency @opencode/cli@2.3.0", "junie"),
+        ("@junie-agent Review dependency @opencode/cli@2.6.7", "junie"),
         ("@junie-agent Review docs mentioning @opencode/plugin", "junie"),
         ("@opencode Review this PR", "opencode"),
     ],
