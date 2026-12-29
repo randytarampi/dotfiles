@@ -410,7 +410,7 @@ jobs:
           requested = os.environ.get("REVIEW_INFERENCE_PROVIDER", "free")
           if requested not in ("free", "opencode", "groq", "mistral", "cloudflare", "nvidia-nim"):
               raise SystemExit("Unsupported trusted review inference provider")
-          selected = "opencode/big-pickle"
+          selected = None
 
           def register_runtime_provider(name, model, base_url, credential, label):
               config.setdefault("providers", {})[name] = {
@@ -420,46 +420,44 @@ jobs:
                   "models": {model: {"name": label}},
               }
 
-          # Actions runners connect directly to each provider; no local proxy or
-          # multiprovider router is used.
-          if requested == "cloudflare" or (requested == "free" and os.environ.get("HAS_CLOUDFLARE_KEY") == "true"):
-              account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-              if os.environ.get("HAS_CLOUDFLARE_KEY") == "true" and not re.fullmatch(r"[0-9a-fA-F]{32}", account):
-                  raise SystemExit("Invalid Cloudflare account ID")
-              if os.environ.get("HAS_CLOUDFLARE_KEY") == "true":
+          if requested == "nvidia-nim" and os.environ.get("REVIEW_ALLOW_NVIDIA") != "true":
+              raise SystemExit("NVIDIA NIM review requires explicit development-use approval")
+          if requested == "free":
+              for candidate, available in (
+                  ("opencode", "HAS_OPENCODE_KEY"),
+                  ("mistral", "HAS_MISTRAL_KEY"),
+                  ("cloudflare", "HAS_CLOUDFLARE_KEY"),
+                  ("groq", "HAS_GROQ_KEY"),
+              ):
+                  if os.environ.get(available) == "true":
+                      requested = candidate
+                      break
+              else:
+                  raise SystemExit("No free review provider credential available")
+          if requested == "opencode":
+              if os.environ.get("HAS_OPENCODE_KEY") != "true":
+                  raise SystemExit("Requested OpenCode provider credential unavailable")
+              selected = "opencode/big-pickle"
+          else:
+              if requested == "cloudflare":
+                  if os.environ.get("HAS_CLOUDFLARE_KEY") != "true":
+                      raise SystemExit("Requested Cloudflare provider credential unavailable")
+                  account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+                  if not re.fullmatch(r"[0-9a-fA-F]{32}", account):
+                      raise SystemExit("Invalid Cloudflare account ID")
                   options["cloudflare"] = (
                       "@cf/meta/llama-3.1-8b-instruct-fp8",
                       f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1",
                       "CLOUDFLARE_API_TOKEN",
                       "HAS_CLOUDFLARE_KEY",
                   )
-          if requested == "nvidia-nim" and os.environ.get("REVIEW_ALLOW_NVIDIA") != "true":
-              raise SystemExit("NVIDIA NIM review requires explicit development-use approval")
-          if requested == "free":
-              chosen = "opencode"
-              for candidate in ("opencode", "mistral", "cloudflare", "groq"):
-                  if candidate == "opencode":
-                      if os.environ.get("HAS_OPENCODE_KEY") == "true":
-                          chosen = "opencode"
-                          break
-                  elif candidate in options and os.environ.get(options[candidate][3]) == "true":
-                      chosen = candidate
-                      break
-              requested = chosen
-          if requested == "opencode":
-              if os.environ.get("HAS_OPENCODE_KEY") == "true":
-                  selected = "opencode/big-pickle"
-              else:
-                  print("::notice::OPENCODE_API_KEY unavailable; the default Big Pickle model will fail closed.")
-          elif requested in options:
+              if requested not in options:
+                  raise SystemExit("Unsupported trusted review inference provider")
               model, base, key, available = options[requested]
-              if os.environ.get(available) == "true":
-                  selected = f"{requested}/{model}"
-                  register_runtime_provider(requested, model, base, key, model)
-              else:
-                  print("::notice::Requested provider credential unavailable; using existing Big Pickle model")
-          else:
-              raise SystemExit("Unsupported trusted review inference provider")
+              if os.environ.get(available) != "true":
+                  raise SystemExit("Requested " + requested + " provider credential unavailable")
+              selected = f"{requested}/{model}"
+              register_runtime_provider(requested, model, base, key, model)
           config["model"] = selected
           dest = Path(os.environ["RUNNER_TEMP"]) / "opencode-review-config.json"
           dest.write_text(json.dumps(config) + "\n")
@@ -497,10 +495,10 @@ jobs:
           REVIEWED_HEAD: ${{ steps.verify_head.outputs.sha }}
           BASE_SHA: ${{ steps.verify_head.outputs.base }}
           FORMAL_REVIEW: ${{ inputs.formal_review }}
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          OPENCODE_API_KEY: ${{ steps.review_model.outputs.selected_provider == 'opencode' && secrets.OPENCODE_API_KEY || '' }}
+          GROQ_API_KEY: ${{ steps.review_model.outputs.selected_provider == 'groq' && secrets.GROQ_API_KEY || '' }}
+          MISTRAL_API_KEY: ${{ steps.review_model.outputs.selected_provider == 'mistral' && secrets.MISTRAL_API_KEY || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ steps.review_model.outputs.selected_provider == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN || '' }}
           NVIDIA_NIM_API_KEY: ${{ steps.review_model.outputs.selected_provider == 'nvidia-nim' && inputs.allow_nvidia_review && secrets.NVIDIA_NIM_API_KEY || '' }}
         run: |
           set -euo pipefail

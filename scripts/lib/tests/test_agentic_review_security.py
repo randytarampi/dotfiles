@@ -578,11 +578,10 @@ def test_actions_review_uses_direct_providers_and_junie_formal_branch():
     workflow = read(".github/workflows/agentic-review.yml")
     assert "litellm" not in workflow.lower()
     assert "review-free" not in workflow
-    assert (
-        "Direct connections to each provider" in workflow
-        or "connect directly" in workflow
-    )
-    assert 'for candidate in ("opencode", "mistral", "cloudflare", "groq")' in workflow
+    assert 'description: "Direct provider: free (default selection)' in workflow
+    assert '("opencode", "HAS_OPENCODE_KEY")' in workflow
+    assert '("cloudflare", "HAS_CLOUDFLARE_KEY")' in workflow
+    assert "No free review provider credential available" in workflow
     assert "register_runtime_provider(requested, model, base, key, model)" in workflow
     junie = workflow.split("\n  junie:\n", 1)[1].split("\n  gemini:\n", 1)[0]
     assert "Fetch PR head ref for Junie working branch" in junie
@@ -591,3 +590,165 @@ def test_actions_review_uses_direct_providers_and_junie_formal_branch():
         "base_branch: ${{ inputs.formal_review && steps.pr_head_ref.outputs.head_ref || '' }}"
         in junie
     )
+
+
+def _run_opencode_config_step(tmp_path, overrides):
+    workflow = yaml.safe_load(read(".github/workflows/agentic-review.yml"))
+    step = next(
+        step["run"]
+        for step in workflow["jobs"]["opencode"]["steps"]
+        if step.get("name") == "Configure read-only OpenCode v2 review agent"
+    )
+    trusted = tmp_path / "trusted"
+    config_dir = trusted / "configs" / "opencode" / "ci"
+    config_dir.mkdir(parents=True)
+    (config_dir / "opencode.json").write_text(
+        json.dumps(
+            {
+                "model": "opencode/big-pickle",
+                "providers": {
+                    "opencode": {
+                        "models": {"big-pickle": {"name": "big-pickle"}},
+                        "package": "aisdk:@ai-sdk/openai-compatible",
+                        "settings": {"baseURL": "https://opencode.ai/zen/v1"},
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    genv = tmp_path / "github_env"
+    gout = tmp_path / "github_output"
+    genv.write_text("")
+    gout.write_text("")
+    env = {
+        **os.environ,
+        "TRUSTED_DOTFILES": str(trusted),
+        "RUNNER_TEMP": str(runner),
+        "GITHUB_ENV": str(genv),
+        "GITHUB_OUTPUT": str(gout),
+        "REVIEW_INFERENCE_PROVIDER": "free",
+        "REVIEW_ALLOW_NVIDIA": "false",
+        "HAS_GROQ_KEY": "false",
+        "HAS_MISTRAL_KEY": "false",
+        "HAS_CLOUDFLARE_KEY": "false",
+        "HAS_NVIDIA_NIM_KEY": "false",
+        "HAS_OPENCODE_KEY": "false",
+        "CLOUDFLARE_ACCOUNT_ID": "",
+    }
+    env.update(overrides)
+    result = subprocess.run(
+        ["bash", "-c", step], env=env, text=True, capture_output=True, check=False
+    )
+    config_path = runner / "opencode-review-config.json"
+    config = json.loads(config_path.read_text()) if config_path.exists() else None
+    return result, config, gout.read_text()
+
+
+def test_opencode_direct_provider_selection_is_deterministic_and_fails_closed(tmp_path):
+    failed, config, _ = _run_opencode_config_step(
+        tmp_path / "explicit-groq",
+        {
+            "REVIEW_INFERENCE_PROVIDER": "groq",
+            "HAS_GROQ_KEY": "false",
+            "HAS_OPENCODE_KEY": "true",
+        },
+    )
+    assert failed.returncode != 0
+    assert "groq provider credential unavailable" in failed.stderr
+    assert config is None
+
+    ok, config, output = _run_opencode_config_step(
+        tmp_path / "free-opencode",
+        {
+            "REVIEW_INFERENCE_PROVIDER": "free",
+            "HAS_OPENCODE_KEY": "true",
+            "HAS_MISTRAL_KEY": "true",
+            "HAS_CLOUDFLARE_KEY": "true",
+            "CLOUDFLARE_ACCOUNT_ID": "invalid",
+        },
+    )
+    assert ok.returncode == 0, ok.stderr
+    assert config["model"] == "opencode/big-pickle"
+    assert "selected_provider=opencode" in output
+
+    bad_cf, config, _ = _run_opencode_config_step(
+        tmp_path / "free-cloudflare-invalid",
+        {
+            "REVIEW_INFERENCE_PROVIDER": "free",
+            "HAS_CLOUDFLARE_KEY": "true",
+            "CLOUDFLARE_ACCOUNT_ID": "invalid",
+        },
+    )
+    assert bad_cf.returncode != 0
+    assert "Invalid Cloudflare account ID" in bad_cf.stderr
+    assert config is None
+
+    missing_cf, _, _ = _run_opencode_config_step(
+        tmp_path / "explicit-cloudflare-missing",
+        {"REVIEW_INFERENCE_PROVIDER": "cloudflare"},
+    )
+    assert missing_cf.returncode != 0
+    assert "Cloudflare provider credential unavailable" in missing_cf.stderr
+
+    no_nvidia, _, _ = _run_opencode_config_step(
+        tmp_path / "nvidia-no-approval",
+        {
+            "REVIEW_INFERENCE_PROVIDER": "nvidia-nim",
+            "HAS_NVIDIA_NIM_KEY": "true",
+            "REVIEW_ALLOW_NVIDIA": "false",
+        },
+    )
+    assert no_nvidia.returncode != 0
+    assert "explicit development-use approval" in no_nvidia.stderr
+
+    no_free, _, _ = _run_opencode_config_step(tmp_path / "no-free", {})
+    assert no_free.returncode != 0
+    assert "No free review provider credential available" in no_free.stderr
+
+
+def test_junie_formal_ref_fetch_step_verifies_exact_pr_head(tmp_path):
+    workflow = yaml.safe_load(read(".github/workflows/agentic-review.yml"))
+    step = next(
+        step["run"]
+        for step in workflow["jobs"]["junie"]["steps"]
+        if step.get("name") == "Fetch PR head ref for Junie working branch"
+    )
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    gh = bindir / "gh"
+    gh.write_text("#!/bin/sh\nprintf 'feature/test\n'\n", encoding="utf-8")
+    gh.chmod(0o755)
+    git = bindir / "git"
+    git.write_text(
+        '#!/bin/sh\nprintf "%s\n" "$*" >> "$GIT_LOG"\n'
+        'if [ "$1" = "rev-parse" ]; then printf "%s\n" "$MOCK_HEAD_SHA"; fi\n',
+        encoding="utf-8",
+    )
+    git.chmod(0o755)
+    gout = tmp_path / "out"
+    gout.write_text("")
+    log = tmp_path / "git.log"
+    env = {
+        **os.environ,
+        "PATH": str(bindir) + os.pathsep + os.environ.get("PATH", ""),
+        "GH_TOKEN": "token",
+        "GITHUB_REPOSITORY": "randytarampi/dotfiles",
+        "PR_NUMBER": "520",
+        "HEAD_SHA": "a" * 40,
+        "MOCK_HEAD_SHA": "a" * 40,
+        "GIT_LOG": str(log),
+        "GITHUB_OUTPUT": str(gout),
+    }
+    result = subprocess.run(
+        ["bash", "-c", step], env=env, text=True, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text()
+    assert (
+        "fetch --depth=1 origin refs/pull/520/head:refs/remotes/origin/feature/test"
+        in calls
+    )
+    assert "head_ref=feature/test" in gout.read_text()
