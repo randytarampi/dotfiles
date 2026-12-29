@@ -808,7 +808,7 @@ jobs:
           junie_api_key: ${{ secrets.JUNIE_API_KEY }}
           prompt: ${{ inputs.formal_review && env.CODE_REVIEW_PROMPT || (env.EVENT_PROMPT != '' && env.EVENT_PROMPT || env.CODE_REVIEW_PROMPT) }}
           base_branch: ${{ inputs.formal_review && steps.pr_head_ref.outputs.head_ref || '' }}
-          attach_github_context_to_custom_prompt: "true"
+          attach_github_context_to_custom_prompt: ${{ inputs.formal_review && 'false' || 'true' }}
           silent_mode: "true"
       - name: Save Junie review
         id: junie_review

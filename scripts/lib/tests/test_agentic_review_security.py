@@ -590,6 +590,10 @@ def test_actions_review_uses_direct_providers_and_junie_formal_branch():
         "base_branch: ${{ inputs.formal_review && steps.pr_head_ref.outputs.head_ref || '' }}"
         in junie
     )
+    assert (
+        "attach_github_context_to_custom_prompt: ${{ inputs.formal_review && 'false' || 'true' }}"
+        in junie
+    )
 
 
 def _run_opencode_config_step(tmp_path, overrides):
