@@ -78,26 +78,16 @@ def _assert_registered(config, provider, model, base_url, credential):
     assert model in modern["models"]
 
 
-def test_default_free_pool_registers_only_v2_provider(tmp_path):
+def test_default_free_selection_uses_direct_opencode_without_router(tmp_path):
     result, config, outputs, proxy = _generate(
         tmp_path, "free", HAS_MISTRAL_KEY="true", HAS_OPENCODE_KEY="true"
     )
     assert result.returncode == 0, result.stderr
-    assert outputs["selected_provider"] == "review-free"
-    assert outputs["model"] == "review-free/review-free"
-    _assert_registered(
-        config,
-        "review-free",
-        "review-free",
-        "http://127.0.0.1:4907/v1",
-        "REVIEW_LITELLM_KEY",
-    )
-    assert [item["litellm_params"]["order"] for item in proxy["model_list"]] == [1, 2]
-    assert {item["model_name"] for item in proxy["model_list"]} == {"review-free"}
-    assert all(
-        item["litellm_params"]["api_key"].startswith("os.environ/")
-        for item in proxy["model_list"]
-    )
+    assert outputs["selected_provider"] == "opencode"
+    assert outputs["model"] == "opencode/big-pickle"
+    assert proxy is None
+    assert "review-free" not in config.get("providers", {})
+    assert config["model"] == "opencode/big-pickle"
     assert config["mcp"] == {}
     assert config["plugins"] == []
     assert config["default_agent"] == "review"
@@ -154,12 +144,11 @@ def test_only_one_free_provider_uses_direct_route(tmp_path):
     assert proxy is None
 
 
-def test_no_keys_preserves_builtin_opencode_route(tmp_path):
-    result, config, outputs, proxy = _generate(tmp_path, "free")
-    assert result.returncode == 0, result.stderr
-    assert outputs["model"] == "opencode/big-pickle"
-    assert "review-free" not in config.get("providers", {})
-    assert proxy is None
+def test_no_keys_fails_closed_without_direct_provider_credentials(tmp_path):
+    result, config, _outputs, proxy = _generate(tmp_path, "free")
+    assert result.returncode != 0
+    assert "No free review provider credential available" in result.stderr
+    assert config is None and proxy is None
 
 
 def test_nvidia_requires_independent_approval(tmp_path):
