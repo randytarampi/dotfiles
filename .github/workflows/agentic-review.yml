@@ -49,7 +49,7 @@ on:
         required: true
         type: string
       inference_provider:
-        description: "Trusted review pool: free (default), opencode, groq, mistral, cloudflare, nvidia-nim"
+        description: "Direct provider: free (default selection), opencode, groq, mistral, cloudflare, nvidia-nim"
         required: false
         type: string
         default: "free"
@@ -303,15 +303,15 @@ jobs:
           # npm's install-script policy can leave @opencode/cli's launcher as a
           # nonfunctional placeholder unless its pinned postinstall is allowed.
           # Permit only this package, never all dependency lifecycle scripts.
-          npm install --global --allow-scripts=@opencode/cli @opencode/cli@2.3.0
+          npm install --global --allow-scripts=@opencode/cli @opencode/cli@2.6.7
           # OpenCode v2 may prefix its reported version with the command name
           # and "v". Check the exact release, not a raw string format.
           installed_version="$(opencode --version)"
           printf 'Installed OpenCode CLI version: %s\n' "${installed_version}"
           case "${installed_version}" in
-            2.3.0|"v2.3.0"|"opencode 2.3.0"|"opencode v2.3.0") ;;
+            2.6.7|"v2.6.7"|"opencode 2.6.7"|"opencode v2.6.7") ;;
             *)
-              echo "Unexpected OpenCode CLI version (expected 2.3.0)" >&2
+              echo "Unexpected OpenCode CLI version (expected 2.6.7)" >&2
               exit 1
               ;;
           esac
@@ -419,23 +419,10 @@ jobs:
                   "settings": {"baseURL": base_url, "apiKey": "{env:" + credential + "}"},
                   "models": {model: {"name": label}},
               }
-          # Include available provider keys without a separate owner-approval
-          # variable. Credential presence is not proof of zero-cost entitlement:
-          # provider billing and quota are governed by each account.
-          # With two or more deployments, LiteLLM owns native rate-limit
-          # retries, cooldowns, and cross-provider failover.
-          free_candidates = []
-          if requested == "free":
-              for name, available in (
-                  ("mistral", "HAS_MISTRAL_KEY"),
-                  ("cloudflare", "HAS_CLOUDFLARE_KEY"),
-                  ("groq", "HAS_GROQ_KEY"),
-              ):
-                  if os.environ.get(available) == "true":
-                      free_candidates.append(name)
-              if not free_candidates:
-                  requested = "opencode"
-          if requested == "cloudflare" or "cloudflare" in free_candidates:
+
+          # Actions runners connect directly to each provider; no local proxy or
+          # multiprovider router is used.
+          if requested == "cloudflare" or (requested == "free" and os.environ.get("HAS_CLOUDFLARE_KEY") == "true"):
               account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
               if os.environ.get("HAS_CLOUDFLARE_KEY") == "true" and not re.fullmatch(r"[0-9a-fA-F]{32}", account):
                   raise SystemExit("Invalid Cloudflare account ID")
@@ -449,62 +436,30 @@ jobs:
           if requested == "nvidia-nim" and os.environ.get("REVIEW_ALLOW_NVIDIA") != "true":
               raise SystemExit("NVIDIA NIM review requires explicit development-use approval")
           if requested == "free":
-              deployments = []
-              for order, name in enumerate(free_candidates, 1):
-                  model, base, key, _ = options[name]
-                  deployments.append({
-                      "model_name": "review-free",
-                      "litellm_params": {
-                          "model": ("nvidia_nim/" if name == "nvidia-nim" else name + "/") + model,
-                          "api_base": base,
-                          "api_key": "os.environ/" + key,
-                          "order": order,
-                      },
-                  })
-              # Big Pickle has an owner-approved free exception. Only add
-              # its OpenAI-compatible transport when its API key exists.
+              chosen = "opencode"
+              for candidate in ("opencode", "mistral", "cloudflare", "groq"):
+                  if candidate == "opencode":
+                      if os.environ.get("HAS_OPENCODE_KEY") == "true":
+                          chosen = "opencode"
+                          break
+                  elif candidate in options and os.environ.get(options[candidate][3]) == "true":
+                      chosen = candidate
+                      break
+              requested = chosen
+          if requested == "opencode":
               if os.environ.get("HAS_OPENCODE_KEY") == "true":
-                  deployments.append({
-                      "model_name": "review-free",
-                      "litellm_params": {
-                          "model": "openai/big-pickle",
-                          "api_base": "https://opencode.ai/zen/v1",
-                          "api_key": "os.environ/OPENCODE_API_KEY",
-                          "order": len(deployments) + 1,
-                      },
-                  })
-              if len(deployments) > 1:
-                  tmp = Path(os.environ["RUNNER_TEMP"])
-                  proxy_config = {
-                      "model_list": deployments,
-                      "router_settings": {
-                          "routing_strategy": "simple-shuffle",
-                          "num_retries": 1,
-                          "allowed_fails": 1,
-                          "cooldown_time": 60,
-                      },
-                      "general_settings": {
-                          "master_key": "os.environ/REVIEW_LITELLM_KEY",
-                      },
-                  }
-                  proxy_path = tmp / "review-free-litellm.json"
-                  proxy_path.write_text(json.dumps(proxy_config) + "\n")
-                  proxy_path.chmod(0o600)
-                  requested = "review-free"
-                  selected = "review-free/review-free"
-                  register_runtime_provider(
-                      "review-free", "review-free", "http://127.0.0.1:4907/v1",
-                      "REVIEW_LITELLM_KEY", "Qualified free review pool",
-                  )
+                  selected = "opencode/big-pickle"
               else:
-                  requested = free_candidates[0]
-          if requested in options:
+                  print("::notice::OPENCODE_API_KEY unavailable; the default Big Pickle model will fail closed.")
+          elif requested in options:
               model, base, key, available = options[requested]
               if os.environ.get(available) == "true":
                   selected = f"{requested}/{model}"
                   register_runtime_provider(requested, model, base, key, model)
               else:
                   print("::notice::Requested provider credential unavailable; using existing Big Pickle model")
+          else:
+              raise SystemExit("Unsupported trusted review inference provider")
           config["model"] = selected
           dest = Path(os.environ["RUNNER_TEMP"]) / "opencode-review-config.json"
           dest.write_text(json.dumps(config) + "\n")
@@ -515,44 +470,6 @@ jobs:
               print(f"selected_provider={requested}", file=output)
           dest.chmod(0o600)
           PY
-      - name: Start runner-local LiteLLM native free pool
-        if: steps.review_model.outputs.selected_provider == 'review-free'
-        env:
-          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-        run: |
-          set -euo pipefail
-          umask 077
-          python3 -m venv "${RUNNER_TEMP}/review-free-venv"
-          "${RUNNER_TEMP}/review-free-venv/bin/python" -m pip install \
-            --disable-pip-version-check "litellm[proxy]==1.102.1"
-          key="$(python3 -c 'import secrets; print("sk-" + secrets.token_urlsafe(36))')"
-          printf '::add-mask::%s\n' "${key}"
-          export REVIEW_LITELLM_KEY="${key}"
-          nohup env -u RUNNER_TRACKING_ID \
-            "${RUNNER_TEMP}/review-free-venv/bin/litellm" \
-            --config "${RUNNER_TEMP}/review-free-litellm.json" \
-            --host 127.0.0.1 --port 4907 \
-            > "${RUNNER_TEMP}/review-free-litellm.log" 2>&1 &
-          printf '%s\n' "$!" > "${RUNNER_TEMP}/review-free-litellm.pid"
-          healthy=false
-          for _ in $(seq 1 45); do
-            if curl --fail --silent --show-error --max-time 2 \
-              -H "Authorization: Bearer ${key}" \
-              "http://127.0.0.1:4907/v1/models" 2>/dev/null |
-              jq -e 'any(.data[]?; .id == "review-free")' >/dev/null 2>&1; then
-              healthy=true
-              break
-            fi
-            sleep 2
-          done
-          if [[ "${healthy}" != true ]]; then
-            echo "Runner-local LiteLLM free pool failed readiness; no paid or unqualified fallback." >&2
-            exit 1
-          fi
-          printf 'REVIEW_LITELLM_KEY=%s\n' "${key}" >> "${GITHUB_ENV}"
       - name: Stage PR diff as untrusted review data
         env:
           GH_TOKEN: ${{ github.token }}
@@ -703,12 +620,6 @@ jobs:
             ${{ runner.temp }}/opencode-formal-meta.json
           if-no-files-found: error
           retention-days: 1
-      - name: Stop runner-local LiteLLM
-        if: always() && steps.review_model.outputs.selected_provider == 'review-free'
-        run: |
-          if [[ -s "${RUNNER_TEMP}/review-free-litellm.pid" ]]; then
-            kill "$(cat "${RUNNER_TEMP}/review-free-litellm.pid")" 2>/dev/null || true
-          fi
 
   opencode_publish:
     needs: [parse, opencode]
@@ -806,6 +717,20 @@ jobs:
           [[ "${base}" =~ ^[0-9a-f]{40}$ ]] || exit 1
           echo "sha=${actual}" >> "$GITHUB_OUTPUT"
           echo "base=${base}" >> "$GITHUB_OUTPUT"
+      - name: Fetch PR head ref for Junie working branch
+        id: pr_head_ref
+        if: ${{ inputs.formal_review }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.verify_head.outputs.sha }}
+        run: |
+          set -euo pipefail
+          head_ref="$(gh api "/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.ref')"
+          [[ -n "${head_ref}" ]]
+          git fetch --depth=1 origin "refs/pull/${PR_NUMBER}/head:refs/remotes/origin/${head_ref}"
+          [[ "$(git rev-parse "refs/remotes/origin/${head_ref}")" == "${HEAD_SHA}" ]]
+          echo "head_ref=${head_ref}" >> "$GITHUB_OUTPUT"
       - name: Stage exact PR diff binding
         id: diff_meta
         if: ${{ inputs.formal_review }}
@@ -884,6 +809,7 @@ jobs:
         with:
           junie_api_key: ${{ secrets.JUNIE_API_KEY }}
           prompt: ${{ inputs.formal_review && env.CODE_REVIEW_PROMPT || (env.EVENT_PROMPT != '' && env.EVENT_PROMPT || env.CODE_REVIEW_PROMPT) }}
+          base_branch: ${{ inputs.formal_review && steps.pr_head_ref.outputs.head_ref || '' }}
           attach_github_context_to_custom_prompt: "true"
           silent_mode: "true"
       - name: Save Junie review

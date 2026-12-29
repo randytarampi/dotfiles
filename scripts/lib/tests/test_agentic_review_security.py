@@ -157,15 +157,16 @@ def test_opencode_v2_labels_comments_and_isolated_app_publication():
     assert "path: review-source" in opencode
     assert "Verify exact PR head" in opencode
     assert (
-        "npm install --global --allow-scripts=@opencode/cli @opencode/cli@2.3.0"
+        "npm install --global --allow-scripts=@opencode/cli @opencode/cli@2.6.7"
         in opencode
     )
     assert "--dangerously-allow-all-scripts" not in opencode
     assert "npm config set allow-scripts" not in opencode
-    # Install before exporting the ephemeral LiteLLM bearer to GITHUB_ENV.
-    assert opencode.index("name: Install pinned OpenCode v2") < opencode.index(
-        "name: Start runner-local LiteLLM native free pool"
-    )
+    # Actions runners use direct provider endpoints; no local LiteLLM proxy.
+    assert "Start runner-local LiteLLM" not in opencode
+    assert "litellm[proxy]" not in opencode
+    assert "review-free-litellm" not in opencode
+    assert "4907" not in opencode
     # Run third-party lifecycle scripts before fetching any untrusted PR files.
     assert opencode.index("name: Install pinned OpenCode v2") < opencode.index(
         "uses: actions/checkout@v7"
@@ -215,15 +216,15 @@ def test_opencode_v2_labels_comments_and_isolated_app_publication():
 @pytest.mark.parametrize(
     ("reported", "npm_exit", "expected_success"),
     [
-        ("2.3.0", 0, True),
-        ("v2.3.0", 0, True),
-        ("opencode 2.3.0", 0, True),
-        ("opencode v2.3.0", 0, True),
-        ("opencode v2.2.7", 0, False),
-        ("opencode v2.3.1", 0, False),
+        ("2.6.7", 0, True),
+        ("v2.6.7", 0, True),
+        ("opencode 2.6.7", 0, True),
+        ("opencode v2.6.7", 0, True),
+        ("opencode v2.3.0", 0, False),
+        ("opencode v2.6.6", 0, False),
         ("opencode v1.19.5", 0, False),
         ("", 0, False),
-        ("opencode v2.3.0", 1, False),
+        ("opencode v2.6.7", 1, False),
     ],
 )
 def test_opencode_pinned_installer_accepts_only_expected_version(
@@ -272,7 +273,7 @@ def test_opencode_pinned_installer_accepts_only_expected_version(
         "install",
         "--global",
         "--allow-scripts=@opencode/cli",
-        "@opencode/cli@2.3.0",
+        "@opencode/cli@2.6.7",
     ]
     if npm_exit == 0:
         assert "Installed OpenCode CLI version:" in result.stdout
@@ -571,3 +572,22 @@ def test_manual_fix_push_uses_scoped_github_cli_app_credentials():
     assert "persist-credentials: false" in publish
     assert "http.extraheader" not in publish
     assert "Authorization: Bearer" not in publish
+
+
+def test_actions_review_uses_direct_providers_and_junie_formal_branch():
+    workflow = read(".github/workflows/agentic-review.yml")
+    assert "litellm" not in workflow.lower()
+    assert "review-free" not in workflow
+    assert (
+        "Direct connections to each provider" in workflow
+        or "connect directly" in workflow
+    )
+    assert 'for candidate in ("opencode", "mistral", "cloudflare", "groq")' in workflow
+    assert "register_runtime_provider(requested, model, base, key, model)" in workflow
+    junie = workflow.split("\n  junie:\n", 1)[1].split("\n  gemini:\n", 1)[0]
+    assert "Fetch PR head ref for Junie working branch" in junie
+    assert "refs/pull/${PR_NUMBER}/head:refs/remotes/origin/${head_ref}" in junie
+    assert (
+        "base_branch: ${{ inputs.formal_review && steps.pr_head_ref.outputs.head_ref || '' }}"
+        in junie
+    )
