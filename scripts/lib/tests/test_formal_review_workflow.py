@@ -89,3 +89,11 @@ def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
     )
     assert "formal_completeness_adjudicated" in str(job["with"])
     assert list(triggers(load(WORKFLOW_PATH))) == ["workflow_call"]
+
+
+def test_formal_prompt_requires_empty_comments_until_anchors_qualified():
+    prompt = (ROOT / "configs" / "review" / "formal-review-prompt.md").read_text(
+        encoding="utf-8"
+    )
+    assert "must be `[]`" in prompt
+    assert "put any line-specific observations in `findings`/`body`" in prompt
