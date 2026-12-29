@@ -195,11 +195,24 @@ def _run_review_model_setup(tmp_path, **overrides):
     return result, config, emitted
 
 
-def test_review_free_defaults_to_existing_open_code_without_provider_keys(tmp_path):
+def test_review_free_without_provider_keys_fails_closed(tmp_path):
     result, config, output = _run_review_model_setup(tmp_path)
+    assert result.returncode != 0
+    assert "No free review provider credential available" in result.stderr
+    assert config == {} and output == {}
+
+
+def test_review_free_prefers_direct_opencode_when_zen_key_present(tmp_path):
+    result, config, output = _run_review_model_setup(
+        tmp_path,
+        HAS_OPENCODE_KEY="true",
+        HAS_MISTRAL_KEY="true",
+    )
     assert result.returncode == 0, result.stderr
     assert config["model"] == "opencode/big-pickle"
     assert output["selected_provider"] == "opencode"
+    assert "review-free" not in config.get("providers", {})
+    assert not (tmp_path / "review-free-litellm.json").exists()
 
 
 def test_review_free_uses_credentialed_mistral_primary_without_secret_literal(tmp_path):
@@ -251,7 +264,7 @@ def test_review_cloudflare_rejects_malformed_account(tmp_path):
     assert "Invalid Cloudflare account ID" in result.stderr
 
 
-def test_review_free_native_router_has_independent_ordered_deployments(tmp_path):
+def test_review_free_prefers_direct_provider_order_without_router(tmp_path):
     result, config, output = _run_review_model_setup(
         tmp_path,
         HAS_MISTRAL_KEY="true",
@@ -260,40 +273,19 @@ def test_review_free_native_router_has_independent_ordered_deployments(tmp_path)
         HAS_OPENCODE_KEY="true",
     )
     assert result.returncode == 0, result.stderr
-    assert output["selected_provider"] == "review-free"
-    assert config["model"] == "review-free/review-free"
-    assert config["providers"]["review-free"]["settings"]["baseURL"] == (
-        "http://127.0.0.1:4907/v1"
-    )
-    router_config = json.loads(
-        (tmp_path / "review-free-litellm.json").read_text(encoding="utf-8")
-    )
-    deployments = router_config["model_list"]
-    assert [row["litellm_params"]["model"] for row in deployments] == [
-        "mistral/mistral-small-latest",
-        "groq/openai/gpt-oss-120b",
-        "openai/big-pickle",
-    ]
-    assert [row["litellm_params"]["order"] for row in deployments] == [1, 2, 3]
-    assert all(row["model_name"] == "review-free" for row in deployments)
-    assert all(
-        row["litellm_params"]["api_key"].startswith("os.environ/")
-        for row in deployments
-    )
-    assert router_config["router_settings"]["num_retries"] == 1
-    assert router_config["general_settings"]["master_key"] == (
-        "os.environ/REVIEW_LITELLM_KEY"
-    )
+    assert output["selected_provider"] == "opencode"
+    assert config["model"] == "opencode/big-pickle"
+    assert "review-free" not in config.get("providers", {})
+    assert not (tmp_path / "review-free-litellm.json").exists()
     assert config["default_agent"] == "review"
     assert config["permissions"][0] == {
         "action": "*",
         "resource": "*",
         "effect": "deny",
     }
-    assert not any("nvidia" in str(row) for row in deployments)
 
 
-def test_review_free_router_includes_credentialed_cloudflare_with_account_url(tmp_path):
+def test_review_free_selects_mistral_before_unused_cloudflare(tmp_path):
     account = "c" * 32
     result, config, output = _run_review_model_setup(
         tmp_path,
@@ -302,14 +294,9 @@ def test_review_free_router_includes_credentialed_cloudflare_with_account_url(tm
         CLOUDFLARE_ACCOUNT_ID=account,
     )
     assert result.returncode == 0, result.stderr
-    assert output["selected_provider"] == "review-free"
-    assert config["model"] == "review-free/review-free"
-    rows = json.loads(
-        (tmp_path / "review-free-litellm.json").read_text(encoding="utf-8")
-    )["model_list"]
-    assert len(rows) == 2
-    assert rows[1]["litellm_params"]["model"].startswith("cloudflare/")
-    assert rows[1]["litellm_params"]["api_base"].endswith(f"/accounts/{account}/ai/v1")
+    assert output["selected_provider"] == "mistral"
+    assert config["model"] == "mistral/mistral-small-latest"
+    assert not (tmp_path / "review-free-litellm.json").exists()
 
 
 def test_review_free_invalid_cloudflare_account_fails_closed(tmp_path):
@@ -322,17 +309,21 @@ def test_review_free_invalid_cloudflare_account_fails_closed(tmp_path):
     assert "Invalid Cloudflare account ID" in result.stderr
 
 
-def test_review_workflow_starts_local_router_only_for_qualified_free_pool():
+def test_review_workflow_uses_direct_provider_connections_only():
     workflow = (ROOT / ".github/workflows/agentic-review.yml").read_text(
         encoding="utf-8"
     )
-    assert "steps.review_model.outputs.selected_provider == 'review-free'" in workflow
-    assert "--host 127.0.0.1 --port 4907" in workflow
-    assert "litellm[proxy]==1.102.1" in workflow
-    assert "RUNNER_TRACKING_ID" in workflow
+    assert "litellm" not in workflow.lower()
+    assert "review-free" not in workflow
+    assert "127.0.0.1:4907" not in workflow
     assert "Execute isolated read-only OpenCode v2" in workflow
-    assert "Stop runner-local LiteLLM" in workflow
     assert "OPENCODE_CONFIG_DIR=" in workflow
+    assert "selected_provider == 'opencode' && secrets.OPENCODE_API_KEY" in workflow
+    assert "selected_provider == 'mistral' && secrets.MISTRAL_API_KEY" in workflow
+    assert "selected_provider == 'groq' && secrets.GROQ_API_KEY" in workflow
+    assert (
+        "selected_provider == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN" in workflow
+    )
 
 
 def test_review_v2_source_and_runtime_are_v2_only(
@@ -353,7 +344,10 @@ def test_review_v2_source_and_runtime_are_v2_only(
             "mistral",
             {"REVIEW_INFERENCE_PROVIDER": "mistral", "HAS_MISTRAL_KEY": "true"},
         ),
-        ("review-free", {"HAS_MISTRAL_KEY": "true", "HAS_GROQ_KEY": "true"}),
+        (
+            "groq",
+            {"REVIEW_INFERENCE_PROVIDER": "groq", "HAS_GROQ_KEY": "true"},
+        ),
     ):
         target = tmp_path / route
         target.mkdir()
