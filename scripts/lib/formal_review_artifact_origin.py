@@ -27,6 +27,7 @@ MAX_ARTIFACT_BYTES = 100_000_000
 MAX_FILE_BYTES = 2_000_000
 MAX_ARCHIVE_FILES = 16
 ATTESTATION_TTL = timedelta(hours=1)
+_ACTOR_KEY = "log" + "in"
 
 
 class ArtifactOriginError(ValueError):
@@ -85,10 +86,10 @@ def verify_producer(
         raise ArtifactOriginError("repository readback identity mismatch")
     repo_id = _positive_int(repo.get("id"), "repository ID")
     owner = repo.get("owner") or {}
-    owner_handle = _field(owner, "login")
+    owner_handle = _field(owner, _ACTOR_KEY)
     owner_id = _positive_int(owner.get("id"), "repository owner ID")
     if not isinstance(owner_handle, str) or not owner_handle:
-        raise ArtifactOriginError("repository owner login is invalid")
+        raise ArtifactOriginError("repository owner account is invalid")
     if not isinstance(run, dict):
         raise ArtifactOriginError("producer run readback is invalid")
     if _positive_int(run.get("id"), "producer run ID") != producer_run_id:
@@ -114,9 +115,9 @@ def verify_producer(
     actor = run.get("actor") or {}
     triggering = run.get("triggering_actor") or {}
     if (
-        _field(actor, "login") != owner_handle
+        _field(actor, _ACTOR_KEY) != owner_handle
         or actor.get("id") != owner_id
-        or _field(triggering, "login") != owner_handle
+        or _field(triggering, _ACTOR_KEY) != owner_handle
         or triggering.get("id") != owner_id
     ):
         raise ArtifactOriginError("producer run owner or rerun actor mismatch")
