@@ -39,6 +39,7 @@ PROTECTED_PREFIXES = (
     "scripts/lib/woofbot_review_guard.py",
     "scripts/lib/app_review_guard.py",
     "scripts/lib/review_receipt_origin.py",
+    "scripts/lib/formal_review_artifact_origin.py",
     "scripts/lib/review_attestation.py",
     "scripts/lib/review_rules_readback.py",
     "scripts/lib/review_method_prompt.py",
@@ -58,6 +59,7 @@ PROTECTED_PREFIXES = (
     "scripts/lib/tests/test_app_review_payload.py",
     "scripts/lib/tests/test_app_review_workflow.py",
     "scripts/lib/tests/test_review_receipt_origin.py",
+    "scripts/lib/tests/test_formal_review_artifact_origin.py",
     "scripts/lib/tests/test_review_admission_evidence.py",
     "scripts/lib/tests/test_woofdy_setup.py",
 )

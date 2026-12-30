@@ -13,9 +13,8 @@ from datetime import datetime, timezone
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-ATTESTATION_KEYS = frozenset(
+EXPECTED_CONTEXT_KEYS = frozenset(
     {
-        "schema_version",
         "repository",
         "repository_id",
         "pr_number",
@@ -31,10 +30,12 @@ ATTESTATION_KEYS = frozenset(
         "producer_run_attempt",
         "owner_login",
         "owner_id",
-        "issued_at",
-        "expires_at",
     }
 )
+ATTESTATION_KEYS = frozenset(
+    set(EXPECTED_CONTEXT_KEYS) | {"schema_version", "issued_at", "expires_at"}
+)
+MAX_ATTESTATION_TTL_SECONDS = 24 * 60 * 60
 
 
 class AttestationError(ValueError):
@@ -81,10 +82,12 @@ def validate_attestation(attestation: object, expected: dict, now: datetime) -> 
         raise AttestationError("attestation validation requires an aware current time")
     if not isinstance(attestation, dict) or set(attestation) != ATTESTATION_KEYS:
         raise AttestationError("attestation has missing or unknown fields")
-    if not isinstance(expected, dict):
-        raise AttestationError("trusted attestation context is invalid")
+    if not isinstance(expected, dict) or set(expected) != EXPECTED_CONTEXT_KEYS:
+        raise AttestationError(
+            "trusted attestation context must contain the exact bound field set"
+        )
     data = dict(attestation)
-    if data.get("schema_version") != 1:
+    if type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise AttestationError("unsupported attestation schema version")
     _text(data["repository"], "repository")
     for key in (
@@ -109,9 +112,11 @@ def validate_attestation(attestation: object, expected: dict, now: datetime) -> 
         raise AttestationError("attestation was issued in the future")
     if expires <= issued:
         raise AttestationError("attestation expiry is not after issue time")
+    if (expires - issued).total_seconds() > MAX_ATTESTATION_TTL_SECONDS:
+        raise AttestationError("attestation expiry exceeds bounded lifetime")
     if current >= expires:
         raise AttestationError("attestation is expired")
-    for key, value in expected.items():
-        if key in data and data[key] != value:
+    for key in EXPECTED_CONTEXT_KEYS:
+        if data[key] != expected[key]:
             raise AttestationError("attestation does not match trusted " + key)
     return data
