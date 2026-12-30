@@ -162,7 +162,10 @@ def _ruleset_fixture():
             "ruleset_id": 30713641,
             "ruleset_source_type": "Repository",
             "ruleset_source": "randytarampi/dotfiles",
-            "parameters": {"required_approving_review_count": 0},
+            "parameters": {
+                "required_approving_review_count": 0,
+                "dismiss_stale_reviews_on_push": True,
+            },
         },
         {
             "type": "required_status_checks",
