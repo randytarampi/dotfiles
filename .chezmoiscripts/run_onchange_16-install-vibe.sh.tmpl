@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# env gate fingerprint: {{ env "DOTFILES_RUN_VIBE_SETUP" | sha256sum }}
+
+LIB_DIR="{{ .chezmoi.sourceDir }}/scripts/lib"
+source "${LIB_DIR}/common.sh"
+source "${LIB_DIR}/env.sh"
+
+# Hash triggers:
+# Brewfile.dev: {{ include "Brewfile.dev" | sha256sum }}
+
+# Load env before gate (DOTFILES_RUN_VIBE_SETUP is in ~/.env)
+load_env || warn "\$HOME/.env not found, skipping env load"
+
+# Gate on DOTFILES_RUN_VIBE_SETUP env var (set in ~/.env)
+if ! dotfiles_env_truthy "${DOTFILES_RUN_VIBE_SETUP:-0}"; then
+  info "DOTFILES_RUN_VIBE_SETUP='${DOTFILES_RUN_VIBE_SETUP:-0}' — skipping Mistral Vibe install"
+  exit 0
+fi
+
+OS="$(uname -s)"
+
+# macOS: Homebrew owns mistral-vibe via Brewfile.dev — skip uv install
+if [[ "$OS" == "Darwin" ]]; then
+  if command -v vibe >/dev/null 2>&1; then
+    ok "vibe already installed via Homebrew at $(command -v vibe)"
+  else
+    warn "vibe not found — ensure Brewfile.dev includes brew \"mistral-vibe\" and run brew bundle"
+  fi
+  exit 0
+fi
+
+# Linux/Windows: install via uv tool
+if ! command -v uv >/dev/null 2>&1; then
+  warn "uv not found — install uv first (https://docs.astral.sh/uv/)"
+  exit 1
+fi
+
+# Skip if already installed via uv
+if uv tool list 2>/dev/null | grep -q "mistral-vibe"; then
+  ok "mistral-vibe already installed via uv tool"
+  exit 0
+fi
+
+# Skip if Homebrew already owns vibe on Linux
+info "Installing Mistral Vibe CLI via uv tool (--python 3.14)..."
+if uv tool install --python 3.14 mistral-vibe 2>&1; then
+  BIN_DIR="$(uv tool dir --bin 2>/dev/null || echo "$HOME/.local/bin")"
+  ok "Mistral Vibe installed. Binaries at: $BIN_DIR"
+  ok "Ensure $BIN_DIR is on your PATH"
+else
+  warn "uv tool install failed — try manually: uv tool install --python 3.14 mistral-vibe"
+  exit 1
+fi
+
+ok "Mistral Vibe CLI setup complete."
