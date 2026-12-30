@@ -16,8 +16,8 @@ def read(path):
 
 def test_normal_lanes_pin_and_verify_trusted_assets_without_workspace_checkout():
     workflow = read(".github/workflows/agentic-review.yml")
-    assert workflow.count('trusted_sha="${TRUSTED_REF:-${GITHUB_SHA}}"') == 3
-    assert workflow.count("TRUSTED_REF: ${{ inputs.trusted_ref }}") == 3
+    assert workflow.count('trusted_sha="${TRUSTED_REF:-${GITHUB_SHA}}"') == 4
+    assert workflow.count("TRUSTED_REF: ${{ inputs.trusted_ref }}") == 4
     assert "github.workflow_sha" not in workflow
     assert (
         'description: "Required immutable 40-hex dotfiles commit containing trusted review assets"'
@@ -27,9 +27,9 @@ def test_normal_lanes_pin_and_verify_trusted_assets_without_workspace_checkout()
     assert 'required: false\n        default: ""' not in workflow
     assert "inputs.trusted_ref || github.sha" not in workflow
     assert 'trusted_sha="b144' not in workflow
-    # Three trusted asset checks plus three exact PR-head checks, plus formal publisher.
-    assert workflow.count("rev-parse HEAD") == 6
-    assert workflow.count("verify-ci-assets.py") == 4
+    # Four reviewer lanes (including Woofdy) plus formal publisher checks.
+    assert workflow.count("rev-parse HEAD") == 8
+    assert workflow.count("verify-ci-assets.py") == 5
     assert "repository: randytarampi/dotfiles" not in workflow
     assert "ref: main" not in workflow
     # Every normal reviewer lane uses non-persistent read-only checkout credentials.
@@ -63,8 +63,8 @@ def test_label_dispatch_keeps_fork_secrets_in_trusted_base_context():
 
 def test_scheduled_runs_derive_a_nonempty_trusted_ref_from_the_commit_sha():
     workflow = read(".github/workflows/agentic-review.yml")
-    assert workflow.count("TRUSTED_REF: ${{ inputs.trusted_ref }}") == 3
-    assert workflow.count('trusted_sha="${TRUSTED_REF:-${GITHUB_SHA}}"') == 3
+    assert workflow.count("TRUSTED_REF: ${{ inputs.trusted_ref }}") == 4
+    assert workflow.count('trusted_sha="${TRUSTED_REF:-${GITHUB_SHA}}"') == 4
     assert "GITHUB_SHA" in workflow
     assert '[[ "${trusted_sha}" =~ ^[0-9a-f]{40}$ ]]' in workflow
 
@@ -395,7 +395,7 @@ def test_ci_opencode_custom_provider_packages_match_v2_contract():
     workflow = read(".github/workflows/agentic-review.yml")
     package = config["providers"]["opencode"]["package"]
     assert package == "aisdk:@ai-sdk/openai-compatible"
-    assert workflow.count('"package": "aisdk:@ai-sdk/openai-compatible"') == 1
+    assert workflow.count('"package": "aisdk:@ai-sdk/openai-compatible"') == 2
     assert '"npm": "@ai-sdk/openai-compatible"' not in workflow
     assert 'config.setdefault("provider", {})[name]' not in workflow
     assert "@opencode/ai/providers/openai-compatible" not in workflow
