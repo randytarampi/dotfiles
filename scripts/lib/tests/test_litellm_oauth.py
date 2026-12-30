@@ -376,7 +376,7 @@ def test_main_probe_entitlement_continues_to_model_verification(monkeypatch, tmp
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text("{}")
             return SimpleNamespace(returncode=0)
-        if "chatgpt/gpt-5.2" in command[-1]:
+        if "chatgpt/gpt-6.1-terra" in command[-1]:
             return SimpleNamespace(
                 returncode=1,
                 stdout="",
@@ -389,7 +389,10 @@ def test_main_probe_entitlement_continues_to_model_verification(monkeypatch, tmp
     monkeypatch.setattr(OAUTH.subprocess, "run", stub)
     assert OAUTH.main(["--provider", "chatgpt"]) == 0
     assert deferred_path.exists()
-    assert json.loads(deferred_path.read_text()) == {"entitlement": [], "artifact": []}
+    assert json.loads(deferred_path.read_text()) == {
+        "entitlement": ["gpt-6.1-terra"],
+        "artifact": [],
+    }
     assert (
         not Path("~/.local/share/litellm/chatgpt_deferred_models.json")
         .expanduser()
@@ -398,7 +401,7 @@ def test_main_probe_entitlement_continues_to_model_verification(monkeypatch, tmp
         == deferred_path
     )
     assert any(
-        "openai/" in call or "chatgpt/" in call and "gpt-5.2" not in call
+        "openai/" in call or "chatgpt/" in call and "gpt-6.1-terra" not in call
         for call in calls
     )
 

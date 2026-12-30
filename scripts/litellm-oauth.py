@@ -34,7 +34,10 @@ def cache_path(provider):
 
 
 PROVIDERS = ("github_copilot", "chatgpt")
-MODELS = {"github_copilot": "github_copilot/gpt-4o", "chatgpt": "chatgpt/gpt-5.2"}
+MODELS = {
+    "github_copilot": "github_copilot/gpt-6.1-terra",
+    "chatgpt": "chatgpt/gpt-6.1-terra",
+}
 
 
 def classify_probe_failure(returncode, output):
