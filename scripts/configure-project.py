@@ -344,7 +344,7 @@ def main():
     unknown = set(steps) - set(ALL_STEPS)
     if unknown:
         parser.error(f"Unknown step(s): {', '.join(sorted(unknown))}")
-    preset = args.preset or "pro-plus"
+    preset = args.preset or "ollama-chatgpt"
     child_env = os.environ.copy()
     if args.dry_run:
         logger.info(f"Would ensure project OpenCode directory exists: {opencode_dir}")

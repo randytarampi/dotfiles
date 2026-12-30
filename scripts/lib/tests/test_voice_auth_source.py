@@ -183,7 +183,7 @@ def test_config_only_direct_llm_without_stt_reports_config_only(monkeypatch, tmp
     # presence) — with an empty key the truthful state is unresolved.
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
     voice = load_script()
-    config = voice.get_voice_config("plus", {"stt_transport": "openai"})
+    config = voice.get_voice_config("chatgpt", {"stt_transport": "openai"})
     assert config.get("_voice_status") == "config-only", (
         f"voice status {config.get('_voice_status')!r}; "
         f"endpoint={config.get('endpoint')!r}; model={config.get('model')!r}; "
@@ -203,7 +203,7 @@ def test_no_resolved_voice_route_is_unresolved(monkeypatch, tmp_path):
     (tmp_path / ".local/share/litellm/clients").mkdir(parents=True)
     monkeypatch.delenv("LITELLM_OPENCODE_KEY", raising=False)
     voice = load_script()
-    config = voice.get_voice_config("plus", {"stt_transport": "openai"})
+    config = voice.get_voice_config("chatgpt", {"stt_transport": "openai"})
     assert config["_voice_status"] == "unresolved", (
         f"voice status {config.get('_voice_status')!r}; "
         f"endpoint={config.get('endpoint')!r}; model={config.get('model')!r}; "
@@ -249,7 +249,7 @@ def test_key_reference_route_states_are_truthful(monkeypatch, tmp_path, openai_k
         voice, "resolve_stt_transport", lambda *args, **kwargs: ("openai", None)
     )
 
-    config = voice.get_voice_config("plus")
+    config = voice.get_voice_config("chatgpt")
 
     # The payload prints the FULL resolved state: ubuntu CI resolved a
     # config-only direct route where macOS omitted it (ambient-gate leak

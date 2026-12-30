@@ -272,7 +272,7 @@ def test_cleanup_llm_local_override_uses_served_gateway_alias(
     )
     monkeypatch.setattr(voice, "active_engines", lambda: [])
     monkeypatch.setattr(voice, "audio_models", lambda _: [])
-    config = voice.get_voice_config("plus")
+    config = voice.get_voice_config("chatgpt")
     assert config["endpoint"] == f"http://127.0.0.1:{served_inventory}/v1"
     assert config["model"] == "ollama/gemma4:12b-mxfp8"
     assert config["apiKeyEnv"] == "LITELLM_OPENCODE_KEY"
@@ -303,7 +303,7 @@ def test_cleanup_llm_does_not_claim_runtime_key_from_gateway_inventory(
     )
     monkeypatch.setattr(voice, "active_engines", lambda: [])
     monkeypatch.setattr(voice, "audio_models", lambda _: [])
-    config = voice.get_voice_config("plus")
+    config = voice.get_voice_config("chatgpt")
     assert "model" not in config
     assert "endpoint" not in config
 

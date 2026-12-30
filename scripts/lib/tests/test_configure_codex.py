@@ -1039,7 +1039,7 @@ def test_gate_off_refuses_to_orphan_managed_litellm_profile(
     ("tier", "expected"),
     [
         ("pro", "deepseek-v4.1-flash"),
-        ("plus", "glm-5.4"),
+        ("chatgpt", "glm-5.4"),
         ("missing-tier", "glm-5.4"),
     ],
 )

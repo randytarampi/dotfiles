@@ -913,7 +913,7 @@ def main():
     override_registry = None
     if effective_roles or args.category_models or preset in DYNAMIC_FREE_PRESETS:
         override_registry = tier_registry.load_registry(SLIM)
-        preset = preset or override_registry.get("preset", "pro-plus")
+        preset = preset or override_registry.get("preset", "ollama-chatgpt")
     if preset in DYNAMIC_FREE_PRESETS and (effective_roles or args.category_models):
         p.error("Dynamic free preset model overrides are refused")
 
@@ -939,7 +939,7 @@ def main():
     if args.role_models is None:
         args.role_models = effective_roles or None
     registry = copy.deepcopy(override_registry or tier_registry.load_registry(SLIM))
-    preset = preset or registry.get("preset", "pro-plus")
+    preset = preset or registry.get("preset", "ollama-chatgpt")
     dynamic_audit = None
     if preset in DYNAMIC_FREE_PRESETS:
         try:

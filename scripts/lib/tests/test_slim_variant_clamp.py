@@ -184,12 +184,14 @@ def test_versioned_marketplace_activation_is_normalized(caplog):
     slim = {
         "presets": {
             "pro": {"marketplace": {"agents": ["alvin/debugger@1.0.0"]}},
-            "plus": {"marketplace": {"agents_add": ["alvin/validator@1.0.1"]}},
+            "chatgpt": {"marketplace": {"agents_add": ["alvin/validator@1.0.1"]}},
         }
     }
     configure.normalize_marketplace_activation(slim)
     assert slim["presets"]["pro"]["marketplace"]["agents"] == ["alvin/debugger"]
-    assert slim["presets"]["plus"]["marketplace"]["agents_add"] == ["alvin/validator"]
+    assert slim["presets"]["chatgpt"]["marketplace"]["agents_add"] == [
+        "alvin/validator"
+    ]
     assert "dropped version" in caplog.text
 
 

@@ -1,6 +1,6 @@
 {
   "compactSidebar": true,
-  "preset": "pro-plus",
+  "preset": "ollama-chatgpt",
   "presets": {
     "pro": {
       "orchestrator": {
@@ -76,7 +76,7 @@
         ]
       }
     },
-    "pro-plus": {
+    "ollama-chatgpt": {
       "orchestrator": {
         "model": "ollama-cloud/deepseek-v4.1-flash",
         "variant": "max",
@@ -150,7 +150,7 @@
         ]
       }
     },
-    "pro-plus-anthropic": {
+    "ollama-chatgpt-anthropic": {
       "orchestrator": {
         "model": "anthropic/claude-sonnet-5-6",
         "skills": [
@@ -296,7 +296,7 @@
         ]
       }
     },
-    "plus": {
+    "chatgpt": {
       "orchestrator": {
         "model": "openai/gpt-6.1-terra",
         "variant": "high",
@@ -370,7 +370,7 @@
         ]
       }
     },
-    "plus-anthropic": {
+    "chatgpt-anthropic": {
       "orchestrator": {
         "model": "openai/gpt-6.1-terra",
         "variant": "high",
@@ -919,7 +919,7 @@
         "model": "cohere/command-a-03-2025"
       },
       "oracle": {
-        "model": "cohere/command-r-plus-08-2024"
+        "model": "cohere/command-r-chatgpt-08-2024"
       },
       "librarian": {
         "model": "cohere/command-r-08-2024"
@@ -937,7 +937,7 @@
         "model": "cohere/command-r-08-2024"
       },
       "council": {
-        "model": "cohere/command-r-plus-08-2024"
+        "model": "cohere/command-r-chatgpt-08-2024"
       },
       "marketplace": {
         "agents": [
@@ -1119,6 +1119,80 @@
           "alvin/janitor"
         ]
       }
+    },
+    "ollama": {
+      "orchestrator": {
+        "model": "ollama-cloud/deepseek-v4.1-flash",
+        "variant": "max",
+        "skills": [
+          "*"
+        ],
+        "mcps": [
+          "*",
+          "!context7"
+        ]
+      },
+      "oracle": {
+        "model": "ollama-cloud/kimi-k3.1-pro",
+        "variant": "max",
+        "skills": [
+          "simplify"
+        ],
+        "mcps": [
+          "codegraph"
+        ]
+      },
+      "librarian": {
+        "model": "ollama-cloud/gemma4:31b",
+        "variant": "low",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "explorer": {
+        "model": "ollama-cloud/gemma4:31b",
+        "variant": "low",
+        "skills": [
+          "codemap"
+        ],
+        "mcps": [
+          "codegraph"
+        ]
+      },
+      "designer": {
+        "model": "ollama-cloud/glm-5.4",
+        "variant": "medium",
+        "skills": [
+          "agent-browser"
+        ],
+        "mcps": []
+      },
+      "fixer": {
+        "model": "ollama-cloud/kimi-k2.7-code",
+        "variant": "high",
+        "skills": [],
+        "mcps": [
+          "codegraph"
+        ]
+      },
+      "observer": {
+        "model": "ollama-cloud/gemma4:31b",
+        "variant": "low"
+      },
+      "council": {
+        "model": "ollama-cloud/glm-5.4",
+        "variant": "high"
+      },
+      "marketplace": {
+        "agents": [
+          "alvin/debugger",
+          "alvin/documenter",
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
+        ]
+      }
     }
   },
   "multiplexer": {
@@ -1129,7 +1203,7 @@
   "disabled_agents": [],
   "image_routing": "auto",
   "council": {
-    "default_preset": "pro-plus",
+    "default_preset": "ollama-chatgpt",
     "presets": {
       "pro": {
         "alpha": {
@@ -1143,7 +1217,7 @@
           "model": "ollama-cloud/kimi-k3.1-pro"
         }
       },
-      "pro-plus": {
+      "ollama-chatgpt": {
         "alpha": {
           "model": "ollama-cloud/deepseek-v4.1-flash"
         },
@@ -1154,7 +1228,7 @@
           "model": "openai/gpt-6-luna"
         }
       },
-      "pro-plus-anthropic": {
+      "ollama-chatgpt-anthropic": {
         "alpha": {
           "model": "ollama-cloud/deepseek-v4.1-flash"
         },
@@ -1165,7 +1239,7 @@
           "model": "anthropic/claude-sonnet-5-6"
         }
       },
-      "plus": {
+      "chatgpt": {
         "alpha": {
           "model": "openai/gpt-6.1-terra",
           "variant": "high"
@@ -1177,7 +1251,7 @@
           "model": "openai/gpt-6.3-astra"
         }
       },
-      "plus-anthropic": {
+      "chatgpt-anthropic": {
         "alpha": {
           "model": "anthropic/claude-fable-5-2"
         },
@@ -1257,6 +1331,18 @@
           "model": "openai/gpt-6-luna",
           "variant": "low"
         }
+      },
+      "ollama": {
+        "alpha": {
+          "model": "ollama-cloud/deepseek-v4.1-flash"
+        },
+        "beta": {
+          "model": "ollama-cloud/glm-5.4",
+          "variant": "high"
+        },
+        "gamma": {
+          "model": "ollama-cloud/kimi-k3.1-pro"
+        }
       }
     }
   },
@@ -1312,11 +1398,11 @@
         "council": []
       }
     },
-    "pro-plus": {
+    "ollama-chatgpt": {
       "council": {
-        "default_preset": "pro-plus",
+        "default_preset": "ollama-chatgpt",
         "presets": {
-          "pro-plus": {
+          "ollama-chatgpt": {
             "alpha": {
               "model": "ollama-cloud/deepseek-v4.1-flash"
             },
@@ -1358,11 +1444,11 @@
         "council": []
       }
     },
-    "pro-plus-anthropic": {
+    "ollama-chatgpt-anthropic": {
       "council": {
-        "default_preset": "pro-plus-anthropic",
+        "default_preset": "ollama-chatgpt-anthropic",
         "presets": {
-          "pro-plus-anthropic": {
+          "ollama-chatgpt-anthropic": {
             "alpha": {
               "model": "ollama-cloud/deepseek-v4.1-flash"
             },
@@ -1443,11 +1529,11 @@
         "council": []
       }
     },
-    "plus": {
+    "chatgpt": {
       "council": {
-        "default_preset": "plus",
+        "default_preset": "chatgpt",
         "presets": {
-          "plus": {
+          "chatgpt": {
             "alpha": {
               "model": "openai/gpt-6.1-terra",
               "variant": "high"
@@ -1490,11 +1576,11 @@
         "council": []
       }
     },
-    "plus-anthropic": {
+    "chatgpt-anthropic": {
       "council": {
-        "default_preset": "plus-anthropic",
+        "default_preset": "chatgpt-anthropic",
         "presets": {
-          "plus-anthropic": {
+          "chatgpt-anthropic": {
             "alpha": {
               "model": "anthropic/claude-fable-5-2"
             },
@@ -1822,17 +1908,17 @@
               "model": "cohere/command-r-08-2024"
             },
             "gamma": {
-              "model": "cohere/command-r-plus-08-2024"
+              "model": "cohere/command-r-chatgpt-08-2024"
             },
             "council": {
-              "model": "cohere/command-r-plus-08-2024"
+              "model": "cohere/command-r-chatgpt-08-2024"
             }
           }
         }
       },
       "fallback": {
         "orchestrator": [
-          "cohere/command-r-plus-08-2024"
+          "cohere/command-r-chatgpt-08-2024"
         ],
         "oracle": [
           "cohere/command-r-08-2024"
@@ -1844,10 +1930,10 @@
           "cohere/command-a-03-2025"
         ],
         "designer": [
-          "cohere/command-r-plus-08-2024"
+          "cohere/command-r-chatgpt-08-2024"
         ],
         "fixer": [
-          "cohere/command-r-plus-08-2024"
+          "cohere/command-r-chatgpt-08-2024"
         ],
         "observer": [
           "cohere/command-a-03-2025"
@@ -1940,6 +2026,53 @@
         ],
         "observer": [
           "openai/gpt-6.1-terra"
+        ],
+        "council": []
+      }
+    },
+    "ollama": {
+      "council": {
+        "default_preset": "pro",
+        "presets": {
+          "pro": {
+            "alpha": {
+              "model": "ollama-cloud/deepseek-v4.1-flash"
+            },
+            "beta": {
+              "model": "ollama-cloud/glm-5.4",
+              "variant": "high"
+            },
+            "gamma": {
+              "model": "ollama-cloud/kimi-k3.1-pro"
+            },
+            "council": {
+              "model": "ollama-cloud/glm-5.4",
+              "variant": "high"
+            }
+          }
+        }
+      },
+      "fallback": {
+        "orchestrator": [
+          "ollama-cloud/glm-5.4"
+        ],
+        "oracle": [
+          "ollama-cloud/glm-5.4"
+        ],
+        "librarian": [
+          "ollama-cloud/deepseek-v4.1-flash"
+        ],
+        "explorer": [
+          "ollama-cloud/deepseek-v4.1-flash"
+        ],
+        "fixer": [
+          "ollama-cloud/deepseek-v4.1-flash"
+        ],
+        "designer": [
+          "ollama-cloud/deepseek-v4.1-flash"
+        ],
+        "observer": [
+          "ollama-cloud/glm-5.4"
         ],
         "council": []
       }

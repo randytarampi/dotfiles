@@ -23,7 +23,7 @@ def slim_document():
                 },
                 "observer": {"model": "litellm/ollama-cloud/glm-5.3"},
             },
-            "plus": {"fixer": {"model": "meridian/claude-haiku-4-5"}},
+            "chatgpt": {"fixer": {"model": "meridian/claude-haiku-4-5"}},
         },
         "council": {
             "presets": {

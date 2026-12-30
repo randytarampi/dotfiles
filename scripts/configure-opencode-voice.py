@@ -7,10 +7,10 @@ Generates ~/.config/opencode/cli.json with tier-aware voice plugin configuration
 Cleans its managed voice entries from tui.json after a successful cli.json write.
 Supports:
   - Gateway-first STT through LiteLLM-served oMLX ASR when proxying is enabled
-  - Local Ollama LLM + whisper-cli STT fallback (pro, local, pro-plus fallback)
-  - Ollama Cloud LLM + whisper-cli STT fallback (pro, pro-plus)
-  - OpenAI LLM + OpenAI STT fallback (plus, plus-anthropic)
-  - Anthropic/Meridian LLM + OpenAI STT fallback (anthropic, pro-plus-anthropic)
+  - Local Ollama LLM + whisper-cli STT fallback (pro, local, ollama-chatgpt fallback)
+  - Ollama Cloud LLM + whisper-cli STT fallback (pro, ollama-chatgpt)
+  - OpenAI LLM + OpenAI STT fallback (plus, chatgpt-anthropic)
+  - Anthropic/Meridian LLM + OpenAI STT fallback (anthropic, ollama-chatgpt-anthropic)
 
 Usage:
   configure-opencode-voice.py [--preset TIER] [--dry-run] [--show-secrets] [--no-backup]
@@ -786,10 +786,10 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
     )
     voice_config = {}
     locators = {}
-    is_anthropic_tier = tier in ("anthropic", "pro-plus-anthropic")
+    is_anthropic_tier = tier in ("anthropic", "ollama-chatgpt-anthropic")
     is_plus_tier = tier in (
-        "plus",
-        "plus-anthropic",
+        "chatgpt",
+        "chatgpt-anthropic",
         "omo-slim-forty-dollars",
         "omo-slim-openai",
         "omo-slim-thirty-dollars",
@@ -987,7 +987,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
             gateway_gate,
         )
 
-    elif is_plus_tier or tier == "pro-plus":
+    elif is_plus_tier or tier == "ollama-chatgpt":
         # OpenAI or Ollama Cloud + OpenAI STT
         endpoint = get_provider_base_url("openai")
         _configure_tier_remote(
@@ -1500,7 +1500,7 @@ def main():
     add_model_override_args(parser)
     parser.add_argument(
         "--preset",
-        default="pro-plus",
+        default="ollama-chatgpt",
         choices=available_tiers,
         help="Active OpenCode tier (determines voice LLM/STT endpoints)",
     )

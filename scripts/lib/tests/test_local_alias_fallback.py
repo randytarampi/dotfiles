@@ -699,7 +699,7 @@ def test_engine_key_present_resolves_for_either_route(monkeypatch):
 
 CLOUD_REGISTRY = {
     "presets": {
-        "pro-plus": {
+        "ollama-chatgpt": {
             "orchestrator": {"model": "openai/gpt-6.3-astra"},
             "oracle": {"model": "openai/gpt-6.3-astra"},
             "observer": {"model": "openai/gpt-6.3-astra", "variant": "high"},
@@ -712,7 +712,7 @@ def test_canonical_local_override_on_a_cloud_role_resolves_to_the_alias(served_s
     routes = tier_resolve.servable_local_routes(omlx.list_omlx_models())
     models = tier_registry.materialize_role_models(
         CLOUD_REGISTRY,
-        "pro-plus",
+        "ollama-chatgpt",
         {},
         ["observer=omlx/Qwen4-35B-A3B-4bit"],
         servable_routes=routes,
@@ -725,7 +725,7 @@ def test_canonical_local_override_on_a_cloud_role_resolves_to_the_alias(served_s
 def test_unservable_local_override_on_a_cloud_role_keeps_the_source_model():
     models = tier_registry.materialize_role_models(
         CLOUD_REGISTRY,
-        "pro-plus",
+        "ollama-chatgpt",
         {},
         ["observer=omlx/removed-drive-model"],
         servable_routes={"omlx/qwen4"},
@@ -736,7 +736,7 @@ def test_unservable_local_override_on_a_cloud_role_keeps_the_source_model():
 
 def test_cloud_override_without_a_pool_stays_a_blind_override():
     models = tier_registry.materialize_role_models(
-        CLOUD_REGISTRY, "pro-plus", {}, ["observer=openai/gpt-6.2-astra"]
+        CLOUD_REGISTRY, "ollama-chatgpt", {}, ["observer=openai/gpt-6.2-astra"]
     )
     assert models["observer"] == "openai/gpt-6.2-astra"
 
@@ -744,7 +744,7 @@ def test_cloud_override_without_a_pool_stays_a_blind_override():
 def test_cloud_override_with_a_pool_is_not_local_resolved(served_status):
     models = tier_registry.materialize_role_models(
         CLOUD_REGISTRY,
-        "pro-plus",
+        "ollama-chatgpt",
         {},
         ["observer=openai/gpt-6.2-astra"],
         servable_routes=tier_resolve.servable_local_routes(omlx.list_omlx_models()),
@@ -755,7 +755,7 @@ def test_cloud_override_with_a_pool_is_not_local_resolved(served_status):
 def test_ollama_local_override_still_resolves_on_a_cloud_role():
     models = tier_registry.materialize_role_models(
         CLOUD_REGISTRY,
-        "pro-plus",
+        "ollama-chatgpt",
         {},
         ["observer=ollama/lfm3-omni:2b-mxfp8"],
         servable_routes={"ollama/lfm3-omni:2b-mxfp8", "omlx/lfm3-omni"},

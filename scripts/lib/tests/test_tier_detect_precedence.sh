@@ -52,11 +52,11 @@ check() {
   passed=$((passed + 1))
 }
 
-check 'cloud all' pro-plus-anthropic CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=x
-check 'cloud openai' pro-plus CLI_CODEX=1 OLLAMA_API_KEY=x
-check 'cloud anthropic' pro-plus-anthropic CLI_CLAUDE=1 OLLAMA_API_KEY=x
+check 'cloud all' ollama-chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=x
+check 'cloud openai' ollama-chatgpt CLI_CODEX=1 OLLAMA_API_KEY=x
+check 'cloud anthropic' ollama-chatgpt-anthropic CLI_CLAUDE=1 OLLAMA_API_KEY=x
 check 'cloud alone' pro OLLAMA_API_KEY=x
-check 'openai anthropic' plus-anthropic CLI_CODEX=1 CLI_CLAUDE=1
+check 'openai anthropic' chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1
 check 'openai alone' plus CLI_CODEX=1
 check 'anthropic alone' anthropic CLI_CLAUDE=1
 check 'local ollama' local
@@ -77,10 +77,10 @@ check 'omlx selection 1' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SET
 check 'omlx selection true' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=true
 check 'omlx selection 0' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=0
 check 'cloud beats local' plus CLI_CODEX=1 DOTFILES_USE_LOCAL_OLLAMA=1
-check 'contradictory cloud signals' pro-plus-anthropic CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=x
+check 'contradictory cloud signals' ollama-chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=x
 
 # Pin the branch distinction that would regress if these two rules swapped.
-check 'pro-plus negative regression' pro-plus CLI_CODEX=1 OLLAMA_API_KEY=x
+check 'ollama-chatgpt negative regression' ollama-chatgpt CLI_CODEX=1 OLLAMA_API_KEY=x
 
 check_table() {
   table="$1"
@@ -94,11 +94,11 @@ OpenAI alone
 Anthropic alone
 Eligible Ollama or gated oMLX local engine
 No qualifying signals'
-  expected_tiers='pro-plus-anthropic
-pro-plus
-pro-plus-anthropic
+  expected_tiers='ollama-chatgpt-anthropic
+ollama-chatgpt
+ollama-chatgpt-anthropic
 pro
-plus-anthropic
+chatgpt-anthropic
 plus
 anthropic
 local
@@ -120,10 +120,13 @@ pro'
 }
 
 check_table "$ROOT/docs/tiers.md"
-{ printf 'Shifted prose before the table.\n'; cat "$ROOT/docs/tiers.md"; } >"$TMP/tiers-shifted.md"
+{
+  printf 'Shifted prose before the table.\n'
+  cat "$ROOT/docs/tiers.md"
+} >"$TMP/tiers-shifted.md"
 check_table "$TMP/tiers-shifted.md"
 # shellcheck disable=SC2016
-sed 's/^| Ollama Cloud + OpenAI | `pro-plus` |$/| Ollama Cloud + OpenAI | `pro-plus-anthropic` |/' "$ROOT/docs/tiers.md" >"$TMP/tiers-mutated.md"
+sed 's/^| Ollama Cloud + OpenAI | `ollama-chatgpt` |$/| Ollama Cloud + OpenAI | `ollama-chatgpt-anthropic` |/' "$ROOT/docs/tiers.md" >"$TMP/tiers-mutated.md"
 if cmp -s "$ROOT/docs/tiers.md" "$TMP/tiers-mutated.md"; then
   printf 'FAIL table mutation did not change the labelled row\n' >&2
   exit 1
@@ -132,5 +135,5 @@ if check_table "$TMP/tiers-mutated.md" >"$TMP/mutation.out" 2>&1; then
   printf 'FAIL table mutation was not detected\n' >&2
   exit 1
 fi
-grep -F "docs row 2 (Ollama Cloud + OpenAI): expected pro-plus, actual \`pro-plus-anthropic\`" "$TMP/mutation.out" >/dev/null
+grep -F "docs row 2 (Ollama Cloud + OpenAI): expected ollama-chatgpt, actual \`ollama-chatgpt-anthropic\`" "$TMP/mutation.out" >/dev/null
 printf 'PASS: %s tier precedence cases\n' "$passed"

@@ -23,10 +23,11 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 | Tier | Providers | Best For |
 |------|-----------|----------|
 | **pro** | Ollama Cloud only (`glm-5.4` synthesizer) | Daily coding, budget mode |
-| **pro-plus** | Ollama Cloud + OpenAI (`gpt-6.2-sol`, `gpt-6-luna`) | General development |
-| **pro-plus-anthropic** | Ollama Cloud + OpenAI + Anthropic | Heavy orchestration |
-| **plus** | OpenAI only (`gpt-6.2-sol`, `gpt-6-luna`) | OpenAI-first workflow |
-| **plus-anthropic** | OpenAI + Anthropic (no Ollama Cloud) | OpenAI + Anthropic hybrid |
+| **ollama** | Ollama Cloud only (same as `pro`) | Explicit Ollama-only preset |
+| **ollama-chatgpt** | Ollama Cloud + OpenAI (`gpt-6.2-sol`, `gpt-6-luna`) | General development |
+| **ollama-chatgpt-anthropic** | Ollama Cloud + OpenAI + Anthropic | Heavy orchestration |
+| **chatgpt** | OpenAI only (`gpt-6.2-sol`, `gpt-6-luna`) | OpenAI-first workflow |
+| **chatgpt-anthropic** | OpenAI + Anthropic (no Ollama Cloud) | OpenAI + Anthropic hybrid |
 | **anthropic** | Anthropic only | Anthropic-first workflow |
 | **omo-slim-openai** | OpenAI (fallbacks: OpenCode Zen) | OpenAI-first workflow |
 | **omo-slim-thirty-dollars** | OpenAI + GitHub Copilot (fallbacks: OpenCode Zen) | Low-cost OpenAI workflow with Copilot designer |
@@ -69,11 +70,11 @@ The generated block below is the single exhaustive mapping of static registry as
 | `omo-slim-opencode-zen-free` | `omo-slim-opencode-zen-free` | — |
 | `omo-slim-thirty-dollars` | `omo-slim-thirty-dollars` | — |
 | `plus` | `plus` | — |
-| `plus-anthropic` | `plus-anthropic` | — |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | — |
 | `poolside` | `poolside` | — |
 | `pro` | `pro` | — |
-| `pro-plus` | `pro-plus` | — |
-| `pro-plus-anthropic` | `pro-plus-anthropic` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | — |
 
 ### Generated role assignments
 
@@ -175,14 +176,14 @@ The generated block below is the single exhaustive mapping of static registry as
 | `plus` | `observer` | `openai/gpt-6.1-terra` | `low` | — |
 | `plus` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
 | `plus` | `orchestrator` | `openai/gpt-6.1-terra` | `high` | — |
-| `plus-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` | — |
-| `plus-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
-| `plus-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `plus-anthropic` | `fixer` | `anthropic/claude-haiku-5-5` | `high` | — |
-| `plus-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
-| `plus-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `plus-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
-| `plus-anthropic` | `orchestrator` | `openai/gpt-6.1-terra` | `high` | — |
+| `chatgpt-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` | — |
+| `chatgpt-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
+| `chatgpt-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `chatgpt-anthropic` | `fixer` | `anthropic/claude-haiku-5-5` | `high` | — |
+| `chatgpt-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
+| `chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
+| `chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.1-terra` | `high` | — |
 | `poolside` | `council` | `poolside/laguna-s-2.1` | — | — |
 | `poolside` | `designer` | `poolside/laguna-xs-2.1` | — | — |
 | `poolside` | `explorer` | `poolside/laguna-xs-2.1` | — | — |
@@ -199,22 +200,22 @@ The generated block below is the single exhaustive mapping of static registry as
 | `pro` | `observer` | `ollama-cloud/gemma4:31b` | `low` | — |
 | `pro` | `oracle` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
 | `pro` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
-| `pro-plus` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
-| `pro-plus` | `designer` | `openai/gpt-6-luna` | `medium` | — |
-| `pro-plus` | `explorer` | `openai/gpt-6-luna` | `low` | — |
-| `pro-plus` | `fixer` | `openai/gpt-6-luna` | `medium` | — |
-| `pro-plus` | `librarian` | `openai/gpt-6-luna` | `low` | — |
-| `pro-plus` | `observer` | `openai/gpt-6-luna` | `low` | — |
-| `pro-plus` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
-| `pro-plus` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
-| `pro-plus-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
-| `pro-plus-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
-| `pro-plus-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `pro-plus-anthropic` | `fixer` | `openai/gpt-6-luna` | `high` | — |
-| `pro-plus-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
-| `pro-plus-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `pro-plus-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
-| `pro-plus-anthropic` | `orchestrator` | `anthropic/claude-sonnet-5-6` | — | — |
+| `ollama-chatgpt` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
+| `ollama-chatgpt` | `designer` | `openai/gpt-6-luna` | `medium` | — |
+| `ollama-chatgpt` | `explorer` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt` | `fixer` | `openai/gpt-6-luna` | `medium` | — |
+| `ollama-chatgpt` | `librarian` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt` | `observer` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
+| `ollama-chatgpt` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
+| `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
+| `ollama-chatgpt-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
+| `ollama-chatgpt-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `ollama-chatgpt-anthropic` | `fixer` | `openai/gpt-6-luna` | `high` | — |
+| `ollama-chatgpt-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `ollama-chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
+| `ollama-chatgpt-anthropic` | `orchestrator` | `anthropic/claude-sonnet-5-6` | — | — |
 
 ### Generated council seats
 
@@ -268,10 +269,10 @@ The generated block below is the single exhaustive mapping of static registry as
 | `plus` | `plus` | `beta` | `openai/gpt-6.2-sol` | — |
 | `plus` | `plus` | `council` | `openai/gpt-6.2-sol` | `high` |
 | `plus` | `plus` | `gamma` | `openai/gpt-6.3-astra` | — |
-| `plus-anthropic` | `plus-anthropic` | `alpha` | `anthropic/claude-fable-5-2` | — |
-| `plus-anthropic` | `plus-anthropic` | `beta` | `openai/gpt-6.1-terra` | `high` |
-| `plus-anthropic` | `plus-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` |
-| `plus-anthropic` | `plus-anthropic` | `gamma` | `openai/gpt-6.2-sol` | — |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `alpha` | `anthropic/claude-fable-5-2` | — |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `beta` | `openai/gpt-6.1-terra` | `high` |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `gamma` | `openai/gpt-6.2-sol` | — |
 | `poolside` | `poolside` | `alpha` | `poolside/laguna-xs-2.1` | — |
 | `poolside` | `poolside` | `beta` | `poolside/laguna-s-2.1` | — |
 | `poolside` | `poolside` | `council` | `poolside/laguna-s-2.1` | — |
@@ -279,14 +280,14 @@ The generated block below is the single exhaustive mapping of static registry as
 | `pro` | `pro` | `beta` | `ollama-cloud/glm-5.4` | `high` |
 | `pro` | `pro` | `council` | `ollama-cloud/glm-5.4` | `high` |
 | `pro` | `pro` | `gamma` | `ollama-cloud/kimi-k3.1-pro` | — |
-| `pro-plus` | `pro-plus` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
-| `pro-plus` | `pro-plus` | `beta` | `openai/gpt-6.2-sol` | — |
-| `pro-plus` | `pro-plus` | `council` | `ollama-cloud/glm-5.4` | `high` |
-| `pro-plus` | `pro-plus` | `gamma` | `openai/gpt-6-luna` | — |
-| `pro-plus-anthropic` | `pro-plus-anthropic` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
-| `pro-plus-anthropic` | `pro-plus-anthropic` | `beta` | `openai/gpt-6.2-sol` | — |
-| `pro-plus-anthropic` | `pro-plus-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` |
-| `pro-plus-anthropic` | `pro-plus-anthropic` | `gamma` | `anthropic/claude-sonnet-5-6` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | `beta` | `openai/gpt-6.2-sol` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | `council` | `ollama-cloud/glm-5.4` | `high` |
+| `ollama-chatgpt` | `ollama-chatgpt` | `gamma` | `openai/gpt-6-luna` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `beta` | `openai/gpt-6.2-sol` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `gamma` | `anthropic/claude-sonnet-5-6` | — |
 
 ### Generated ordered fallbacks
 
@@ -335,14 +336,14 @@ The generated block below is the single exhaustive mapping of static registry as
 | `plus` | `observer` | `openai/gpt-6-luna` |
 | `plus` | `oracle` | `openai/gpt-6.3-astra` |
 | `plus` | `orchestrator` | `openai/gpt-6.2-sol` |
-| `plus-anthropic` | `council` | `anthropic/claude-sonnet-5-6` |
-| `plus-anthropic` | `designer` | `openai/gpt-6-luna` |
-| `plus-anthropic` | `explorer` | `openai/gpt-5.6-luna` |
-| `plus-anthropic` | `fixer` | `anthropic/claude-sonnet-5` |
-| `plus-anthropic` | `librarian` | `anthropic/claude-haiku-5-5` |
-| `plus-anthropic` | `observer` | `openai/gpt-5.6-luna` |
-| `plus-anthropic` | `oracle` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
-| `plus-anthropic` | `orchestrator` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
+| `chatgpt-anthropic` | `council` | `anthropic/claude-sonnet-5-6` |
+| `chatgpt-anthropic` | `designer` | `openai/gpt-6-luna` |
+| `chatgpt-anthropic` | `explorer` | `openai/gpt-5.6-luna` |
+| `chatgpt-anthropic` | `fixer` | `anthropic/claude-sonnet-5` |
+| `chatgpt-anthropic` | `librarian` | `anthropic/claude-haiku-5-5` |
+| `chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna` |
+| `chatgpt-anthropic` | `oracle` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
+| `chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
 | `poolside` | `designer` | `poolside/laguna-s-2.1` |
 | `poolside` | `explorer` | `poolside/laguna-s-2.1` |
 | `poolside` | `fixer` | `poolside/laguna-xs-2.1` |
@@ -357,20 +358,20 @@ The generated block below is the single exhaustive mapping of static registry as
 | `pro` | `observer` | `ollama-cloud/glm-5.4` |
 | `pro` | `oracle` | `ollama-cloud/glm-5.4` |
 | `pro` | `orchestrator` | `ollama-cloud/glm-5.4` |
-| `pro-plus` | `designer` | `ollama-cloud/glm-5.4` |
-| `pro-plus` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `pro-plus` | `fixer` | `ollama-cloud/kimi-k2.7-code` |
-| `pro-plus` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` |
-| `pro-plus` | `observer` | `ollama-cloud/glm-5.4` |
-| `pro-plus` | `oracle` | `ollama-cloud/glm-5.4` |
-| `pro-plus` | `orchestrator` | `openai/gpt-6.2-sol` |
-| `pro-plus-anthropic` | `designer` | `openai/gpt-6-luna`, `ollama-cloud/glm-5.4` |
-| `pro-plus-anthropic` | `explorer` | `openai/gpt-5.6-luna`, `ollama-cloud/deepseek-v4.1-flash` |
-| `pro-plus-anthropic` | `fixer` | `anthropic/claude-haiku-5-5`, `ollama-cloud/kimi-k2.7-code` |
-| `pro-plus-anthropic` | `librarian` | `anthropic/claude-haiku-5-5`, `ollama-cloud/deepseek-v4.1-flash` |
-| `pro-plus-anthropic` | `observer` | `openai/gpt-5.6-luna`, `ollama-cloud/glm-5.4` |
-| `pro-plus-anthropic` | `oracle` | `openai/gpt-5.6-sol`, `ollama-cloud/glm-5.4` |
-| `pro-plus-anthropic` | `orchestrator` | `openai/gpt-6.2-sol`, `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `designer` | `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt` | `fixer` | `ollama-cloud/kimi-k2.7-code` |
+| `ollama-chatgpt` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt` | `observer` | `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `oracle` | `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `orchestrator` | `openai/gpt-6.2-sol` |
+| `ollama-chatgpt-anthropic` | `designer` | `openai/gpt-6-luna`, `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt-anthropic` | `explorer` | `openai/gpt-5.6-luna`, `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt-anthropic` | `fixer` | `anthropic/claude-haiku-5-5`, `ollama-cloud/kimi-k2.7-code` |
+| `ollama-chatgpt-anthropic` | `librarian` | `anthropic/claude-haiku-5-5`, `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna`, `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt-anthropic` | `oracle` | `openai/gpt-5.6-sol`, `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.2-sol`, `ollama-cloud/glm-5.4` |
 
 Role or council entries absent from this table have an empty configured fallback chain (`[]`).
 
@@ -386,7 +387,7 @@ Role or council entries absent from this table have an empty configured fallback
 | Other hardware / model paths | UNKNOWN |
 
 > [!NOTE]
-> When both `OLLAMA_API_KEY` and `ANTHROPIC_API_KEY` are set (but not `OPENAI_API_KEY`), auto-detection returns `pro-plus-anthropic`. The tier name implies OpenAI is also present, but the preset works correctly without it — Ollama Cloud handles orchestrator and Anthropic handles oracle.
+> When both `OLLAMA_API_KEY` and `ANTHROPIC_API_KEY` are set (but not `OPENAI_API_KEY`), auto-detection returns `ollama-chatgpt-anthropic`. The tier name implies OpenAI is also present, but the preset works correctly without it — Ollama Cloud handles orchestrator and Anthropic handles oracle.
 
 Benchmark rows use oMLX Auto except the Ollama endpoint comparisons, which use `http://127.0.0.1:11434/v1` (External OpenAI-compatible endpoint); all use Code (Mixed), tg128. On 2026-10-17, Ornith-1.5-35B MLX 4-bit at 131072 on M3 Max measured TTFT 225.95 s / 26.4 tok/s / 23.59 GB peak; M5 Pro 35B was measured to 64K only. `gemma4:12b-mxfp8` and `qwen3.8:27b-mlx` via the Ollama endpoint were slower, with architecture-confounded comparisons. The full `bench-m3max-m5pro.md` is a local-only session artifact and is not in this repository.
 
@@ -405,7 +406,7 @@ The M3 Max Ornith-35B 131072 run is verified by its linked artifact; M5 Pro Orni
 
 OpenAI service-lane aliases are opt-in through `DOTFILES_USE_OPENAI_SERVICE_LANES` (default `0`) and are published only on the genuine direct `OPENAI_API_KEY` route, never OAuth or ChatGPT routes. Lane pricing starts from curated `gpt-6.2-sol` rates: Flex is 0.5× and Fast is 2×, with cached-input rate fields preserved. Spend reports identify the tier actually served. There is no automatic Flex-to-standard fallback. For lane configuration and operational details, see [docs/litellm.md](litellm.md).
 
-Cloud presets (pro, pro-plus, pro-plus-anthropic) use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, and `kimi-k2.7-code` as active Ollama Cloud assignments. `nemotron-3-ultra` is no longer used by these tiers; remaining catalogue entries are legacy or catalogue-only. The `plus` preset uses OpenAI models exclusively. The `plus-anthropic` preset uses OpenAI and Anthropic models without Ollama Cloud. The `anthropic` preset uses only Anthropic models. The `local` preset uses reasoning + code-gen + lightweight + vision for a balanced 3-party council. The `local-solo` preset uses a single omnicapable model (completion+thinking+tools+vision) for all roles, with council diversity from variants rather than different models. Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. Other historical preset migrations are unchanged.
+Cloud presets (pro, ollama-chatgpt, ollama-chatgpt-anthropic) use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, and `kimi-k2.7-code` as active Ollama Cloud assignments. `nemotron-3-ultra` is no longer used by these tiers; remaining catalogue entries are legacy or catalogue-only. The `plus` preset uses OpenAI models exclusively. The `chatgpt-anthropic` preset uses OpenAI and Anthropic models without Ollama Cloud. The `anthropic` preset uses only Anthropic models. The `local` preset uses reasoning + code-gen + lightweight + vision for a balanced 3-party council. The `local-solo` preset uses a single omnicapable model (completion+thinking+tools+vision) for all roles, with council diversity from variants rather than different models. Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. Other historical preset migrations are unchanged.
 
 Every preset defines an explicit observer. `image_routing: "auto"` routes image attachments to the observer: the hook strips images from the main conversation and saves them to disk, so orchestrators never receive image bytes and accumulated-image payloads stay out of the main conversation (mitigating [anomalyco/opencode#43119](https://github.com/anomalyco/opencode/issues/43119)). Observers may be Ollama Cloud models.
 
@@ -423,7 +424,7 @@ Adapted from [upstream's $40 preset](https://github.com/alvinunreal/oh-my-openco
 
 ### Current selection constraints
 
-- `plus` and `plus-anthropic` use Terra orchestration; the generated reference owns the exact roles, council seats and fallbacks. Do not infer assignments from model names.
+- `plus` and `chatgpt-anthropic` use Terra orchestration; the generated reference owns the exact roles, council seats and fallbacks. Do not infer assignments from model names.
 - `omo-slim-openai` keeps explicit observer and gateway fallback conventions. `omo-slim-thirty-dollars` keeps the working Copilot designer ID instead of changing a Copilot wire spelling without evidence.
 - The Zen-free static preferences are **candidates**, not verified requests. Dynamic materialization requires fresh endpoint-scoped provenance, free classification, role capabilities and expiry; do not select them from Console screenshots alone. Images and confidential data must not go to contributor endpoints without explicit acceptance. See the generated reference for current static selections.
 - MiMo V2.6 Pro/Flash and Kimi K3.1 Pro/K2.7 Code groups are selectable from Junie only where the exact Ollama Cloud wire IDs and credentials qualify. `fasterModel` is a selection hint, not proven latency. LiteLLM twins are generated only for authenticated aliases.
@@ -457,11 +458,11 @@ Ollama Cloud budget preset using the approved Anthropic-to-Ollama Cloud cost-tie
 
 Kimi K3.1 Pro is current in the registry while K3 remains catalogued for manual rollback. Ollama advertises 1M context, text/image input and tools, but installed OpenCode inference and gateway twins still require authenticated checks. Published pricing and capability claims are not spend or acceptance evidence.
 
-### Pro-Plus Tier (`pro-plus`)
+### Pro-Plus Tier (`ollama-chatgpt`)
 
 Ollama Cloud + OpenAI preset. Roles, variants, council seats and ordered fallbacks are in the generated reference; source selection is not installed-client or inference evidence.
 
-### Pro-Plus-Anthropic Tier (`pro-plus-anthropic`)
+### Pro-Plus-Anthropic Tier (`ollama-chatgpt-anthropic`)
 
 Ollama Cloud + OpenAI + Anthropic preset. Roles, variants, council seats and ordered fallbacks are in the generated reference; source selection is not installed-client or inference evidence.
 
@@ -471,7 +472,7 @@ Anthropic-only preset with no OpenAI or Ollama Cloud providers. Current roles, v
 
 Fable 5.2 migration acceptance is separate from catalogue and configuration checks. Follow the [migration guide](https://platform.claude.com/docs/en/models/fable-5-2/migration-guide): use adaptive thinking, supported effort and automatic or disabled tool selection; do not send sampling overrides, manual/disabled thinking or assistant prefills. On the exact installed client and authenticated route, exercise an unchanged-history tool continuation, changed earlier messages/system/tools, compaction, interrupted streams and model/account switches. Distinguish invalid requests from entitlement and transport failures; do not repeatedly retry a permanent 400. Qualify Junie through Meridian's translated Messages request, not just its profile field, and check LiteLLM accounting and the account's required retention policy. The rollback identity in the generated reference may require a fresh session or supported history reconstruction. No live acceptance is implied by these selectors.
 
-### Plus-Anthropic Tier (`plus-anthropic`)
+### Plus-Anthropic Tier (`chatgpt-anthropic`)
 
 OpenAI + Anthropic preset with no Ollama Cloud providers. Roles, variants, seats and ordered fallbacks are in the generated reference; local Ollama/oMLX models are appended automatically unless `--no-local-fallbacks` is passed.
 
@@ -541,7 +542,7 @@ Additional classification rules (applied after name heuristics):
 
 **Runtime warnings**: `configure-opencode-tier.py` warns when council councillors resolve to the same model (limited diversity), and reports total distinct models available across categories. These warnings are generated from the shared tier registry via `scripts/lib/tier_registry.py`.
 
-Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, pro-plus, pro-plus-anthropic, plus, plus-anthropic, anthropic, omo-slim-openai, omo-slim-thirty-dollars, omo-slim-forty-dollars, omo-slim-opencode-zen-free, cohere, poolside, free, local-quiet, local, local-loud, local-solo)
+Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, ollama-chatgpt, ollama-chatgpt-anthropic, plus, chatgpt-anthropic, anthropic, omo-slim-openai, omo-slim-thirty-dollars, omo-slim-forty-dollars, omo-slim-opencode-zen-free, cohere, poolside, free, local-quiet, local, local-loud, local-solo)
 
 Local Ollama and, when enabled, oMLX models form the multi-provider local pool; oMLX wins engine-equivalent collisions by normalized identity, comparing the served alias **and** its canonical checkpoint id so an aliased oMLX model replaces the Ollama copy. oMLX metadata supplies context from `max_model_len`, and unknown model types fail closed rather than entering chat roles. Provider-prefixed assignments use `ollama/<model>` or `omlx/<model>`.
 
@@ -549,11 +550,11 @@ Default preset: auto-detected by `scripts/lib/tier_detect.sh` from provider acce
 
 | Available signals (first matching rule wins) | Selected preset |
 |---|---|
-| Ollama Cloud + OpenAI + Anthropic | `pro-plus-anthropic` |
-| Ollama Cloud + OpenAI | `pro-plus` |
-| Ollama Cloud + Anthropic | `pro-plus-anthropic` |
+| Ollama Cloud + OpenAI + Anthropic | `ollama-chatgpt-anthropic` |
+| Ollama Cloud + OpenAI | `ollama-chatgpt` |
+| Ollama Cloud + Anthropic | `ollama-chatgpt-anthropic` |
 | Ollama Cloud alone | `pro` |
-| OpenAI + Anthropic, without Ollama Cloud | `plus-anthropic` |
+| OpenAI + Anthropic, without Ollama Cloud | `chatgpt-anthropic` |
 | OpenAI alone | `plus` |
 | Anthropic alone | `anthropic` |
 | Eligible Ollama or gated oMLX local engine | `local` |
@@ -580,7 +581,7 @@ Default preset: auto-detected by `scripts/lib/tier_detect.sh` from provider acce
 
 There are two fallback mechanisms, and they are deliberately separate:
 
-- **`_tiers.<tier>.fallback` chains** are the source-of-truth provider fallbacks for cloud tiers (orchestrator, oracle, librarian, explorer, fixer, designer). The `anthropic` tier has orchestrator and oracle entries; the `plus-anthropic` tier mixes OpenAI + Anthropic; `omo-slim-openai`/`omo-slim-thirty-dollars` fall back to OpenCode Zen; `omo-slim-opencode-zen-free` configures none; `free` uses cross-provider OpenCode Zen + Google fallbacks. Entries within one chain use distinct providers (invariant 7 in [scripts/verify-slim-invariants.py](../scripts/verify-slim-invariants.py)).
+- **`_tiers.<tier>.fallback` chains** are the source-of-truth provider fallbacks for cloud tiers (orchestrator, oracle, librarian, explorer, fixer, designer). The `anthropic` tier has orchestrator and oracle entries; the `chatgpt-anthropic` tier mixes OpenAI + Anthropic; `omo-slim-openai`/`omo-slim-thirty-dollars` fall back to OpenCode Zen; `omo-slim-opencode-zen-free` configures none; `free` uses cross-provider OpenCode Zen + Google fallbacks. Entries within one chain use distinct providers (invariant 7 in [scripts/verify-slim-invariants.py](../scripts/verify-slim-invariants.py)).
 - **Ordered `model` arrays** are the local runtime fallback. Every `local*` preset's source `_tiers.fallback` stays empty; instead `configure-opencode-tier.py` materializes up to three servable, best-first candidates per role into the preset's `model` array. OMO-Slim 3.0.10 advances to the next entry on failure. A single-candidate role remains a string, and council seats (alpha/beta/gamma) remain single-model for diversity. This covers a model or its external model directory disappearing at runtime; it cannot cover a model absent when the preset was generated.
 
 ---
@@ -604,10 +605,10 @@ Use `--category-model` to override which model fills a specific placeholder cate
 
 ```bash
 # Use a specific model for the vision placeholder
-scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --preset pro-plus
+scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --preset ollama-chatgpt
 
 # Multiple overrides
-scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --category-model reasoning=omlx/qwen4 --preset pro-plus
+scripts/configure-opencode-tier.py --category-model vision=omlx/lfm3-omni --category-model reasoning=omlx/qwen4 --preset ollama-chatgpt
 ```
 
 Format: `--category-model <category>=<model>` where the left side is one of `reasoning`, `code-gen`, `lightweight`, `vision` and the right side is a model name (e.g., `omlx/qwen4`).
@@ -617,7 +618,7 @@ Format: `--category-model <category>=<model>` where the left side is one of `rea
 Use `--role-model` to replace the primary model for a specific agent role. This is a role-level override applied after category overrides:
 
 ```bash
-scripts/configure-opencode-tier.py --role-model observer=omlx/lfm3-omni --preset pro-plus
+scripts/configure-opencode-tier.py --role-model observer=omlx/lfm3-omni --preset ollama-chatgpt
 ```
 
 Format: `--role-model <role>=<model>` or `--role-model <role>@<pattern>=<model>` where role is one of `orchestrator`, `oracle`, `librarian`, `explorer`, `fixer`, `designer`, `observer`; patterns are tier-name globs matched against the requested `--preset`, such as `orchestrator@local*=ollama/model`. Unscoped entries continue to apply to every preset.
@@ -655,7 +656,7 @@ The OpenCode configure script forwards these env vars to `configure-opencode.py`
 
 `configure-project.py --preset <tier>` writes a **self-sufficient** project `opencode.json`. It derives the set of providers the preset references (via `get_preset_providers()` in `scripts/lib/opencode_config.py`) and emits a `provider` block for each — `openai`, `anthropic`, `ollama-cloud`, `ollama`, `opencode`, and/or `github-copilot` — rather than relying on the global `~/.config/opencode/opencode.json` to define them.
 
-This makes project presets **orthogonal** to the global tier: a project using `--preset anthropic` works whether the global tier is `pro-plus-anthropic` (a superset) or `pro` (which globally disables Anthropic). The project config also resets `disabled_providers: []` so an unrelated global tier's `disabled_providers` cannot suppress the project's providers.
+This makes project presets **orthogonal** to the global tier: a project using `--preset anthropic` works whether the global tier is `ollama-chatgpt-anthropic` (a superset) or `pro` (which globally disables Anthropic). The project config also resets `disabled_providers: []` so an unrelated global tier's `disabled_providers` cannot suppress the project's providers.
 
 > [!NOTE]
 > A project `opencode.json` is written only when the project actually overrides global defaults: a preset that differs from the active global tier (`preset` key in `~/.config/opencode/oh-my-opencode-slim.json`), or any `--local-fallback-*` inputs. Runs with no preset (or a same-tier preset) skip the file entirely and inherit the global config as-is. Per-key overrides (a single `model`, plugin, or permission) remain available as hand-authored minimal `opencode.json` files, which OpenCode merges over global.
@@ -703,8 +704,8 @@ The LiteLLM generator defaults to a **free catalogue scope** (`DOTFILES_LITELLM_
 
 | Class | Tiers | Churn exposure | Policy |
 |-------|-------|----------------|--------|
-| Paid anchored | anthropic, omo-slim-openai, plus, plus-anthropic, pro-plus*, omo-slim-thirty-dollars | Low — generations replace each other, IDs persist | Re-anchor only on announced deprecations |
-| Ollama Cloud | pro, pro-plus (ollama-cloud roles) | Medium — library tags evolve (`:cloud` aliases, dated variants) | Prefer stable aliases over dated tags; `check-model-drift` catches removals |
+| Paid anchored | anthropic, omo-slim-openai, plus, chatgpt-anthropic, ollama-chatgpt*, omo-slim-thirty-dollars | Low — generations replace each other, IDs persist | Re-anchor only on announced deprecations |
+| Ollama Cloud | pro, ollama-chatgpt (ollama-cloud roles) | Medium — library tags evolve (`:cloud` aliases, dated variants) | Prefer stable aliases over dated tags; `check-model-drift` catches removals |
 | Free/promotional | omo-slim-opencode-zen-free, free | High — IDs vanish without notice | Expect periodic re-anchoring; cross-provider fallbacks keep the tiers usable when free IDs die |
 
 **Design rules that keep churn survivable** (already enforced):
@@ -726,12 +727,12 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 | Role | Variant | Rationale |
 |------|---------|-----------|
 | orchestrator | model/tier-specific; Terra uses `high` | Coordination uses each preset's configured effort; Terra orchestration explicitly needs high |
-| oracle | configured per preset; often `max` or `xhigh`, `high` in `plus` and `pro-plus` | Strategic advisor; effort follows the preset's own contract |
+| oracle | configured per preset; often `max` or `xhigh`, `high` in `plus` and `ollama-chatgpt` | Strategic advisor; effort follows the preset's own contract |
 | council | configured per preset; GLM-5.4 councils use `high` | Configured as a preset agent; GLM-5.4 forces thinking, so its council synthesizer/councillor use `high` to control deliberation spend even when the oracle uses `max` |
 | librarian | `low` | Lookup/search, lightweight |
 | explorer | `low` | Pattern matching, lightweight |
 | designer | `medium` | Needs balance of creativity and precision |
-| fixer | configured per preset; `high` for code-specialized cloud tiers, `medium` for `plus`, `pro-plus` and `omo-slim-thirty-dollars`, `low` where configured | Execution focused; follow the preset's actual contract |
+| fixer | configured per preset; `high` for code-specialized cloud tiers, `medium` for `plus`, `ollama-chatgpt` and `omo-slim-thirty-dollars`, `low` where configured | Execution focused; follow the preset's actual contract |
 | observer | `low` or none | Visual extraction, lightweight |
 
 **Model-specific notes:**

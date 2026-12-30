@@ -298,7 +298,7 @@ def test_owner_subsection_titles_match_documented_nested_sections():
         "# --- Per-client gateway integration gates ---\n"
         "DOTFILES_RUN_CODEX_SETUP='1'\n"
         "# --- Tier settings ---\n"
-        "DOTFILES_OPENCODE_TIER='pro-plus'\n"
+        "DOTFILES_OPENCODE_TIER='ollama-chatgpt'\n"
     )
     moved, changes = env_migration.migrate(original, TWO_LEVEL_EXAMPLE)
     assert changes == []
@@ -344,7 +344,7 @@ def test_existing_subsection_heading_block_accepts_appended_keys():
         "DOTFILES_RUN_PACKAGES_SETUP='1'\n"
         "# == Deployment phases and service gates ==\n"
         "# --- Tier settings ---\n"
-        "DOTFILES_OPENCODE_TIER='pro-plus'\n"
+        "DOTFILES_OPENCODE_TIER='ollama-chatgpt'\n"
         "# deployment notes remain in place\n"
     )
     moved, changes = env_migration.migrate(original, TWO_LEVEL_EXAMPLE)
@@ -367,7 +367,7 @@ def test_created_subsection_stays_under_template_parent():
         "# --- Dotfiles toggles (0 = skip, 1 = run) ---\n"
         "DOTFILES_RUN_PACKAGES_SETUP='1'\n"
         "# --- Tier settings ---\n"
-        "DOTFILES_OPENCODE_TIER='pro-plus'\n"
+        "DOTFILES_OPENCODE_TIER='ollama-chatgpt'\n"
         "DOTFILES_RUN_CODEX_SETUP='1'\n"
     )
     moved, changes = env_migration.migrate(original, TWO_LEVEL_EXAMPLE)
@@ -386,7 +386,7 @@ def test_created_subsection_stays_under_template_parent():
 def test_missing_parent_is_created_before_missing_subsection():
     original = (
         "# --- Tier settings ---\n"
-        "DOTFILES_OPENCODE_TIER='pro-plus'\n"
+        "DOTFILES_OPENCODE_TIER='ollama-chatgpt'\n"
         "DOTFILES_RUN_CODEX_SETUP='1'\n"
     )
     moved, changes = env_migration.migrate(original, TWO_LEVEL_EXAMPLE)

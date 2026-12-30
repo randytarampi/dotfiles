@@ -177,7 +177,7 @@ def get_preset_providers(preset_name, slim_json_path=None):
     placeholders resolve to ``"ollama"`` (the local Ollama provider).
 
     Args:
-        preset_name: The preset/tier name (e.g. "anthropic", "pro-plus").
+        preset_name: The preset/tier name (e.g. "anthropic", "ollama-chatgpt").
         slim_json_path: Optional explicit path to oh-my-opencode-slim.json.
             Defaults to the repo's configs/opencode/oh-my-opencode-slim.json.
 

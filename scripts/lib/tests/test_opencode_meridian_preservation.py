@@ -210,7 +210,7 @@ def test_successful_acp_merge_still_applies_the_active_tier(tmp_path, monkeypatc
     def record_prepare(_config_dir, tier_args, _consumer_config, **kwargs):
         prepared_tier_args.append(list(tier_args))
         payload = dict(kwargs["base_slim"])
-        payload["preset"] = "pro-plus-anthropic"
+        payload["preset"] = "ollama-chatgpt-anthropic"
         payload["acpAgents"] = acp_section
         return json.dumps(payload, indent=2) + "\n"
 
@@ -223,7 +223,7 @@ def test_successful_acp_merge_still_applies_the_active_tier(tmp_path, monkeypatc
             "--mode",
             "global",
             "--preset",
-            "pro-plus-anthropic",
+            "ollama-chatgpt-anthropic",
             "--skip",
             "mcps,voice,dcp",
         ],
@@ -234,5 +234,5 @@ def test_successful_acp_merge_still_applies_the_active_tier(tmp_path, monkeypatc
         prepared_tier_args
     ), "tier preparation was skipped after a successful ACP merge"
     installed = json.loads((config_dir.parent / "oh-my-opencode-slim.json").read_text())
-    assert installed["preset"] == "pro-plus-anthropic"
+    assert installed["preset"] == "ollama-chatgpt-anthropic"
     assert installed["acpAgents"] == acp_section

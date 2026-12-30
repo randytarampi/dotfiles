@@ -68,9 +68,10 @@ def test_documented_tiers_ignores_bold_cells_outside_definition_table():
         "| **plus** | OpenAI | Cloud |\n\n"
         "| Component | Description |\n|---|---|\n| **after** | Not a tier |\n"
     )
-    assert MODULE.documented_tiers(document) == {"local", "plus"}
+    assert MODULE.documented_tiers(document) == {"local", "chatgpt"}
     assert (
-        MODULE.tier_set_messages({"presets": {"local": {}, "plus": {}}}, document) == []
+        MODULE.tier_set_messages({"presets": {"local": {}, "chatgpt": {}}}, document)
+        == []
     )
     assert MODULE.documented_tiers("| **unrelated** | Not a tier |\n") == set()
 

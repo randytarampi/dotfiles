@@ -316,7 +316,9 @@ def test_voice_dry_run_never_prints_foreign_plugin_values(
         encoding="utf-8",
     )
     monkeypatch.setenv("OPENCODE_DIR", str(config_dir))
-    monkeypatch.setattr(sys, "argv", ["voice", "--preset", "pro-plus", "--dry-run"])
+    monkeypatch.setattr(
+        sys, "argv", ["voice", "--preset", "ollama-chatgpt", "--dry-run"]
+    )
     monkeypatch.setattr(
         voice,
         "get_voice_config",
@@ -401,7 +403,7 @@ def test_voice_main_persists_transport_without_audio_selections(monkeypatch, tmp
 
 @pytest.mark.parametrize(
     "tier",
-    ["local", "local-solo", "pro", "plus", "pro-plus", "anthropic", "free"],
+    ["local", "local-solo", "pro", "chatgpt", "ollama-chatgpt", "anthropic", "free"],
 )
 @pytest.mark.parametrize("gateway", [False, True])
 @pytest.mark.parametrize("existing", [False, True])
@@ -526,7 +528,7 @@ def test_voice_config_only_tier_matrix_main_contract(
         "global gateway gate",
         "no binding input; local default",
     )
-    if tier in ("plus", "pro-plus", "anthropic", "free"):
+    if tier in ("chatgpt", "ollama-chatgpt", "anthropic", "free"):
         assert state["selections"]["cleanup_llm"]["transport"] == (
             "gateway" if gateway else "direct"
         )
@@ -551,7 +553,7 @@ def test_voice_gateway_tier_fails_closed(failure, monkeypatch, tmp_path):
     monkeypatch.setattr(voice, "active_engines", lambda: [])
     monkeypatch.setattr(voice, "audio_models", lambda *_: [])
     monkeypatch.setattr(voice, "list_local_ollama_models", lambda: [])
-    monkeypatch.setattr(voice, "get_available_tiers", lambda: ["plus"])
+    monkeypatch.setattr(voice, "get_available_tiers", lambda: ["chatgpt"])
     monkeypatch.setattr(voice.tier_registry, "load_registry", lambda: {"presets": {}})
     monkeypatch.setattr(
         voice.tier_registry, "uses_local_placeholders", lambda *_: False
@@ -561,7 +563,7 @@ def test_voice_gateway_tier_fails_closed(failure, monkeypatch, tmp_path):
         "_gateway_alias",
         lambda *_: None if failure == "missing-alias" else "openai/gpt-6-luna",
     )
-    monkeypatch.setattr(sys, "argv", ["voice", "--preset", "plus", "--no-backup"])
+    monkeypatch.setattr(sys, "argv", ["voice", "--preset", "chatgpt", "--no-backup"])
     voice.main()
     # Failed-close resolution with cli.json absent: no file is created, so
     # the upstream migration window stays open and no route is registered.
@@ -593,7 +595,7 @@ def _voice_test_config(monkeypatch, voice, discovery, key=None):
             voice.tier_registry, "uses_local_placeholders", return_value=False
         ),
     ):
-        return voice.get_voice_config("pro-plus")
+        return voice.get_voice_config("ollama-chatgpt")
 
 
 def test_voice_auto_discovered_omlx_emits_no_tts_keys(monkeypatch):
@@ -628,7 +630,7 @@ def test_voice_explicit_piper(monkeypatch):
             voice.tier_registry, "uses_local_placeholders", return_value=False
         ),
     ):
-        config = voice.get_voice_config("pro-plus")
+        config = voice.get_voice_config("ollama-chatgpt")
     assert not any(key.lower().startswith("tts") for key in config)
 
 
@@ -645,13 +647,13 @@ def test_voice_openai_credentials_do_not_emit_tts_config(monkeypatch):
             voice.tier_registry, "uses_local_placeholders", return_value=False
         ),
     ):
-        config = voice.get_voice_config("pro-plus")
+        config = voice.get_voice_config("ollama-chatgpt")
     assert not any(key.lower().startswith("tts") for key in config)
 
 
 def test_voice_parser_rejects_removed_tts_transport(monkeypatch):
     voice = load_script("configure-opencode-voice.py")
-    monkeypatch.setattr(voice, "get_available_tiers", lambda: ["pro-plus"])
+    monkeypatch.setattr(voice, "get_available_tiers", lambda: ["ollama-chatgpt"])
     monkeypatch.setattr(voice, "add_model_override_args", lambda parser: None)
     monkeypatch.setattr(voice, "add_min_reasoning_embedding_arg", lambda parser: None)
     monkeypatch.setattr(voice, "load_env", lambda *args: True)
@@ -702,7 +704,7 @@ def test_voice_transport_persists_across_tiers(monkeypatch, tmp_path, transport,
     monkeypatch.setattr(
         voice.tier_registry, "uses_local_placeholders", lambda *_: False
     )
-    for tier, flags in [("anthropic", ["--stt-transport", transport]), ("plus", [])]:
+    for tier, flags in [("anthropic", ["--stt-transport", transport]), ("chatgpt", [])]:
         monkeypatch.setattr(
             sys, "argv", ["configure-opencode-voice.py", "--preset", tier, *flags]
         )
@@ -1326,7 +1328,7 @@ def test_acp_generator_retires_local_wrappers_and_preserves_base_agents(
     slim = tmp_path / "oh-my-opencode-slim.json"
     output.write_text(json.dumps({"acpAgents": {"pi--local": {}}}))
     slim.write_text(
-        json.dumps({"preset": "pro-plus", "acpAgents": {"codex--local": {}}})
+        json.dumps({"preset": "ollama-chatgpt", "acpAgents": {"codex--local": {}}})
     )
     monkeypatch.setattr(acp, "load_env", lambda: None)
     monkeypatch.setattr(acp.shutil, "which", lambda _: "/usr/bin/fake")
@@ -1349,7 +1351,7 @@ def test_acp_generator_retires_local_wrappers_and_preserves_base_agents(
     merged = json.loads(slim.read_text())
     assert set(generated) == expected
     assert set(merged["acpAgents"]) == expected
-    assert merged["preset"] == "pro-plus"
+    assert merged["preset"] == "ollama-chatgpt"
     assert not any(name.endswith("--local") for name in generated)
 
 

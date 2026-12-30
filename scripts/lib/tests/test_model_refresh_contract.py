@@ -20,7 +20,7 @@ def test_paid_cloud_orchestration_promotes_deepseek_without_changing_specialists
     candidate = "ollama-cloud/deepseek-v4.1-flash"
     allowlist = load("configs/opencode/ollama-cloud-models.json")["models"]
     assert "deepseek-v4.1-flash" in allowlist
-    for tier in ("pro", "pro-plus"):
+    for tier in ("pro", "ollama-chatgpt"):
         orchestrator = slim["presets"][tier]["orchestrator"]
         assert orchestrator["model"] == candidate
         assert orchestrator["variant"] == "max"
@@ -30,9 +30,9 @@ def test_paid_cloud_orchestration_promotes_deepseek_without_changing_specialists
         assert council["alpha"]["model"] == candidate
         assert nested_council["alpha"]["model"] == candidate
     assert slim["presets"]["pro"]["designer"]["model"] == "ollama-cloud/glm-5.4"
-    assert slim["presets"]["pro-plus"]["designer"]["model"] == "openai/gpt-6-luna"
+    assert slim["presets"]["ollama-chatgpt"]["designer"]["model"] == "openai/gpt-6-luna"
     assert slim["_tiers"]["pro"]["fallback"]["orchestrator"] == ["ollama-cloud/glm-5.4"]
-    assert slim["_tiers"]["pro-plus"]["fallback"]["orchestrator"] == [
+    assert slim["_tiers"]["ollama-chatgpt"]["fallback"]["orchestrator"] == [
         "openai/gpt-6.2-sol"
     ]
 
@@ -40,10 +40,10 @@ def test_paid_cloud_orchestration_promotes_deepseek_without_changing_specialists
 def test_terra_and_upstream_translations():
     slim = load("configs/opencode/oh-my-opencode-slim.json")
     p = slim["presets"]
-    assert p["plus"]["orchestrator"]["model"] == "openai/gpt-6.1-terra"
-    assert p["plus"]["orchestrator"]["variant"] == "high"
-    assert p["plus-anthropic"]["orchestrator"]["variant"] == "high"
-    assert p["plus"]["oracle"]["model"] == "openai/gpt-6.2-sol"
+    assert p["chatgpt"]["orchestrator"]["model"] == "openai/gpt-6.1-terra"
+    assert p["chatgpt"]["orchestrator"]["variant"] == "high"
+    assert p["chatgpt-anthropic"]["orchestrator"]["variant"] == "high"
+    assert p["chatgpt"]["oracle"]["model"] == "openai/gpt-6.2-sol"
     assert p["omo-slim-openai"]["orchestrator"]["variant"] == "medium"
     assert p["omo-slim-openai"]["fixer"]["model"] == "openai/gpt-6.2-sol"
     assert p["omo-slim-openai"]["fixer"]["variant"] == "low"
@@ -196,7 +196,7 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
     for old in ("ollama-cloud/glm-5.3", "ollama-cloud/glm-5.3-flash"):
         assert old not in active
     assert "ollama-cloud/glm-5.4" in active
-    for tier in ("pro", "pro-plus", "pro-plus-anthropic"):
+    for tier in ("pro", "ollama-chatgpt", "ollama-chatgpt-anthropic"):
         assert registry["presets"][tier]["council"]["model"] == ("ollama-cloud/glm-5.4")
         assert registry["presets"][tier]["council"]["variant"] == "high"
         assert (
@@ -222,7 +222,7 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
         {
             "presets": {
                 tier: registry["presets"][tier]["council"]
-                for tier in ("pro", "pro-plus", "pro-plus-anthropic")
+                for tier in ("pro", "ollama-chatgpt", "ollama-chatgpt-anthropic")
             }
         }
     )
@@ -242,11 +242,11 @@ def test_fable_52_replaces_active_seats_without_discarding_legacy_option():
     assert groups["anthropic-fable"]["primaryModel"] == "claude-fable-5-2"
     assert "anthropic/claude-fable-5-1" not in json.dumps(registry)
     assert "anthropic/claude-fable-5-2" in json.dumps(registry)
-    for tier in ("anthropic", "plus-anthropic", "pro-plus-anthropic"):
+    for tier in ("anthropic", "chatgpt-anthropic", "ollama-chatgpt-anthropic"):
         assert registry["presets"][tier]["oracle"]["model"] == (
             "anthropic/claude-fable-5-2"
         )
-    for tier in ("anthropic", "plus-anthropic"):
+    for tier in ("anthropic", "chatgpt-anthropic"):
         assert registry["council"]["presets"][tier]["alpha"]["model"] == (
             "anthropic/claude-fable-5-2"
         )
