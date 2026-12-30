@@ -148,3 +148,42 @@ When adding a new agent tool to the fleet:
 3. **Guidance**: If the tool reads instruction files, add its path to `AGENT_FILES` in `scripts/configure-agent-guidance.py` and to the path list in `scripts/verify-config.py`.
 4. **Capability matrix**: Add a row to the table in `docs/capability-matrix.md` including the new Telemetry, Voice, and i18n columns.
 5. **Verify**: Run `make check-fleet-coverage` to confirm the registry matches the actual repo state, then `make verify` for full validation.
+
+---
+
+## Provider / Harness / Surface Onboarding Checklist
+
+When adding a new AI provider, coding agent, or toolchain to the fleet, follow this checklist to ensure first-class support consistent with existing providers (ChatGPT, Claude, Ollama, Mistral).
+
+### 1. Provider (API/Subscription)
+
+- [ ] Add provider entry to `scripts/lib/provider_endpoints.py` with trusted HTTPS origins
+- [ ] Add model allowlist to `configs/<provider>-models.json`
+- [ ] Add provider to `OPTIONAL_INFERENCE_PROVIDERS` if opt-in
+- [ ] Register gateway client in `scripts/lib/litellm_config.py` `CLIENT_REGISTRY` (if using LiteLLM)
+- [ ] Document regional endpoints and pricing in `docs/tiers.md`
+- [ ] Verify model IDs via live API before promoting to presets
+
+### 2. Harness (CLI/Coding Agent)
+
+- [ ] Add package to appropriate `Brewfile*` / `wingetfile.*` / chezmoi installer
+- [ ] Add `DOTFILES_RUN_<TOOL>_SETUP` gate (default `0`) in `.env.example`
+- [ ] Create `scripts/configure-<tool>.py` for config generation (if needed)
+- [ ] Add `verify-config.py` detection for `make doctor`
+- [ ] Document installation in `docs/<tool>.md`
+
+### 3. Surface (Desktop/App/ACP)
+
+- [ ] Document Desktop/IDE surfaces (Local, Cloud, Work) in `docs/<tool>.md`
+- [ ] Register ACP agent in `scripts/configure-acp-agents.py` (if applicable)
+- [ ] Add MCP parity via `configure-mcp-tool.py`
+- [ ] Add skills via `configure-skills.py`
+- [ ] Add agent guidance via `configure-agent-guidance.py`
+- [ ] Test ACP delegation with provider confinement rules
+
+### 4. Verification
+
+- [ ] Run `make verify` — all checks pass
+- [ ] Run targeted tests for new scripts
+- [ ] Document operational receipts (metering, auth flows) in PR description
+
