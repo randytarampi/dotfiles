@@ -89,7 +89,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-review-${{ inputs.pr_number }}
+  group: review-publish-${{ github.repository }}-${{ inputs.pr_number }}
   cancel-in-progress: false
 
 jobs:
@@ -354,18 +354,162 @@ jobs:
           print(f"Woofbot review guard accepted {count} historical reviews")
           PY
 
+      - name: Record durable Woofbot publication intent
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          BASE_SHA: ${{ env.BASE_SHA }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" > comments-pages.json
+          jq -s 'add // []' comments-pages.json > comments.json
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts/lib")
+          import app_review_guard as app_guard
+
+          payload = json.loads(Path("review-payload.json").read_text(encoding="utf-8"))
+          key = app_guard.review_key(payload["body"])
+          marker_prefix = "<!-- woofbot-review-intent:v1 "
+          marker_body = (
+              f"{marker_prefix}key={key} head={os.environ['HEAD_SHA']} "
+              f"base={os.environ['BASE_SHA']} run={os.environ['GITHUB_RUN_ID']} "
+              f"attempt={os.environ['GITHUB_RUN_ATTEMPT']} -->"
+          )
+          comments = json.loads(Path("comments.json").read_text(encoding="utf-8"))
+          if not isinstance(comments, list):
+              raise SystemExit("comment history is invalid")
+          for comment in comments:
+              if not isinstance(comment, dict) or not isinstance(comment.get("body"), str):
+                  continue
+              body = comment["body"]
+              if "woofbot-review-intent:" in body and marker_prefix not in body:
+                  raise SystemExit("malformed prior Woofbot intent marker")
+              if (
+                  f"woofbot-review-intent:v1 key={key} " in body
+                  and f"head={os.environ['HEAD_SHA']}" in body
+                  and f"base={os.environ['BASE_SHA']}" in body
+              ):
+                  raise SystemExit(
+                      "prior Woofbot publication intent exists; explicit owner reconciliation required before retry"
+                  )
+          Path("woofbot-intent-marker.txt").write_text(marker_body + "\n", encoding="utf-8")
+          PY
+          {
+            cat woofbot-intent-marker.txt
+            printf '\nWoofbot publication intent; no review posted yet.\n'
+          } > woofbot-intent-body.txt
+          response="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="$(cat woofbot-intent-body.txt)")"
+          printf '%s\n' "$response" > woofbot-intent-response.json
+          comment_id="$(jq -r '.id' woofbot-intent-response.json)"
+          if [[ ! "$comment_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::intent comment did not return an id"
+            exit 1
+          fi
+          echo "INTENT_COMMENT_ID=${comment_id}" >> "$GITHUB_ENV"
+
       - name: Submit review
         id: submit
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          BASE_SHA: ${{ env.BASE_SHA }}
+          EVENT: ${{ inputs.event }}
+          INTENT_COMMENT_ID: ${{ env.INTENT_COMMENT_ID }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: |
           set -euo pipefail
-          response="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" --input review-payload.json)"
-          printf '%s\n' "$response" > review-response.json
-          review_id="$(jq -r '.id' review-response.json)"
-          state="$(jq -r '.state' review-response.json)"
-          url="$(jq -r '.html_url' review-response.json)"
+          # Recheck fresh PR state and intent binding immediately before POST.
+          pr_now="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          state="$(jq -r '.state' <<< "$pr_now")"
+          current="$(jq -r '.head.sha' <<< "$pr_now")"
+          current_base="$(jq -r '.base.sha' <<< "$pr_now")"
+          if [[ "$state" != "open" || "$current" != "$HEAD_SHA" || "$current_base" != "$BASE_SHA" ]]; then
+            echo "::error::PR state changed before POST; no publication"
+            exit 1
+          fi
+          intent="$(gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${INTENT_COMMENT_ID}")"
+          intent_login="$(jq -r '.user.login' <<< "$intent")"
+          intent_id="$(jq -r '.user.id' <<< "$intent")"
+          if [[ "$intent_login" != "${APP_SLUG}[bot]" || "$intent_id" != "353209076" ]]; then
+            echo "::error::durable intent comment author mismatch"
+            exit 1
+          fi
+          marker="$(cat woofbot-intent-marker.txt)"
+          intent_body="$(jq -r '.body' <<< "$intent")"
+          if ! grep -Fq -- "$marker" <<< "$intent_body"; then
+            echo "::error::durable intent comment body mismatch"
+            exit 1
+          fi
+          post_error=""
+          if ! response="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews" --input review-payload.json 2>/dev/null)"; then
+            post_error="POST request failed or response was lost"
+            response=""
+          fi
+          if [[ -n "$response" ]]; then
+            printf '%s\n' "$response" > review-response.json
+            review_id="$(jq -r '.id' review-response.json)"
+          fi
+          if [[ ! "${review_id:-}" =~ ^[0-9]+$ ]]; then
+            # Lost POST: reconcile one exact signer/head/state/body match, never retry.
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews?per_page=100" > post-reviews-pages.json
+            jq -s 'add // []' post-reviews-pages.json > post-reviews.json
+            review_id="$(python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          payload = json.loads(Path("review-payload.json").read_text(encoding="utf-8"))
+          expected_state = {
+              "APPROVE": "APPROVED",
+              "REQUEST_CHANGES": "CHANGES_REQUESTED",
+              "COMMENT": "COMMENTED",
+          }[os.environ["EVENT"]]
+          body_digest = hashlib.sha256(payload["body"].encode("utf-8")).hexdigest()
+          reviews = json.loads(Path("post-reviews.json").read_text(encoding="utf-8"))
+          matches = [
+              item
+              for item in reviews
+              if isinstance(item, dict)
+              and isinstance(item.get("user"), dict)
+              and item["user"].get("login") == f"{os.environ['APP_SLUG']}[bot]"
+              and item["user"].get("id") == 353209076
+              and item.get("state") == expected_state
+              and item.get("commit_id") == os.environ["HEAD_SHA"]
+              and isinstance(item.get("body"), str)
+              and hashlib.sha256(item["body"].encode("utf-8")).hexdigest() == body_digest
+          ]
+          if len(matches) != 1:
+              raise SystemExit(
+                  "publication outcome unresolved; no automatic retry: "
+                  + str(len(matches))
+                  + " exact matches"
+              )
+          print(matches[0]["id"])
+          PY
+          )"
+            if [[ ! "$review_id" =~ ^[0-9]+$ ]]; then
+              echo "::error::lost POST could not be reconciled: ${post_error}"
+              exit 1
+            fi
+          fi
+          state="$(jq -r '.state' review-response.json 2>/dev/null || true)"
+          url="$(jq -r '.html_url // ""' review-response.json 2>/dev/null || true)"
+          if [[ -z "$state" ]]; then
+            state="$(jq -r --argjson id "$review_id" '.[] | select(.id == $id) | .state' post-reviews.json 2>/dev/null | head -n 1 || true)"
+          fi
+          if [[ -z "$url" ]]; then
+            url="$(jq -r --argjson id "$review_id" '.[] | select(.id == $id) | .html_url // ""' post-reviews.json 2>/dev/null | head -n 1 || true)"
+          fi
           if [[ ! "$review_id" =~ ^[0-9]+$ ]]; then
             echo "::error::review submission did not return an id"
             exit 1
@@ -375,7 +519,7 @@ jobs:
             echo "REVIEW_URL=${url}"
             echo "REVIEW_STATE=${state}"
           } >> "$GITHUB_ENV"
-          echo "Submitted review ${review_id} (${state}): ${url}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Submitted/reconciled review ${review_id} (${state:-unknown}): ${url}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify review
         env:

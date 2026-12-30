@@ -113,7 +113,13 @@ def test_workflow_has_bounded_execution():
     workflow = load()
     job = review_job()
     assert job["timeout-minutes"] == 15
-    assert workflow["concurrency"]["group"] == "app-review-${{ inputs.pr_number }}"
+    assert (
+        workflow["concurrency"]["group"]
+        == "review-publish-${{ github.repository }}-${{ inputs.pr_number }}"
+    )
+    names = [step.get("name") for step in job["steps"]]
+    assert "Record durable Woofbot publication intent" in names
+    assert "Submit review" in names
     assert workflow["concurrency"]["cancel-in-progress"] is False
 
 
