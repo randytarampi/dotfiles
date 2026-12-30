@@ -273,7 +273,7 @@ When editing home-level agent guidance, edit `configs/agents/home-agents.md` fir
 
 ## Review submission
 
-Owner-dispatched Woofbot reviews use `.github/workflows/app-review.yml`; owner-dispatched typed independent-lane reviews use `.github/workflows/formal-review-dispatch.yml` (default-off until qualification/activation). The publishing GitHub App is the signing identity, not an independent reviewer; same-signer `CHANGES_REQUESTED` blockers require explicit owner recovery with complete blocker IDs, specific reason and evidence digest.
+Owner-dispatched Woofbot reviews use `.github/workflows/app-review.yml`; owner-dispatched independent typed reviews use `.github/workflows/formal-review-dispatch.yml` for read-only analysis and `.github/workflows/formal-review-publish.yml` for attested publication of the same immutable artifact. The publishing GitHub App is the signing identity, not an independent reviewer; same-signer `CHANGES_REQUESTED` blockers require explicit owner recovery with complete blocker IDs, specific reason and evidence digest.
 
 - State your actual name and model. The body and every line comment label it self-reported; the workflow separately records the authenticated dispatcher and run.
 - Use `configs/review/app-review-template.md`. The body needs `## Scope and head`, `## Verified` and `## Limits`; put unchanged-file observations in the body and changed-line comments in `comments_json`. The workflow verifies the App slug/bot ID and validates every comment anchor against the exact PR diff before posting.
