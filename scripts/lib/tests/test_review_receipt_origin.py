@@ -1,0 +1,262 @@
+"""Trusted receipt-origin adapter tests with mocked GitHub metadata."""
+
+import hashlib
+import importlib
+import io
+import json
+import sys
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT / "scripts" / "lib") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+
+origin = importlib.import_module("review_receipt_origin")
+
+HEAD = "a" * 40
+BASE = "b" * 40
+MERGE_BASE = "f" * 40
+DIFF = "d" * 64
+REVISION = "e" * 40
+NOW = datetime(2026, 12, 30, 3, 0, tzinfo=timezone.utc)
+SIGNER = {"login": "opencode-randytarampi-ca[bot]", "id": 347518997}
+OWNER = {"login": "randytarampi", "id": 592216}
+BODY = "## Scope and head\n\nReviewed.\n\n## Verified\n\nFixed.\n\n## Limits\n\nNone.\n"
+REASON = "Blocker repaired and verified in exact fixture head"
+
+
+def canonical_receipt():
+    return {
+        "schema_version": 1,
+        "blocker_ids": [44],
+        "reason": REASON,
+        "evidence_sha256": "e" * 64,
+        "review_id": 99,
+        "review_state": "APPROVED",
+        "review_commit_id": HEAD,
+        "review_submitted_at": "2026-12-30T02:00:00Z",
+        "review_body_sha256": hashlib.sha256(BODY.encode()).hexdigest(),
+        "issued_at": "2026-12-30T02:01:00Z",
+        "expires_at": "2026-12-31T02:01:00Z",
+    }
+
+
+def make_archive(entries):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        for name, content in entries:
+            if isinstance(content, str):
+                content = content.encode("utf-8")
+            info = zipfile.ZipInfo(name)
+            info.external_attr = 0o100644 << 16
+            bundle.writestr(info, content)
+    return buffer.getvalue()
+
+
+class FakeAPI:
+    def __init__(self, archive=None):
+        self.archive = archive or make_archive(
+            [("opencode-recovery-receipt.json", json.dumps(canonical_receipt()))]
+        )
+        self.artifact = {
+            "id": 700,
+            "name": "formal-review-receipts-800",
+            "size_in_bytes": len(self.archive),
+            "expired": False,
+            "digest": "sha256:" + hashlib.sha256(self.archive).hexdigest(),
+            "workflow_run": {
+                "id": 800,
+                "repository_id": 123,
+                "head_sha": REVISION,
+                "head_branch": "main",
+            },
+        }
+        self.run = {
+            "id": 800,
+            "run_attempt": 1,
+            "event": "workflow_dispatch",
+            "path": ".github/workflows/formal-review-dispatch.yml",
+            "head_sha": REVISION,
+            "head_branch": "main",
+            "repository": {"id": 123, "full_name": "randytarampi/dotfiles"},
+            "actor": dict(OWNER),
+            "triggering_actor": dict(OWNER),
+        }
+        self.jobs = [
+            {
+                "name": "formal_review / formal_publish",
+                "conclusion": "success",
+                "run_id": 800,
+                "run_attempt": 1,
+            }
+        ]
+
+    def get_artifact(self, repository, artifact_id):
+        assert repository == "randytarampi/dotfiles"
+        assert artifact_id == 700
+        return dict(self.artifact)
+
+    def get_workflow_run(self, repository, run_id):
+        assert repository == "randytarampi/dotfiles"
+        assert run_id == 800
+        return dict(self.run)
+
+    def get_workflow_jobs(self, repository, run_id, attempt):
+        assert (repository, run_id, attempt) == ("randytarampi/dotfiles", 800, 1)
+        return list(self.jobs)
+
+    def download_artifact(self, repository, artifact_id, *, max_bytes):
+        assert (repository, artifact_id) == ("randytarampi/dotfiles", 700)
+        assert len(self.archive) <= max_bytes
+        return bytes(self.archive)
+
+
+def expected_context():
+    return {
+        "artifact_id": 700,
+        "repository": "randytarampi/dotfiles",
+        "repository_id": 123,
+        "pr_number": 42,
+        "base_sha": BASE,
+        "head_sha": HEAD,
+        "merge_base_sha": MERGE_BASE,
+        "diff_sha256": DIFF,
+        "owner_login": OWNER["login"],
+        "owner_id": OWNER["id"],
+        "rerun_actor_login": OWNER["login"],
+        "rerun_actor_id": OWNER["id"],
+        "workflow_path": ".github/workflows/formal-review-dispatch.yml",
+        "workflow_revision": REVISION,
+        "run_attempt": 1,
+        "run_ref": "refs/heads/main",
+        "publisher_job": "formal_review / formal_publish",
+        "policy_version": "2026-12-28",
+        "signer_login": SIGNER["login"],
+        "signer_id": SIGNER["id"],
+    }
+
+
+def review():
+    return {
+        "id": 99,
+        "user": dict(SIGNER),
+        "state": "APPROVED",
+        "body": BODY,
+        "commit_id": HEAD,
+        "submitted_at": "2026-12-30T02:00:00Z",
+    }
+
+
+def verify(api=None, **overrides):
+    expected = expected_context()
+    expected.update(overrides.pop("expected", {}))
+    return origin.verify_receipt_origin(
+        api or FakeAPI(),
+        700,
+        review=review(),
+        blockers=[44],
+        expected=expected,
+        now=NOW,
+    )
+
+
+def test_valid_receipt_origin_returns_ledger_tuple():
+    receipt, verification = verify()
+    assert receipt == canonical_receipt()
+    assert verification["artifact_id"] == 700
+    assert verification["run_id"] == 800
+    assert verification["run_attempt"] == 1
+    assert verification["head_sha"] == HEAD
+    assert verification["signer_id"] == SIGNER["id"]
+    assert verification["owner_id"] == OWNER["id"]
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (lambda a: a.artifact.update({"expired": True}), "expired"),
+        (lambda a: a.artifact.update({"digest": ""}), "digest is missing"),
+        (lambda a: a.artifact.update({"size_in_bytes": 999999}), "size mismatch"),
+        (lambda a: a.artifact.update({"id": 701}), "artifact ID readback"),
+        (
+            lambda a: a.run.update({"path": ".github/workflows/app-review.yml"}),
+            "workflow path mismatch",
+        ),
+        (lambda a: a.run.update({"head_sha": "0" * 40}), "workflow revision mismatch"),
+        (lambda a: a.run.update({"head_branch": "dev"}), "run ref mismatch"),
+        (lambda a: a.run.update({"event": "pull_request"}), "workflow_dispatch"),
+        (
+            lambda a: a.run["repository"].update({"id": 999}),
+            "repository identity mismatch",
+        ),
+        (lambda a: a.run["actor"].update({"id": 1}), "owner or rerun actor mismatch"),
+        (
+            lambda a: a.run["triggering_actor"].update({"login": "other"}),
+            "owner or rerun actor mismatch",
+        ),
+        (lambda a: a.jobs.clear(), "publisher job identity"),
+        (
+            lambda a: a.jobs[0].update({"conclusion": "failure"}),
+            "publisher job identity",
+        ),
+        (lambda a: a.jobs.append(dict(a.jobs[0])), "publisher job identity"),
+        (lambda a: a.run.update({"run_attempt": 2}), "run attempt mismatch"),
+    ],
+)
+def test_origin_metadata_mismatches_fail_closed(mutation, message):
+    api = FakeAPI()
+    mutation(api)
+    with pytest.raises(origin.ReceiptOriginError, match=message):
+        verify(api)
+
+
+def test_digest_and_unsafe_archives_fail_closed():
+    api = FakeAPI()
+    original = api.download_artifact
+    api.download_artifact = lambda *args, **kwargs: original(*args, **kwargs) + b"x"
+    with pytest.raises(origin.ReceiptOriginError, match="digest mismatch"):
+        verify(api)
+
+    traversal = FakeAPI(
+        make_archive([("../escape.json", json.dumps(canonical_receipt()))])
+    )
+    with pytest.raises(origin.ReceiptOriginError, match="unsafe path"):
+        verify(traversal)
+
+    symlink = FakeAPI()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        info = zipfile.ZipInfo("opencode-recovery-receipt.json")
+        info.external_attr = 0o120777 << 16
+        bundle.writestr(info, json.dumps(canonical_receipt()))
+    symlink.archive = buffer.getvalue()
+    symlink.artifact["digest"] = "sha256:" + hashlib.sha256(symlink.archive).hexdigest()
+    symlink.artifact["size_in_bytes"] = len(symlink.archive)
+    with pytest.raises(origin.ReceiptOriginError, match="special file"):
+        verify(symlink)
+
+
+def test_receipt_binding_and_duplicate_receipts_fail_closed():
+    api = FakeAPI()
+    api.archive = make_archive(
+        [
+            ("a.json", json.dumps(canonical_receipt())),
+            ("b.json", json.dumps(canonical_receipt())),
+        ]
+    )
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
+    with pytest.raises(origin.ReceiptOriginError, match="not uniquely match"):
+        verify(api)
+
+    tampered = canonical_receipt()
+    tampered["review_body_sha256"] = "0" * 64
+    api.archive = make_archive([("a.json", json.dumps(tampered))])
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
+    with pytest.raises(origin.ReceiptOriginError, match="not uniquely match"):
+        verify(api)
