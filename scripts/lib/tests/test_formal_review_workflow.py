@@ -53,9 +53,12 @@ def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
     assert "triggering_id" in str(parse["steps"])
     assert "Formal review sender numeric identity mismatch" in str(parse["steps"])
     rendered = yaml.safe_dump(job, sort_keys=True)
-    for lane in ("opencode", "junie", "gemini"):
+    for lane in ("opencode", "junie", "gemini", "woofdy"):
         assert f"--lane {lane}" in rendered
         assert f"formal-reviews/{lane}-formal.json" in rendered
+    assert "WOOFDY_GITHUB_APP_PRIVATE_KEY" in rendered
+    assert "vars.WOOFDY_GITHUB_APP_CLIENT_ID" in rendered
+    assert "woofdy" in str(workflow["jobs"]["formal_publish"]["needs"])
     assert "--trigger-authorized" in rendered
     assert "--artifact-meta" in rendered
     assert "--mode plan" in rendered
@@ -95,6 +98,7 @@ def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
     assert "OPENCODE_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
     assert "JUNIE_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
     assert "GEMINI_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
+    assert "WOOFDY_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
     assert "completeness_adjudicated" in str(
         triggers(dispatch)["workflow_dispatch"]["inputs"]
     )

@@ -448,7 +448,18 @@ def publish_lane(
     )
     if not prompt_path.is_file():
         raise GitHubAPIError("trusted formal prompt is unavailable")
-    if meta["prompt_sha256"] != hashlib.sha256(prompt_path.read_bytes()).hexdigest():
+    prompt_bytes = prompt_path.read_bytes()
+    if lane["method"]["id"] == "randy-review":
+        method_path = (
+            Path(__file__).resolve().parents[2]
+            / "configs"
+            / "review"
+            / "code-review-prompt.md"
+        )
+        if not method_path.is_file():
+            raise GitHubAPIError("trusted canonical method prompt is unavailable")
+        prompt_bytes = method_path.read_bytes() + b"\n\n" + prompt_bytes
+    if meta["prompt_sha256"] != hashlib.sha256(prompt_bytes).hexdigest():
         raise GitHubAPIError("artifact prompt digest does not match trusted prompt")
     user = api.get_bot_user(lane["app"]["slug"])
     if not isinstance(user, dict):

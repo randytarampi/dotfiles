@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       agents:
-        description: "Comma-separated subset of opencode,gemini (junie formal typed is UNSUPPORTED)"
+        description: "Comma-separated subset of opencode,gemini,woofdy (junie formal typed is UNSUPPORTED)"
         required: false
         type: string
         default: "opencode"
@@ -68,6 +68,7 @@ jobs:
       JUNIE_GITHUB_APP_PRIVATE_KEY: ${{ secrets.JUNIE_GITHUB_APP_PRIVATE_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GEMINI_GITHUB_APP_PRIVATE_KEY: ${{ secrets.GEMINI_GITHUB_APP_PRIVATE_KEY }}
+      WOOFDY_GITHUB_APP_PRIVATE_KEY: ${{ secrets.WOOFDY_GITHUB_APP_PRIVATE_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
