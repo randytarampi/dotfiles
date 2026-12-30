@@ -1890,7 +1890,10 @@
         "--body-file",
         "--comments-file",
         "--changed-files-file",
-        "--idempotency-key"
+        "--idempotency-key",
+        "--recovery-blocker-ids",
+        "--recovery-reason",
+        "--recovery-evidence-sha256"
       ],
       "positional_operand": null,
       "child_scripts": [

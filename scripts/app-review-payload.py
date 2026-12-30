@@ -37,6 +37,7 @@ PROTECTED_PREFIXES = (
     "scripts/generate-review-bundles.py",
     "scripts/lib/review_envelope.py",
     "scripts/lib/woofbot_review_guard.py",
+    "scripts/lib/app_review_guard.py",
     "scripts/lib/review_publication.py",
     "scripts/lib/review_publisher.py",
     "scripts/lib/review_formal_artifact.py",
