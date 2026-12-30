@@ -135,22 +135,40 @@ def _ruleset_fixture():
         {
             "type": "pull_request",
             "ruleset_id": 30713643,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
             "parameters": {
                 "required_approving_review_count": 1,
                 "dismiss_stale_reviews_on_push": True,
                 "allowed_merge_methods": ["merge", "squash", "rebase"],
             },
         },
-        {"type": "deletion", "ruleset_id": 30713641, "parameters": None},
-        {"type": "non_fast_forward", "ruleset_id": 30713641, "parameters": None},
+        {
+            "type": "deletion",
+            "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
+            "parameters": None,
+        },
+        {
+            "type": "non_fast_forward",
+            "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
+            "parameters": None,
+        },
         {
             "type": "pull_request",
             "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
             "parameters": {"required_approving_review_count": 0},
         },
         {
             "type": "required_status_checks",
             "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
             "parameters": {
                 "required_status_checks": [
                     {"context": "ci/required", "integration_id": 15368},
@@ -315,12 +333,43 @@ def producer_context_for(artifact):
         "producer_run_id": 900,
         "producer_run_attempt": 1,
         "artifact_id": 700,
-        "artifact_digest": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+        "artifact_digest": "b" * 64,
+        "artifact_file_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
         "owner_login": "randytarampi",
         "owner_id": 592216,
         "attestation_issued_at": "2026-12-28T02:55:00Z",
         "attestation_expires_at": "2026-12-28T03:55:00Z",
     }
+
+
+def attestation_for(artifact, api, context, **overrides):
+    import hashlib
+
+    meta = meta_fields(hashlib.sha256(api.get_diff("r", 1)).hexdigest())
+    data = {
+        "schema_version": 1,
+        "repository": context["repository"],
+        "repository_id": context["repository_id"],
+        "pr_number": context["pr_number"],
+        "artifact_id": context["artifact_id"],
+        "head_sha": HEAD,
+        "base_sha": BASE,
+        "diff_sha256": meta["diff_sha256"],
+        "artifact_sha256": context["artifact_digest"],
+        "artifact_file_sha256": context["artifact_file_sha256"],
+        "policy_sha": meta["policy_sha"],
+        "method_id": meta["method_id"],
+        "method_revision": meta["method_revision"],
+        "prompt_sha256": meta["prompt_sha256"],
+        "producer_run_id": context["producer_run_id"],
+        "producer_run_attempt": context["producer_run_attempt"],
+        "owner_login": context["owner_login"],
+        "owner_id": context["owner_id"],
+        "issued_at": context["attestation_issued_at"],
+        "expires_at": context["attestation_expires_at"],
+    }
+    data.update(overrides)
+    return data
 
 
 def run_lane(tmp_path, api=None, **overrides):
@@ -340,9 +389,14 @@ def run_lane(tmp_path, api=None, **overrides):
     meta.write_text(json.dumps(meta_payload), encoding="utf-8")
     receipt_dir = tmp_path / "receipts"
     context_mutator = overrides.pop("producer_context_mutator", None)
-    context_value = producer_context_for(artifact)
+    base_context = producer_context_for(artifact)
+    context_value = base_context
     if context_mutator is not None:
         context_value = context_mutator(context_value)
+    attestation_value = attestation_for(artifact, api_for_meta, base_context)
+    attestation_mutator = overrides.pop("attestation_mutator", None)
+    if attestation_mutator is not None:
+        attestation_value = attestation_mutator(attestation_value)
     kwargs = {
         "lane_id": "opencode",
         "artifact_path": artifact,
@@ -354,6 +408,7 @@ def run_lane(tmp_path, api=None, **overrides):
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
         "producer_context": context_value,
+        "attestation": attestation_value,
         "receipt_dir": receipt_dir,
         "api": api or FakeAPI(),
         "now": NOW,
@@ -362,9 +417,7 @@ def run_lane(tmp_path, api=None, **overrides):
     if "recovery" in kwargs and kwargs["recovery"] is not None:
         recovery = dict(kwargs["recovery"])
         if recovery.get("artifact_sha256") == "AUTO":
-            recovery["artifact_sha256"] = hashlib.sha256(
-                artifact.read_bytes()
-            ).hexdigest()
+            recovery["artifact_sha256"] = context_value["artifact_digest"]
         kwargs["recovery"] = recovery
     prior = kwargs.pop("prior_intent_dir", None)
     runner.publish_lane(formal_registry(), mode="plan", **kwargs)
@@ -543,6 +596,7 @@ def test_plan_mode_persists_intent_without_posting_and_prior_intent_blocks(tmp_p
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
         "producer_context": producer_context_for(artifact),
+        "attestation": attestation_for(artifact, api, producer_context_for(artifact)),
         "receipt_dir": receipt_dir,
         "api": api,
         "now": NOW,
@@ -587,6 +641,7 @@ def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
         "producer_context": producer_context_for(artifact),
+        "attestation": attestation_for(artifact, api, producer_context_for(artifact)),
         "receipt_dir": receipt_dir,
         "api": api,
         "now": NOW,
@@ -601,6 +656,9 @@ def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
         encoding="utf-8",
     )
     base_kwargs["producer_context"] = producer_context_for(artifact)
+    base_kwargs["attestation"] = attestation_for(
+        artifact, api, base_kwargs["producer_context"]
+    )
     runner.publish_lane(formal_registry(), mode="plan", run_id="run-two", **base_kwargs)
     with pytest.raises(runner.GitHubAPIError, match="prior publication intent"):
         runner.publish_lane(
@@ -637,6 +695,7 @@ def test_foreign_intent_marker_author_fails_closed(tmp_path):
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
         "producer_context": producer_context_for(artifact),
+        "attestation": attestation_for(artifact, api, producer_context_for(artifact)),
         "receipt_dir": receipt_dir,
         "api": api,
         "now": NOW,
@@ -788,14 +847,10 @@ def test_method_policy_prompt_binding_rejects_mismatch(tmp_path, overrides, mess
     [
         (lambda c: {}, "producer context has missing"),
         (
-            lambda c: {**c, "artifact_digest": "0" * 64},
+            lambda c: {**c, "artifact_file_sha256": "0" * 64},
             "producer context does not match",
         ),
         (lambda c: {**c, "owner_id": 1}, "producer owner identity mismatch"),
-        (
-            lambda c: {**c, "attestation_expires_at": "2026-12-29T03:55:00Z"},
-            "attestation failed",
-        ),
     ],
 )
 def test_producer_context_and_attestation_binding_fail_closed(

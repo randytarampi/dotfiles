@@ -161,7 +161,8 @@ jobs:
             --input-file producer-metadata/input.json \
             --metadata-dir producer-metadata \
             --output-dir formal-reviews \
-            --context-file formal-reviews/producer-context.json
+            --context-file formal-reviews/producer-context.json \
+            --attestation-file formal-reviews/producer-attestation.json
       - name: Mint OpenCode formal publisher token
         if: ${{ inputs.lane == 'opencode' }}
         id: opencode_token
@@ -204,6 +205,7 @@ jobs:
           RECOVERY_REASON: ${{ inputs.recovery_reason }}
           RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
           RECOVERY_ARTIFACT_SHA256: ${{ inputs.artifact_digest }}
+          RULES_READBACK_TOKEN: ${{ secrets.RULES_READBACK_TOKEN }}
         run: |
           set -euo pipefail
           args=(
@@ -212,6 +214,7 @@ jobs:
             --artifact-head "formal-reviews/${LANE}-formal-head.txt"
             --artifact-meta "formal-reviews/${LANE}-formal-meta.json"
             --producer-context-file formal-reviews/producer-context.json
+            --attestation-file formal-reviews/producer-attestation.json
             --pr-number "${PR_NUMBER}"
             --repository "${GITHUB_REPOSITORY}"
             --policy-sha "${POLICY_REF}"
@@ -249,6 +252,7 @@ jobs:
           RECOVERY_REASON: ${{ inputs.recovery_reason }}
           RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
           RECOVERY_ARTIFACT_SHA256: ${{ inputs.artifact_digest }}
+          RULES_READBACK_TOKEN: ${{ secrets.RULES_READBACK_TOKEN }}
         run: |
           set -euo pipefail
           args=(
@@ -257,6 +261,7 @@ jobs:
             --artifact-head "formal-reviews/${LANE}-formal-head.txt"
             --artifact-meta "formal-reviews/${LANE}-formal-meta.json"
             --producer-context-file formal-reviews/producer-context.json
+            --attestation-file formal-reviews/producer-attestation.json
             --pr-number "${PR_NUMBER}"
             --repository "${GITHUB_REPOSITORY}"
             --policy-sha "${POLICY_REF}"

@@ -399,9 +399,12 @@ def publish_lane(
     prior_intent_dir: Path | None = None,
     run_id: str = "local",
     recovery: dict | None = None,
+    attestation: dict | None = None,
+    rules_api: Any | None = None,
 ) -> dict:
     if not HEX40.fullmatch(policy_sha):
         raise GitHubAPIError("trusted policy SHA is invalid")
+    rules_client = rules_api if rules_api is not None else api
     lane = publication.lane_for(registry, lane_id)
     if observed_slug != lane["app"]["slug"]:
         raise GitHubAPIError("minted App slug does not match registry lane")
@@ -494,7 +497,7 @@ def publish_lane(
         raise GitHubAPIError("PR base is not the repository default branch")
     try:
         rules_snapshot = review_rules_readback.read_and_verify_rules(
-            api, repository, base_ref
+            rules_client, repository, base_ref
         )
     except review_rules_readback.RulesReadbackError as exc:
         raise GitHubAPIError("target rule readback failed: " + str(exc)) from exc
@@ -540,7 +543,7 @@ def publish_lane(
     diff_sha256 = hashlib.sha256(diff_bytes).hexdigest()
     if diff_sha256 != meta["diff_sha256"]:
         raise GitHubAPIError("artifact diff digest does not match live PR diff")
-    artifact_sha256 = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+    artifact_file_sha256 = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
     producer_required = {
         "repository",
         "repository_id",
@@ -551,6 +554,7 @@ def publish_lane(
         "producer_run_attempt",
         "artifact_id",
         "artifact_digest",
+        "artifact_file_sha256",
         "owner_login",
         "owner_id",
         "attestation_issued_at",
@@ -566,7 +570,9 @@ def publish_lane(
         or producer_context["pr_number"] != pr_number
         or producer_context["lane_id"] != lane_id
         or producer_context["policy_sha"] != policy_sha
-        or producer_context["artifact_digest"] != artifact_sha256
+        or not isinstance(producer_context["artifact_digest"], str)
+        or not HEX64.fullmatch(producer_context["artifact_digest"])
+        or producer_context["artifact_file_sha256"] != artifact_file_sha256
     ):
         raise GitHubAPIError(
             "producer context does not match trusted publication state"
@@ -601,7 +607,9 @@ def publish_lane(
         "head_sha": head_sha,
         "base_sha": base_sha,
         "diff_sha256": diff_sha256,
-        "artifact_sha256": artifact_sha256,
+        "artifact_id": producer_context["artifact_id"],
+        "artifact_sha256": producer_context["artifact_digest"],
+        "artifact_file_sha256": artifact_file_sha256,
         "policy_sha": policy_sha,
         "method_id": lane["method"]["id"],
         "method_revision": lane["method"]["revision"],
@@ -611,12 +619,8 @@ def publish_lane(
         "owner_login": producer_context["owner_login"],
         "owner_id": producer_context["owner_id"],
     }
-    attestation = {
-        "schema_version": 1,
-        **attestation_expected,
-        "issued_at": producer_context["attestation_issued_at"],
-        "expires_at": producer_context["attestation_expires_at"],
-    }
+    if not isinstance(attestation, dict):
+        raise GitHubAPIError("producer attestation is missing")
     try:
         validated_attestation = review_attestation.validate_attestation(
             attestation, attestation_expected, now
@@ -636,7 +640,7 @@ def publish_lane(
             head_sha=head_sha,
             base_sha=base_sha,
             diff_sha256=diff_sha256,
-            artifact_sha256=artifact_sha256,
+            artifact_sha256=producer_context["artifact_digest"],
             policy_sha=policy_sha,
             signer=user,
             trigger_authorized=trigger_authorized,
@@ -878,7 +882,7 @@ def publish_lane(
     fresh_checks, fresh_enforced = _check_map(api.get_check_runs(repository, head_sha))
     try:
         fresh_rules = review_rules_readback.read_and_verify_rules(
-            api, repository, base_ref
+            rules_client, repository, base_ref
         )
     except review_rules_readback.RulesReadbackError as exc:
         raise GitHubAPIError(
@@ -1013,6 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--observed-slug", required=True)
     parser.add_argument("--trigger-authorized", action="store_true")
     parser.add_argument("--producer-context-file", required=True)
+    parser.add_argument("--attestation-file", required=True)
     parser.add_argument("--receipt-dir", required=True)
     parser.add_argument("--mode", choices=("plan", "publish"), default="publish")
     parser.add_argument("--intent-file")
@@ -1051,6 +1056,9 @@ def main(argv: list[str] | None = None) -> int:
             "artifact_sha256": args.recovery_artifact_sha256,
         }
     token = os.environ.get("FORMAL_PUBLISH_TOKEN", "")
+    rules_token = os.environ.get("RULES_READBACK_TOKEN", "")
+    if not rules_token.strip():
+        raise GitHubAPIError("authoritative rules readback credential is unavailable")
     registry = publication.load_registry()
     receipt = publish_lane(
         registry,
@@ -1066,6 +1074,8 @@ def main(argv: list[str] | None = None) -> int:
         producer_context=json.loads(
             Path(args.producer_context_file).read_text(encoding="utf-8")
         ),
+        attestation=json.loads(Path(args.attestation_file).read_text(encoding="utf-8")),
+        rules_api=GitHubClient(rules_token),
         receipt_dir=Path(args.receipt_dir),
         api=GitHubClient(token),
         now=datetime.now(timezone.utc),

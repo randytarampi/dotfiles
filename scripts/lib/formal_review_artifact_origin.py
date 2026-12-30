@@ -144,8 +144,13 @@ def verify_producer(
         raise ArtifactOriginError("artifact metadata readback is invalid")
     if _positive_int(artifact.get("id"), "artifact ID") != artifact_id:
         raise ArtifactOriginError("artifact ID mismatch")
-    if artifact.get("name") != f"{lane}-formal-{producer_run_id}":
-        raise ArtifactOriginError("artifact name does not match lane and producer run")
+    if (
+        artifact.get("name")
+        != f"{lane}-formal-{producer_run_id}-{producer_run_attempt}"
+    ):
+        raise ArtifactOriginError(
+            "artifact name does not match lane, producer run and attempt"
+        )
     if artifact.get("expired") is not False:
         raise ArtifactOriginError("producer artifact is expired")
     size = _positive_int(artifact.get("size_in_bytes"), "artifact size")
@@ -176,6 +181,7 @@ def verify_producer(
     if len(entries) != len(expected):
         raise ArtifactOriginError("artifact archive has unexpected file inventory")
     names = set()
+    artifact_file_sha256 = None
     for entry in entries:
         name = entry.filename
         if (
@@ -198,8 +204,12 @@ def verify_producer(
         raw = bundle.read(entry)
         if len(raw) != entry.file_size:
             raise ArtifactOriginError("artifact file length mismatch")
+        if name == f"{lane}-formal.json":
+            artifact_file_sha256 = hashlib.sha256(raw).hexdigest()
     if names != set(expected):
         raise ArtifactOriginError("artifact archive file inventory incomplete")
+    if artifact_file_sha256 is None:
+        raise ArtifactOriginError("artifact archive lane artifact is missing")
     issued = now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     expires = (
         (now.astimezone(timezone.utc) + ATTESTATION_TTL)
@@ -216,6 +226,7 @@ def verify_producer(
         "producer_run_attempt": producer_run_attempt,
         "artifact_id": artifact_id,
         "artifact_digest": artifact_digest,
+        "artifact_file_sha256": artifact_file_sha256,
         _OWNER_LOGIN_KEY: owner_handle,
         "owner_id": owner_id,
         "attestation_issued_at": issued,
@@ -251,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--metadata-dir", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--context-file", required=True)
+    parser.add_argument("--attestation-file", required=True)
     args = parser.parse_args(argv)
     try:
         inputs = _read_metadata(Path(args.input_file))
@@ -292,10 +304,41 @@ def main(argv: list[str] | None = None) -> int:
             artifact_digest=inputs["artifact_digest"],
             now=datetime.now(timezone.utc),
         )
-        extract_verified_archive(archive, inputs["lane"], Path(args.output_dir))
+        output_dir = Path(args.output_dir)
+        extract_verified_archive(archive, inputs["lane"], output_dir)
+        meta = _read_metadata(output_dir / f"{inputs['lane']}-formal-meta.json")
+        if not isinstance(meta, dict) or meta.get("producer") != inputs["lane"]:
+            raise ArtifactOriginError("artifact metadata producer mismatch")
+        if meta.get("policy_sha") != context["policy_sha"]:
+            raise ArtifactOriginError("artifact metadata context mismatch")
+        attestation = {
+            "schema_version": 1,
+            "repository": context["repository"],
+            "repository_id": context["repository_id"],
+            "pr_number": context["pr_number"],
+            "artifact_id": context["artifact_id"],
+            "head_sha": meta.get("head_sha"),
+            "base_sha": meta.get("base_sha"),
+            "diff_sha256": meta.get("diff_sha256"),
+            "artifact_sha256": context["artifact_digest"],
+            "artifact_file_sha256": context["artifact_file_sha256"],
+            "policy_sha": context["policy_sha"],
+            "method_id": meta.get("method_id"),
+            "method_revision": meta.get("method_revision"),
+            "prompt_sha256": meta.get("prompt_sha256"),
+            "producer_run_id": context["producer_run_id"],
+            "producer_run_attempt": context["producer_run_attempt"],
+            _OWNER_LOGIN_KEY: context[_OWNER_LOGIN_KEY],
+            "owner_id": context["owner_id"],
+            "issued_at": context["attestation_issued_at"],
+            "expires_at": context["attestation_expires_at"],
+        }
         context_json = json.dumps(context, sort_keys=True, indent=2) + "\n"
         Path(args.context_file).write_text(context_json, encoding="utf-8")
-        print("Verified producer artifact origin and wrote context")
+        Path(args.attestation_file).write_text(
+            json.dumps(attestation, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
+        print("Verified producer artifact origin and wrote context and attestation")
         return 0
     except ArtifactOriginError as exc:
         print("formal artifact verification failed: " + str(exc), file=sys.stderr)

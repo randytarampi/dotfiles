@@ -22,6 +22,8 @@ EXPECTED_CONTEXT_KEYS = frozenset(
         "base_sha",
         "diff_sha256",
         "artifact_sha256",
+        "artifact_file_sha256",
+        "artifact_id",
         "policy_sha",
         "method_id",
         "method_revision",
@@ -93,6 +95,7 @@ def validate_attestation(attestation: object, expected: dict, now: datetime) -> 
     for key in (
         "repository_id",
         "pr_number",
+        "artifact_id",
         "method_revision",
         "producer_run_id",
         "producer_run_attempt",
@@ -101,7 +104,12 @@ def validate_attestation(attestation: object, expected: dict, now: datetime) -> 
         _int(data[key], key)
     for key in ("head_sha", "base_sha", "policy_sha"):
         _hex(data[key], HEX40, key)
-    for key in ("diff_sha256", "artifact_sha256", "prompt_sha256"):
+    for key in (
+        "diff_sha256",
+        "artifact_sha256",
+        "artifact_file_sha256",
+        "prompt_sha256",
+    ):
         _hex(data[key], HEX64, key)
     for key in ("method_id", "owner_login"):
         _text(data[key], key)
