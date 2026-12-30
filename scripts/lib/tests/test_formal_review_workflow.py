@@ -46,6 +46,15 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
         job["concurrency"]["group"]
         == "review-publish-${{ github.repository }}-${{ inputs.pr_number }}"
     )
+    assert "github.ref == 'refs/heads/main'" in job["if"]
+    assert "formal-review-publish.yml@refs/heads/main" in job["if"]
+    raw_workflow = PUBLISH_PATH.read_text(encoding="utf-8")
+    assert "WORKFLOW_REF" in raw_workflow
+    assert "WORKFLOW_SHA" in raw_workflow
+    assert (
+        "name: formal-recovery-receipt-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}"
+        in raw_workflow
+    )
     assert publish["permissions"] == {"actions": "read", "contents": "read"}
     inputs = triggers(publish)["workflow_dispatch"]["inputs"]
     for key in (
