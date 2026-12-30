@@ -17,7 +17,7 @@ TRUSTED_URL = "https://github.com/randytarampi/dotfiles.git"
 
 def _fetch_fragments():
     expected = {
-        ".github/workflows/agentic-review.yml": 3,
+        ".github/workflows/agentic-review.yml": 4,
         ".github/workflows/agentic-review-fix.yml": 1,
         ".github/workflows/copilot-setup-steps.yml": 1,
     }
@@ -50,7 +50,7 @@ def _fetch_fragments():
                     )
                 )
         assert sum(item[0] == relative_path for item in found) == count
-    assert len(found) == 5
+    assert len(found) == 6
     return found
 
 

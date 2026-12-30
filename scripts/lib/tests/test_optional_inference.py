@@ -140,20 +140,23 @@ def test_review_action_keeps_trusted_model_selection_and_no_push_guards():
 
 def _run_review_model_setup(tmp_path, **overrides):
     """Execute the exact trusted workflow's embedded selector without secrets."""
-    workflow = (ROOT / ".github/workflows/agentic-review.yml").read_text(
-        encoding="utf-8"
+    import yaml
+
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/agentic-review.yml").read_text(encoding="utf-8")
     )
-    marker = "      - name: Configure read-only OpenCode v2 review agent"
-    fragment = workflow.split(marker, 1)[1].split(
-        "      - name: Start runner-local LiteLLM native free pool", 1
-    )[0]
+    step = next(
+        item
+        for item in workflow["jobs"]["opencode"]["steps"]
+        if item.get("name") == "Configure read-only OpenCode v2 review agent"
+    )
     match = re.search(
         r"^          python3 - <<'PY'\n(?P<code>.*?)^          PY$",
-        fragment,
+        step["run"],
         re.MULTILINE | re.DOTALL,
     )
-    assert match is not None
-    script = textwrap.dedent(match.group("code"))
+    # run is dedented by YAML; execute its embedded Python script directly.
+    script = step["run"].split("python3 - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
     root = tmp_path
     root.joinpath("configs/opencode/ci").mkdir(parents=True)
     root.joinpath("configs/opencode/ci/opencode.json").write_text(
