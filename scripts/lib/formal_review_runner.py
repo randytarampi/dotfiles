@@ -401,11 +401,17 @@ def publish_lane(
         meta = json.loads(artifact_meta_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise GitHubAPIError("artifact metadata is missing or invalid") from exc
-    if not isinstance(meta, dict) or set(meta) != {
+    required_meta = {
         "head_sha",
         "base_sha",
         "diff_sha256",
-    }:
+        "policy_sha",
+        "producer",
+        "method_id",
+        "method_revision",
+        "prompt_sha256",
+    }
+    if not isinstance(meta, dict) or set(meta) != required_meta:
         raise GitHubAPIError("artifact metadata shape is invalid")
     if (
         not isinstance(meta.get("head_sha"), str)
@@ -414,10 +420,36 @@ def publish_lane(
         or not HEX40.fullmatch(meta["base_sha"])
         or not isinstance(meta.get("diff_sha256"), str)
         or not HEX64.fullmatch(meta["diff_sha256"])
+        or not isinstance(meta.get("policy_sha"), str)
+        or not HEX40.fullmatch(meta["policy_sha"])
+        or not isinstance(meta.get("prompt_sha256"), str)
+        or not HEX64.fullmatch(meta["prompt_sha256"])
+        or not isinstance(meta.get("producer"), str)
+        or not isinstance(meta.get("method_id"), str)
+        or type(meta.get("method_revision")) is not int
     ):
         raise GitHubAPIError("artifact metadata binding is invalid")
     if meta["head_sha"] != artifact_head:
         raise GitHubAPIError("artifact metadata head mismatch")
+    if meta["policy_sha"] != policy_sha:
+        raise GitHubAPIError("artifact policy revision does not match trusted policy")
+    if meta["producer"] != lane_id:
+        raise GitHubAPIError("artifact producer does not match lane")
+    if (
+        meta["method_id"] != lane["method"]["id"]
+        or meta["method_revision"] != lane["method"]["revision"]
+    ):
+        raise GitHubAPIError("artifact method does not match registry lane")
+    prompt_path = (
+        Path(__file__).resolve().parents[2]
+        / "configs"
+        / "review"
+        / "formal-review-prompt.md"
+    )
+    if not prompt_path.is_file():
+        raise GitHubAPIError("trusted formal prompt is unavailable")
+    if meta["prompt_sha256"] != hashlib.sha256(prompt_path.read_bytes()).hexdigest():
+        raise GitHubAPIError("artifact prompt digest does not match trusted prompt")
     user = api.get_bot_user(lane["app"]["slug"])
     if not isinstance(user, dict):
         raise GitHubAPIError("GitHub bot user readback is invalid")

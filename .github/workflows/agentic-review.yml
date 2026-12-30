@@ -541,6 +541,7 @@ jobs:
           REVIEWED_HEAD: ${{ steps.verify_head.outputs.sha }}
           BASE_SHA: ${{ steps.verify_head.outputs.base }}
           FORMAL_REVIEW: ${{ inputs.formal_review }}
+          POLICY_SHA: ${{ inputs.trusted_ref }}
           OPENCODE_API_KEY: ${{ steps.review_model.outputs.selected_provider == 'opencode' && secrets.OPENCODE_API_KEY || '' }}
           GROQ_API_KEY: ${{ steps.review_model.outputs.selected_provider == 'groq' && secrets.GROQ_API_KEY || '' }}
           MISTRAL_API_KEY: ${{ steps.review_model.outputs.selected_provider == 'mistral' && secrets.MISTRAL_API_KEY || '' }}
@@ -628,10 +629,18 @@ jobs:
               (tmp / "opencode-formal.json").write_text(serialize_formal_result(parsed))
               (tmp / "opencode-formal-head.txt").write_text(os.environ["REVIEWED_HEAD"] + "\n")
               import hashlib
+              prompt_path = Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/formal-review-prompt.md"
+              registry = json.loads((Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/review-signers.json").read_text(encoding="utf-8"))
+              lane = next(item for item in registry["lanes"] if item["lane_id"] == "opencode")
               meta = {
                   "head_sha": os.environ["REVIEWED_HEAD"],
                   "base_sha": os.environ["BASE_SHA"],
                   "diff_sha256": hashlib.sha256(Path("review-diff.patch").read_bytes()).hexdigest(),
+                  "policy_sha": os.environ["POLICY_SHA"],
+                  "producer": "opencode",
+                  "method_id": lane["method"]["id"],
+                  "method_revision": lane["method"]["revision"],
+                  "prompt_sha256": hashlib.sha256(prompt_path.read_bytes()).hexdigest(),
               }
               (tmp / "opencode-formal-meta.json").write_text(json.dumps(meta, sort_keys=True) + "\n")
           else:
@@ -878,6 +887,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           DIFF_SHA: ${{ steps.diff_meta.outputs.diff_sha }}
+          POLICY_SHA: ${{ inputs.trusted_ref }}
           REVIEW_FILE: ${{ runner.temp }}/junie-review.md
           FORMAL_FILE: ${{ runner.temp }}/junie-formal.json
           FORMAL_HEAD_FILE: ${{ runner.temp }}/junie-formal-head.txt
@@ -898,7 +908,19 @@ jobs:
           parsed = extract_formal_result(raw)
           Path(os.environ["FORMAL_FILE"]).write_text(serialize_formal_result(parsed), encoding="utf-8")
           Path(os.environ["FORMAL_HEAD_FILE"]).write_text(os.environ["HEAD_SHA"] + "\n", encoding="utf-8")
-          meta = {"head_sha": os.environ["HEAD_SHA"], "base_sha": os.environ["BASE_SHA"], "diff_sha256": os.environ["DIFF_SHA"]}
+          prompt_path = Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/formal-review-prompt.md"
+          registry = json.loads((Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/review-signers.json").read_text(encoding="utf-8"))
+          lane = next(item for item in registry["lanes"] if item["lane_id"] == "junie")
+          meta = {
+              "head_sha": os.environ["HEAD_SHA"],
+              "base_sha": os.environ["BASE_SHA"],
+              "diff_sha256": os.environ["DIFF_SHA"],
+              "policy_sha": os.environ["POLICY_SHA"],
+              "producer": "junie",
+              "method_id": lane["method"]["id"],
+              "method_revision": lane["method"]["revision"],
+              "prompt_sha256": hashlib.sha256(prompt_path.read_bytes()).hexdigest(),
+          }
           Path(os.environ["FORMAL_META_FILE"]).write_text(json.dumps(meta, sort_keys=True) + "\n", encoding="utf-8")
           PY
       - name: Upload Junie review
@@ -1079,6 +1101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           DIFF_SHA: ${{ steps.diff_meta.outputs.diff_sha }}
+          POLICY_SHA: ${{ inputs.trusted_ref }}
           REVIEW_FILE: ${{ runner.temp }}/gemini-review.md
           FORMAL_FILE: ${{ runner.temp }}/gemini-formal.json
           FORMAL_HEAD_FILE: ${{ runner.temp }}/gemini-formal-head.txt
@@ -1099,7 +1122,19 @@ jobs:
           parsed = extract_formal_result(raw)
           Path(os.environ["FORMAL_FILE"]).write_text(serialize_formal_result(parsed), encoding="utf-8")
           Path(os.environ["FORMAL_HEAD_FILE"]).write_text(os.environ["HEAD_SHA"] + "\n", encoding="utf-8")
-          meta = {"head_sha": os.environ["HEAD_SHA"], "base_sha": os.environ["BASE_SHA"], "diff_sha256": os.environ["DIFF_SHA"]}
+          prompt_path = Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/formal-review-prompt.md"
+          registry = json.loads((Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/review-signers.json").read_text(encoding="utf-8"))
+          lane = next(item for item in registry["lanes"] if item["lane_id"] == "gemini")
+          meta = {
+              "head_sha": os.environ["HEAD_SHA"],
+              "base_sha": os.environ["BASE_SHA"],
+              "diff_sha256": os.environ["DIFF_SHA"],
+              "policy_sha": os.environ["POLICY_SHA"],
+              "producer": "gemini",
+              "method_id": lane["method"]["id"],
+              "method_revision": lane["method"]["revision"],
+              "prompt_sha256": hashlib.sha256(prompt_path.read_bytes()).hexdigest(),
+          }
           Path(os.environ["FORMAL_META_FILE"]).write_text(json.dumps(meta, sort_keys=True) + "\n", encoding="utf-8")
           PY
       - name: Upload Gemini review
