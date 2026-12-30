@@ -62,7 +62,9 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
     raw = PUBLISH_PATH.read_text(encoding="utf-8")
     assert "formal_review_artifact_origin.py" in raw
     assert "--producer-context-file" in rendered
-    assert "--artifact-digest" in rendered
+    assert "--input-file" in rendered
+    assert "--metadata-dir" in rendered
+    assert "artifact_digest" in raw
     assert "--mode plan" in rendered
     assert "--mode publish" in rendered
     assert "--completeness-adjudicated" not in rendered
