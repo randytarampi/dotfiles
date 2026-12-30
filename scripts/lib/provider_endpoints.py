@@ -71,6 +71,20 @@ PROVIDER_ENDPOINTS = {
         "apiKeyEnv": "MISTRAL_API_KEY",
         "allowlist": "configs/opencode/mistral-models.json",
     },
+    "mistral-eu": {
+        "baseUrl": "https://api.eu.mistral.ai/v1",
+        "api": "openai-completions",
+        "apiKeyEnv": "MISTRAL_API_KEY",
+        "allowlist": "configs/opencode/mistral-models.json",
+        "priceMultiplier": 1.1,
+    },
+    "mistral-us": {
+        "baseUrl": "https://api.us.mistral.ai/v1",
+        "api": "openai-completions",
+        "apiKeyEnv": "MISTRAL_API_KEY",
+        "allowlist": "configs/opencode/mistral-models.json",
+        "priceMultiplier": 1.1,
+    },
     "cloudflare": {
         "baseUrl": None,  # Account-specific; see provider_base_url().
         "api": "openai-completions",
@@ -95,7 +109,7 @@ def provider_models(provider):
     return sorted(models)
 
 
-OPTIONAL_INFERENCE_PROVIDERS = ("groq", "mistral", "cloudflare", "nvidia-nim")
+OPTIONAL_INFERENCE_PROVIDERS = ("groq", "mistral", "openai", "cloudflare", "nvidia-nim")
 
 
 def provider_base_url(provider, environ=None):
