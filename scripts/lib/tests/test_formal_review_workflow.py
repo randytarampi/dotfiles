@@ -140,3 +140,19 @@ def test_formal_junie_typed_requests_fail_closed_as_unsupported():
         "description"
     ]
     assert "junie formal typed is UNSUPPORTED" in description
+
+
+def test_woofdy_prompt_reconciles_canonical_method_with_trusted_adapter_gates():
+    workflow = load()
+    step = next(
+        item
+        for item in workflow["jobs"]["woofdy"]["steps"]
+        if item.get("name") == "Execute isolated read-only OpenCode v2"
+    )
+    run = step["run"]
+    assert (
+        "trusted adapter independently reads and enforces live required checks" in run
+    )
+    assert "do not declare check state or trusted adapter metadata UNKNOWN" in run
+    assert "exact JSON schema and exact body headings" in run
+    assert "Your entire final response must be the single strict JSON object" in run
