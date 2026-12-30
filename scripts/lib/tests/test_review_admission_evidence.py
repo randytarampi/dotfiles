@@ -194,7 +194,10 @@ def branch_rules():
             "ruleset_id": 30713641,
             "ruleset_source_type": "Repository",
             "ruleset_source": "randytarampi/dotfiles",
-            "parameters": {"required_approving_review_count": 0},
+            "parameters": {
+                "required_approving_review_count": 0,
+                "dismiss_stale_reviews_on_push": True,
+            },
         },
         {
             "type": "required_status_checks",
@@ -338,4 +341,18 @@ def test_effective_rule_source_must_match_required_rulesets():
     effective = branch_rules()
     effective[0]["ruleset_id"] = 30713641
     with pytest.raises(rules.RulesReadbackError, match="governance approval"):
+        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
+
+
+def test_missing_technical_pull_request_rule_fails_closed():
+    tech = technical_ruleset()
+    gov = governance_ruleset()
+    effective = [
+        rule
+        for rule in branch_rules()
+        if not (
+            rule.get("type") == "pull_request" and rule.get("ruleset_id") == 30713641
+        )
+    ]
+    with pytest.raises(rules.RulesReadbackError, match="technical pull_request"):
         rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")

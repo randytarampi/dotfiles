@@ -148,15 +148,24 @@ def verify_rules_readback(
     for context in REQUIRED_CONTEXTS:
         if effective_checks.get(context) != EXPECTED_INTEGRATION_ID:
             raise RulesReadbackError("effective branch rules missing check " + context)
-    effective_pr_counts = [
-        (
-            (rule.get("parameters") or {}).get("required_approving_review_count"),
-            rule.get("ruleset_id"),
-        )
-        for rule in effective["pull_request"]
+    technical_pr = [
+        rule for rule in effective["pull_request"] if rule.get("ruleset_id") == tech_id
     ]
-    if not any(
-        count == 1 and source == gov_id for count, source in effective_pr_counts
+    governance_pr = [
+        rule for rule in effective["pull_request"] if rule.get("ruleset_id") == gov_id
+    ]
+    if not technical_pr or not any(
+        (rule.get("parameters") or {}).get("required_approving_review_count") == 0
+        and (rule.get("parameters") or {}).get("dismiss_stale_reviews_on_push") is True
+        for rule in technical_pr
+    ):
+        raise RulesReadbackError(
+            "effective technical pull_request rule is missing or weakened"
+        )
+    if not governance_pr or not any(
+        (rule.get("parameters") or {}).get("required_approving_review_count") == 1
+        and (rule.get("parameters") or {}).get("dismiss_stale_reviews_on_push") is True
+        for rule in governance_pr
     ):
         raise RulesReadbackError(
             "effective branch rules do not enforce one governance approval"
