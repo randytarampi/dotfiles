@@ -39,6 +39,8 @@ PROTECTED_PREFIXES = (
     "scripts/lib/woofbot_review_guard.py",
     "scripts/lib/app_review_guard.py",
     "scripts/lib/review_receipt_origin.py",
+    "scripts/lib/review_attestation.py",
+    "scripts/lib/review_rules_readback.py",
     "scripts/lib/review_publication.py",
     "scripts/lib/review_publisher.py",
     "scripts/lib/review_formal_artifact.py",
@@ -54,6 +56,7 @@ PROTECTED_PREFIXES = (
     "scripts/lib/tests/test_app_review_payload.py",
     "scripts/lib/tests/test_app_review_workflow.py",
     "scripts/lib/tests/test_review_receipt_origin.py",
+    "scripts/lib/tests/test_review_admission_evidence.py",
 )
 MAX_BODY_BYTES = 60_000
 MAX_COMMENT_BYTES = 8_000
