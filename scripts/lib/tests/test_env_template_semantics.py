@@ -36,8 +36,10 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # gate for local override anchor expansion.
 # 2026-12-25: added the commented 120-second speech probe allowances for
 # Open WebUI and Paseo.
+# 2026-12-30: added the commented, default-off DOTFILES_RUN_VIBE_SETUP gate
+# and DOTFILES_MISTRAL_REGION provider default for Mistral Vibe.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "dc7c058740cfbe0968f3e81e24025fc1163b2ce795329a224fddda5955f4668e"
+    "10017943e71782c5980159d41c616a8651270659042849aa2978f8773ea3e79a"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 
