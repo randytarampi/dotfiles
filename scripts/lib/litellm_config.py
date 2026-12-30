@@ -2320,8 +2320,8 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
         )
 
     oauth_models = {
-        "github_copilot": ("gpt-4o",),
-        "chatgpt": ("gpt-5.2",),
+        "github_copilot": ("gpt-6.1-terra",),
+        "chatgpt": ("gpt-6.1-terra",),
     }
     for provider, model_ids in oauth_models.items():
         if not constants.get_litellm_oauth_gate(environ):

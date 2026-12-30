@@ -299,8 +299,8 @@ def test_cloud_keys_and_meridian_are_conditional(monkeypatch):
 @pytest.mark.parametrize(
     "provider,filename,model",
     [
-        ("github_copilot", "api-key.json", "github-copilot/gpt-4o"),
-        ("chatgpt", "auth.json", "chatgpt/gpt-5.2"),
+        ("github_copilot", "api-key.json", "github-copilot/gpt-6.1-terra"),
+        ("chatgpt", "auth.json", "chatgpt/gpt-6.1-terra"),
     ],
 )
 def test_oauth_cache_controls_generation_without_api_key(
@@ -327,7 +327,9 @@ def test_oauth_cache_controls_generation_without_api_key(
     assert model in aliases
     assert "api_key" not in aliases[model]["litellm_params"]
     if provider == "github_copilot":
-        assert aliases[model]["litellm_params"]["model"] == "github_copilot/gpt-4o"
+        assert (
+            aliases[model]["litellm_params"]["model"] == "github_copilot/gpt-6.1-terra"
+        )
     absent = litellm_config.compute_model_list(
         {
             "HOME": str(tmp_path / "absent"),
