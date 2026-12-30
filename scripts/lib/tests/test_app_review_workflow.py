@@ -119,7 +119,6 @@ def test_workflow_has_bounded_execution():
 def _guard_fixture():
     import json
     import sys
-    from datetime import datetime, timezone
 
     if str(ROOT / "scripts" / "lib") not in sys.path:
         sys.path.insert(0, str(ROOT / "scripts" / "lib"))
@@ -145,7 +144,6 @@ def _guard_fixture():
 
 
 def test_ordinary_woofbot_guard_requires_exact_owner_reconciliation():
-    import json
     from datetime import datetime, timezone
 
     app_guard, guard, signer, payload, raw = _guard_fixture()
