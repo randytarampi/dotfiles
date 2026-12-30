@@ -77,6 +77,15 @@ def evaluate_payload(
     return len(reviews)
 
 
+def review_key(body: object) -> str:
+    if not isinstance(body, str):
+        raise AppReviewGuardError("review payload body is invalid")
+    match = REVIEW_KEY.search(body)
+    if not match:
+        raise AppReviewGuardError("review payload is missing the Woofbot marker key")
+    return match.group(1)
+
+
 def duplicate_review_id(
     payload: dict,
     reviews: list[dict],
@@ -85,12 +94,8 @@ def duplicate_review_id(
     expected_id: int,
 ) -> int | None:
     body = payload.get("body")
-    if not isinstance(body, str):
-        raise AppReviewGuardError("review payload body is invalid")
-    match = REVIEW_KEY.search(body)
-    if not match:
-        raise AppReviewGuardError("review payload is missing the Woofbot marker key")
-    marker = "woofbot-review:v1 key=" + match.group(1) + " "
+    key = review_key(body)
+    marker = "woofbot-review:v1 key=" + key + " "
     for review in reviews:
         if not isinstance(review, dict):
             continue

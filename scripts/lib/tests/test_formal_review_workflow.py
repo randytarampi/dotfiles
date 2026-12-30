@@ -42,7 +42,10 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
     publish = load(PUBLISH_PATH)
     job = publish["jobs"]["formal_publish"]
     assert job["concurrency"]["cancel-in-progress"] is False
-    assert "formal-publish-" in job["concurrency"]["group"]
+    assert (
+        job["concurrency"]["group"]
+        == "review-publish-${{ github.repository }}-${{ inputs.pr_number }}"
+    )
     assert publish["permissions"] == {"actions": "read", "contents": "read"}
     inputs = triggers(publish)["workflow_dispatch"]["inputs"]
     for key in (

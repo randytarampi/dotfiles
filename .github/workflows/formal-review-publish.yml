@@ -62,7 +62,7 @@ jobs:
     environment: woofbot
     runs-on: ubuntu-latest
     concurrency:
-      group: formal-publish-${{ github.repository }}-${{ inputs.pr_number }}
+      group: review-publish-${{ github.repository }}-${{ inputs.pr_number }}
       cancel-in-progress: false
     steps:
       - name: Verify owner dispatch and trusted reference
