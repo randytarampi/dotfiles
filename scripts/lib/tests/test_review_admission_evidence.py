@@ -1,8 +1,6 @@
 """Tests for review-specific attestation and target-rule readback verifiers."""
 
-import copy
 import importlib
-import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
