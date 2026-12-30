@@ -46,6 +46,7 @@ this file (or linked from one that is).
 - [pi.md](pi.md) — Pi CLI, providers, MCP, ACP, skills
 - [junie.md](junie.md) — Junie model groups and profile generation
 - [cortex.md](cortex.md) — Snowflake Cortex Code specialist
+- [vibe.md](vibe.md) — Mistral Vibe CLI, Desktop surfaces and managed configuration
 - [context-mode.md](context-mode.md) — the opt-in Context Mode integration
 - [dcp.md](dcp.md) — dynamic context pruning thresholds
 - [chatgpt-desktop.md](chatgpt-desktop.md) — Codex inside ChatGPT Desktop, and its limits
