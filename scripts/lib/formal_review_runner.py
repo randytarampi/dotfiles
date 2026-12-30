@@ -18,12 +18,13 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
 import review_publication as publication
+import woofbot_review_guard as guard
 import review_publisher as publisher
 from review_envelope import REQUIRED_CHECKS
 from review_formal_artifact import extract_formal_result, serialize_formal_result
@@ -183,6 +184,11 @@ class GitHubClient:
             raise GitHubAPIError("bot slug is invalid")
         return self._json("GET", "/users/" + quote(slug + "[bot]", safe=""))
 
+    def get_user(self, login: str) -> dict:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", login):
+            raise GitHubAPIError("user login is invalid")
+        return self._json("GET", "/users/" + quote(login, safe=""))
+
     def get_repo(self, repository: str) -> dict:
         return self._json("GET", "/repos/" + repository)
 
@@ -281,6 +287,84 @@ def _check_map(check_runs: list[dict]) -> tuple[dict[str, str], bool]:
     return result, enforced
 
 
+RECOVERY_KEYS = frozenset(
+    {
+        "owner_login",
+        "blocker_ids",
+        "reason",
+        "evidence_sha256",
+        "artifact_sha256",
+    }
+)
+
+
+def _validate_recovery_authorization(
+    recovery: dict,
+    *,
+    api: Any,
+    repo: dict,
+    lane: dict,
+    repository: str,
+    pr_number: int,
+    head_sha: str,
+    base_sha: str,
+    diff_sha256: str,
+    artifact_sha256: str,
+    policy_sha: str,
+    signer: dict,
+    trigger_authorized: bool,
+) -> tuple[dict, dict]:
+    if not trigger_authorized:
+        raise GitHubAPIError("owner recovery requires an authorized trigger")
+    if not isinstance(recovery, dict) or set(recovery) != RECOVERY_KEYS:
+        raise GitHubAPIError(
+            "owner recovery authorization has missing or unknown fields"
+        )
+    owner_login = recovery.get("owner_login")
+    if not isinstance(owner_login, str) or not owner_login:
+        raise GitHubAPIError("owner recovery login is invalid")
+    owner = api.get_user(owner_login)
+    if not isinstance(owner, dict) or owner.get("login") != owner_login:
+        raise GitHubAPIError("owner recovery identity readback is invalid")
+    owner_id = owner.get("id")
+    if type(owner_id) is not int or owner_id <= 0:
+        raise GitHubAPIError("owner recovery numeric identity is invalid")
+    repo_owner = repo.get("owner") or {}
+    if repo_owner.get("login") != owner_login or repo_owner.get("id") != owner_id:
+        raise GitHubAPIError("owner recovery actor is not the repository owner")
+    if recovery["artifact_sha256"] != artifact_sha256:
+        raise GitHubAPIError(
+            "owner recovery authorization does not bind the review artifact"
+        )
+    expected = {
+        "repository": repository,
+        "pr_number": pr_number,
+        "head_sha": head_sha,
+        "base_sha": base_sha,
+        "diff_sha256": diff_sha256,
+        "policy_sha": policy_sha,
+        "method_id": lane["method"]["id"],
+        "method_revision": lane["method"]["revision"],
+        "signer_login": signer["login"],
+        "signer_id": signer["id"],
+        "owner_login": owner_login,
+        "owner_id": owner_id,
+    }
+    authorization = {
+        **expected,
+        "artifact_sha256": artifact_sha256,
+        "blocker_ids": recovery["blocker_ids"],
+        "reason": recovery["reason"],
+        "evidence_sha256": recovery["evidence_sha256"],
+    }
+    reconciliation = {
+        "blocker_ids": recovery["blocker_ids"],
+        "reason": recovery["reason"],
+        "evidence_sha256": recovery["evidence_sha256"],
+    }
+    return authorization, reconciliation
+
+
 def publish_lane(
     registry: dict,
     *,
@@ -301,6 +385,7 @@ def publish_lane(
     intent_file: Path | None = None,
     prior_intent_dir: Path | None = None,
     run_id: str = "local",
+    recovery: dict | None = None,
 ) -> dict:
     if not HEX40.fullmatch(policy_sha):
         raise GitHubAPIError("trusted policy SHA is invalid")
@@ -391,6 +476,25 @@ def publish_lane(
     diff_sha256 = hashlib.sha256(diff_bytes).hexdigest()
     if diff_sha256 != meta["diff_sha256"]:
         raise GitHubAPIError("artifact diff digest does not match live PR diff")
+    artifact_sha256 = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+    recovery_authorization = None
+    owner_reconciliation = None
+    if recovery is not None:
+        recovery_authorization, owner_reconciliation = _validate_recovery_authorization(
+            recovery,
+            api=api,
+            repo=repo,
+            lane=lane,
+            repository=repository,
+            pr_number=pr_number,
+            head_sha=head_sha,
+            base_sha=base_sha,
+            diff_sha256=diff_sha256,
+            artifact_sha256=artifact_sha256,
+            policy_sha=policy_sha,
+            signer=user,
+            trigger_authorized=trigger_authorized,
+        )
     anchors, _hunks = payload_module.parse_diff(diff_text)
     diff_headers = set()
     for line in diff_text.splitlines():
@@ -466,6 +570,7 @@ def publish_lane(
         reviews=reviews,
         history_complete=True,
         now=now,
+        owner_reconciliation=owner_reconciliation,
     )
     if mode not in ("plan", "publish"):
         raise GitHubAPIError("invalid publisher mode")
@@ -487,6 +592,17 @@ def publish_lane(
         "base_sha": base_sha,
         "action": plan["action"],
         "idempotency_key": plan["idempotency_key"],
+        "recovery_sha256": (
+            hashlib.sha256(
+                json.dumps(
+                    recovery_authorization,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            if recovery_authorization is not None
+            else None
+        ),
         "request_sha256": (
             hashlib.sha256(
                 json.dumps(
@@ -635,6 +751,7 @@ def publish_lane(
         current_head_sha=fresh_head,
         current_base_sha=fresh_base,
         now=now,
+        owner_reconciliation=owner_reconciliation,
     )
     receipt["reconciliation"] = reconciled
     receipt["publication_confirmed"] = reconciled.get("publication_confirmed", False)
@@ -653,6 +770,56 @@ def publish_lane(
             "publication outcome unresolved; no retry attempted: "
             + str(reconciled.get("status"))
         )
+    if owner_reconciliation is not None:
+        review = next(
+            (
+                item
+                for item in fresh_reviews
+                if isinstance(item, dict) and item.get("id") == receipt["review_id"]
+            ),
+            None,
+        )
+        if not isinstance(review, dict) or review.get("state") != "APPROVED":
+            raise GitHubAPIError(
+                "recovery receipt requires an approved review readback"
+            )
+        body = review.get("body")
+        submitted_at = review.get("submitted_at")
+        if (
+            review.get("commit_id") != head_sha
+            or not isinstance(body, str)
+            or not isinstance(submitted_at, str)
+        ):
+            raise GitHubAPIError("recovery receipt review binding is invalid")
+        issued_at = now.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        expires_at = (
+            (now.astimezone(timezone.utc) + timedelta(hours=24))
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        canonical_receipt = {
+            "schema_version": 1,
+            "blocker_ids": sorted(owner_reconciliation["blocker_ids"]),
+            "reason": owner_reconciliation["reason"],
+            "evidence_sha256": owner_reconciliation["evidence_sha256"],
+            "review_id": receipt["review_id"],
+            "review_state": "APPROVED",
+            "review_commit_id": head_sha,
+            "review_submitted_at": submitted_at,
+            "review_body_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            "issued_at": issued_at,
+            "expires_at": expires_at,
+        }
+        if set(canonical_receipt) != guard.RECEIPT_KEYS:
+            raise GitHubAPIError("canonical recovery receipt shape is invalid")
+        receipt_dir.mkdir(parents=True, exist_ok=True)
+        receipt_file = receipt_dir / (lane_id + "-recovery-receipt.json")
+        receipt_file.write_text(
+            json.dumps(canonical_receipt, sort_keys=True, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        receipt["recovery_receipt_file"] = str(receipt_file)
+        receipt["recovery_receipt"] = canonical_receipt
     return receipt
 
 
@@ -673,7 +840,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--intent-file")
     parser.add_argument("--prior-intent-dir")
     parser.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID", "local"))
+    parser.add_argument("--recovery-owner-login")
+    parser.add_argument("--recovery-blocker-ids")
+    parser.add_argument("--recovery-reason")
+    parser.add_argument("--recovery-evidence-sha256")
+    parser.add_argument("--recovery-artifact-sha256")
     args = parser.parse_args(argv)
+    recovery = None
+    recovery_fields = (
+        args.recovery_owner_login,
+        args.recovery_blocker_ids,
+        args.recovery_reason,
+        args.recovery_evidence_sha256,
+        args.recovery_artifact_sha256,
+    )
+    if any(recovery_fields):
+        if not all(recovery_fields):
+            raise GitHubAPIError("owner recovery requires all recovery inputs")
+        try:
+            blocker_ids = sorted(
+                {int(item) for item in args.recovery_blocker_ids.split(",") if item}
+            )
+        except ValueError as exc:
+            raise GitHubAPIError("owner recovery blocker IDs are invalid") from exc
+        if not blocker_ids or any(item <= 0 for item in blocker_ids):
+            raise GitHubAPIError("owner recovery blocker IDs are invalid")
+        recovery = {
+            "owner_login": args.recovery_owner_login,
+            "blocker_ids": blocker_ids,
+            "reason": args.recovery_reason,
+            "evidence_sha256": args.recovery_evidence_sha256,
+            "artifact_sha256": args.recovery_artifact_sha256,
+        }
     token = os.environ.get("FORMAL_PUBLISH_TOKEN", "")
     registry = publication.load_registry()
     receipt = publish_lane(
@@ -697,6 +895,7 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.prior_intent_dir) if args.prior_intent_dir else None
         ),
         run_id=args.run_id,
+        recovery=recovery,
     )
     if args.mode == "publish":
         _write_receipt(Path(args.receipt_dir), args.lane, receipt)

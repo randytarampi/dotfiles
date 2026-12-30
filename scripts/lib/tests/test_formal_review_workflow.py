@@ -57,6 +57,11 @@ def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
     assert "--intent-file" in rendered
     assert "formal-intent" in rendered
     assert "--completeness-adjudicated" in rendered
+    assert "--recovery-owner-login" in rendered
+    assert "--recovery-blocker-ids" in rendered
+    assert "--recovery-reason" in rendered
+    assert "--recovery-evidence-sha256" in rendered
+    assert "--recovery-artifact-sha256" in rendered
     assert "Verify owner dispatch and trusted reference" in rendered
     assert "sandbox/formal-qualification" in rendered
     assert "formal-receipts" in rendered
@@ -88,6 +93,15 @@ def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
         triggers(dispatch)["workflow_dispatch"]["inputs"]
     )
     assert "formal_completeness_adjudicated" in str(job["with"])
+    for key in (
+        "recovery_blocker_ids",
+        "recovery_reason",
+        "recovery_evidence_sha256",
+        "recovery_artifact_sha256",
+    ):
+        assert key in triggers(dispatch)["workflow_dispatch"]["inputs"]
+        assert key in job["with"]
+        assert key in triggers(load())["workflow_call"]["inputs"]
     assert list(triggers(load(WORKFLOW_PATH))) == ["workflow_call"]
 
 
