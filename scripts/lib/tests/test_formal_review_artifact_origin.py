@@ -3,7 +3,6 @@
 import hashlib
 import importlib
 import io
-import json
 import sys
 import zipfile
 from datetime import datetime, timezone

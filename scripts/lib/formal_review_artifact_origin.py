@@ -16,7 +16,7 @@ import json
 import os
 import re
 import stat
-import subprocess
+import subprocess  # nosec B404 - fixed gh API argv only, no shell.
 import sys
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -229,13 +229,26 @@ def extract_verified_archive(archive: bytes, lane: str, output_dir: Path) -> Non
             target.write_bytes(raw)
 
 
+def _gh_environment() -> dict[str, str]:
+    env = {
+        key: os.environ[key]
+        for key in ("PATH", "HOME", "GH_CONFIG_DIR", "GH_HOST")
+        if key in os.environ
+    }
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise ArtifactOriginError("GH_TOKEN is required for artifact verification")
+    env["GH_TOKEN"] = token
+    return env
+
+
 def _gh_api_json(path: str) -> object:
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 B607 - fixed gh CLI argv only.
         ["gh", "api", path],
         capture_output=True,
         text=True,
         check=False,
-        env=os.environ,
+        env=_gh_environment(),
     )
     if result.returncode != 0:
         raise ArtifactOriginError("GitHub API readback failed for " + path)
@@ -246,11 +259,11 @@ def _gh_api_json(path: str) -> object:
 
 
 def _gh_api_bytes(path: str) -> bytes:
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 B607 - fixed gh CLI argv only.
         ["gh", "api", path],
         capture_output=True,
         check=False,
-        env=os.environ,
+        env=_gh_environment(),
     )
     if result.returncode != 0 or not result.stdout:
         raise ArtifactOriginError("GitHub artifact download failed")
@@ -305,7 +318,10 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.context_file).write_text(
             json.dumps(context, sort_keys=True, indent=2) + "\n", encoding="utf-8"
         )
-        print(json.dumps(context, sort_keys=True))
+        print(
+            f"Verified producer artifact {args.artifact_id} for {args.lane} PR "
+            f"#{args.pr_number} at policy {args.trusted_ref[:12]}"
+        )
         return 0
     except ArtifactOriginError as exc:
         print("formal artifact verification failed: " + str(exc), file=sys.stderr)
