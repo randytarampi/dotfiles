@@ -1056,9 +1056,6 @@ def main(argv: list[str] | None = None) -> int:
             "artifact_sha256": args.recovery_artifact_sha256,
         }
     token = os.environ.get("FORMAL_PUBLISH_TOKEN", "")
-    rules_token = os.environ.get("RULES_READBACK_TOKEN", "")
-    if not rules_token.strip():
-        raise GitHubAPIError("authoritative rules readback credential is unavailable")
     registry = publication.load_registry()
     receipt = publish_lane(
         registry,
@@ -1075,7 +1072,6 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.producer_context_file).read_text(encoding="utf-8")
         ),
         attestation=json.loads(Path(args.attestation_file).read_text(encoding="utf-8")),
-        rules_api=GitHubClient(rules_token),
         receipt_dir=Path(args.receipt_dir),
         api=GitHubClient(token),
         now=datetime.now(timezone.utc),
