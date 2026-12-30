@@ -34,12 +34,12 @@
         "REQUEST_CHANGES"
       ],
       "capabilities": {
-        "formal_approval": false,
-        "formal_request_changes": false,
+        "formal_approval": true,
+        "formal_request_changes": true,
         "early_code_approval": false
       },
-      "mode": "off",
-      "qualified": false,
+      "mode": "formal",
+      "qualified": true,
       "credentials": {
         "token_action": "actions/create-github-app-token@v3",
         "client_id_var": "OPENCODE_GITHUB_CLIENT_ID",
@@ -120,12 +120,12 @@
         "REQUEST_CHANGES"
       ],
       "capabilities": {
-        "formal_approval": false,
-        "formal_request_changes": false,
+        "formal_approval": true,
+        "formal_request_changes": true,
         "early_code_approval": false
       },
-      "mode": "off",
-      "qualified": false,
+      "mode": "formal",
+      "qualified": true,
       "credentials": {
         "token_action": "actions/create-github-app-token@v3",
         "client_id_var": "GEMINI_GITHUB_CLIENT_ID",
@@ -163,12 +163,12 @@
         "REQUEST_CHANGES"
       ],
       "capabilities": {
-        "formal_approval": false,
-        "formal_request_changes": false,
+        "formal_approval": true,
+        "formal_request_changes": true,
         "early_code_approval": false
       },
-      "mode": "off",
-      "qualified": false,
+      "mode": "formal",
+      "qualified": true,
       "credentials": {
         "token_action": "actions/create-github-app-token@v3",
         "client_id_var": "WOOFDY_GITHUB_APP_CLIENT_ID",

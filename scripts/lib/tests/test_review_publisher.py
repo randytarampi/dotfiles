@@ -86,6 +86,19 @@ def formal_registry():
     return pub.validate_registry(registry)
 
 
+def dormant_registry():
+    registry = copy.deepcopy(pub.load_registry())
+    for lane in registry["lanes"]:
+        lane["mode"] = "off"
+        lane["qualified"] = False
+        lane["capabilities"] = {
+            "formal_approval": False,
+            "formal_request_changes": False,
+            "early_code_approval": False,
+        }
+    return pub.validate_registry(registry)
+
+
 def review(number, state, *, body="", commit_id=HEAD, user=None, submitted_at=None):
     if submitted_at is None:
         submitted_at = f"2026-12-28T00:{number % 60:02d}:00Z"
@@ -123,7 +136,7 @@ def test_incomplete_history_and_invalid_time_fail_closed():
 
 
 def test_unqualified_lane_plan_is_none():
-    result = plan(registry=pub.load_registry())
+    result = plan(registry=dormant_registry())
     assert result["action"] == "none"
     assert result["request"] is None
     assert result["idempotency_key"] is None
@@ -215,7 +228,7 @@ def test_lost_post_reconciliation_matches_exact_or_reports_ambiguous():
     assert ambiguous["publication_confirmed"] is False
     assert ambiguous["review_id"] == 21
     assert ambiguous["retry_allowed"] is False
-    none_plan = plan(registry=pub.load_registry())
+    none_plan = plan(registry=dormant_registry())
     assert reconcile(none_plan, []) == {
         "status": "not_applicable",
         "publication_confirmed": False,

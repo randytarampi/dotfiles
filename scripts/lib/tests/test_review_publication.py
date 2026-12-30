@@ -99,7 +99,20 @@ def formal_registry():
     return pub.validate_registry(registry)
 
 
-def test_registry_loads_expected_independent_lanes_dormant():
+def dormant_registry():
+    registry = copy.deepcopy(pub.load_registry())
+    for lane in registry["lanes"]:
+        lane["mode"] = "off"
+        lane["qualified"] = False
+        lane["capabilities"] = {
+            "formal_approval": False,
+            "formal_request_changes": False,
+            "early_code_approval": False,
+        }
+    return pub.validate_registry(registry)
+
+
+def test_registry_loads_expected_independent_lanes_active():
     registry = pub.load_registry()
     assert registry["schema_version"] == 1
     assert [lane["lane_id"] for lane in registry["lanes"]] == [
@@ -150,13 +163,22 @@ def test_registry_loads_expected_independent_lanes_dormant():
         assert lane["app"]["app_id"] == app_id
         assert lane["app"]["bot_id"] == bot_id
         assert lane["app"]["bot_login"] == slug + "[bot]"
-        assert lane["mode"] == "off"
-        assert lane["qualified"] is False
-        assert not any(lane["capabilities"].values())
+        if lane["lane_id"] == "junie":
+            assert lane["mode"] == "off"
+            assert lane["qualified"] is False
+            assert not any(lane["capabilities"].values())
+        else:
+            assert lane["mode"] == "formal"
+            assert lane["qualified"] is True
+            assert lane["capabilities"] == {
+                "formal_approval": True,
+                "formal_request_changes": True,
+                "early_code_approval": False,
+            }
 
 
 def test_registry_validation_rejects_invalid_and_unescaped_configs(tmp_path):
-    registry = pub.load_registry()
+    registry = dormant_registry()
     bad = copy.deepcopy(registry)
     bad["lanes"][0]["mode"] = "formal"
     with pytest.raises(pub.PublicationError, match="qualified"):
@@ -193,7 +215,7 @@ def test_load_registry_rejects_missing_or_invalid_json(tmp_path):
 
 
 def test_build_snapshot_matches_envelope_contract_and_excludes_self_author():
-    registry = pub.load_registry()
+    registry = dormant_registry()
     snapshot = pub.build_snapshot(registry, "opencode", context=context())
     assert set(snapshot) == env.TRUSTED_KEYS
     assert snapshot["lane_qualified"] is False
@@ -249,7 +271,7 @@ def test_formal_snapshot_qualification_and_early_policy_composition():
 
 
 def test_unqualified_lane_never_requests_approval_or_veto():
-    registry = pub.load_registry()
+    registry = dormant_registry()
     for output in (
         model_result(),
         model_result(verdict="not_ready", findings=[blocker()]),
@@ -393,7 +415,7 @@ def test_failed_or_pending_checks_and_unavailable_status_remain_nonvoting():
 
 
 def test_advisory_lane_can_publish_comment_only():
-    registry = copy.deepcopy(pub.load_registry())
+    registry = dormant_registry()
     registry["lanes"][0]["mode"] = "advisory"
     registry = pub.validate_registry(registry)
     result = pub.propose_publication(

@@ -1,6 +1,6 @@
 # Agentic review: Phase A sandbox qualification
 
-> **Status:** Owner-authorized qualification worksheet. Production layered rulesets are active; formal publication registry lanes remain `off`/unqualified pending production activation. The independent Woofdy App is registered and clean-approval/blocker-veto fixture evidence passes; review-specific completeness attestation, authoritative target-rule readback, verified-receipt replay wiring, recovery/repair live proof and owner activation/canary remain open. Evidence and remaining gates live in #267 and [review-publication.md](review-publication.md).
+> **Status:** Owner-authorized qualification worksheet. Production layered rulesets are active; the independently proven OpenCode, Gemini and Woofdy lanes are enabled for owner-dispatched formal analyze/attested publication, while Junie formal typed output is unsupported and remains off. Review-specific attestation, effective-rule readback, verified-receipt replay and durable publication intent are wired; real canary acceptance, downstream rollout and #267 closure remain owner checkpoints. Evidence and remaining gates live in #267 and [review-publication.md](review-publication.md).
 > **Baseline:** `main` `12b1e4b31533c0ecf1111df84d673d7c94928820`, 27 December 2026. Re-read live state before each probe; the dated snapshot below is evidence, not a deployment claim.
 > **Reference:** The owner-ratified *Native agent reviews and Woofdy — Revision 3* implementation plan and #267. This runbook is an execution worksheet, not a substitute for repository policy.
 
@@ -83,7 +83,7 @@ expected_result, evidence_url, evidence_tier, follow_up
 
 Include the current-vs-target ruleset JSON **after redacting unrelated sensitive metadata**, exact fixture intent and negative results, any unavailable checks, rollback route, budget spent and the list of owner-only next actions. Do not mark the architecture production-qualified based solely on a successful mock, a review comment, green CI, or a ruleset schema acceptance. Stop immediately for credential exposure, unexpectedly counted stale approval, unguarded technical bypass, false approval of the blocking fixture or unexplained App actor mismatch.
 
-**Phase A exit:** evidence-backed decision on ruleset layering and A1/A2/A3 eligibility, with UNKNOWN cases clearly retained and production settings unchanged. The bounded B/B2 source PRs may be prepared independently, but formal publishing and downstream rollout remain disabled until their own gates pass.
+**Phase A exit:** evidence-backed decision on ruleset layering and A1/A2/A3 eligibility, with UNKNOWN cases retained; later remediation gates and owner checkpoints govern activation, canary and downstream rollout as recorded in #267 and [review-publication.md](review-publication.md).
 
 ## Attribution and change control
 
