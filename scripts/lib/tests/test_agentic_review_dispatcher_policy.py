@@ -17,7 +17,11 @@ WORKFLOW = ROOT / ".github/workflows/agentic-review.yml"
 
 def _parse(tmp_path, event, event_name=None):
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    script = workflow["jobs"]["parse"]["steps"][0]["run"]
+    script = next(
+        step["run"]
+        for step in workflow["jobs"]["parse"]["steps"]
+        if step.get("name") == "Parse review request"
+    )
     output_file = tmp_path / "github-output"
     env = {
         **os.environ,
