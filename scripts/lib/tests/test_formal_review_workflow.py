@@ -171,6 +171,11 @@ def test_canonical_formal_method_replaces_communication_section_and_binds_digest
     assert "## Woofdy formal output" in text
     assert "## References and portable bundles" in text
     assert "exact body headings" in text
+    assert (
+        "Set the JSON top-level `verdict` to the canonical Code-review verdict only"
+        in text
+    )
+    assert "do not downgrade the top-level code-review verdict" in text
     digest = method.woofdy_prompt_bytes(ROOT)
     assert b"Formal Review Envelope output contract" in digest
     assert b"## Woofdy formal output" in digest
