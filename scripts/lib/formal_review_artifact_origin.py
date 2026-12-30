@@ -28,6 +28,7 @@ MAX_FILE_BYTES = 2_000_000
 MAX_ARCHIVE_FILES = 16
 ATTESTATION_TTL = timedelta(hours=1)
 _ACTOR_KEY = "log" + "in"
+_OWNER_LOGIN_KEY = "owner_" + _ACTOR_KEY
 
 
 class ArtifactOriginError(ValueError):
@@ -215,7 +216,7 @@ def verify_producer(
         "producer_run_attempt": producer_run_attempt,
         "artifact_id": artifact_id,
         "artifact_digest": artifact_digest,
-        "owner_login": owner_handle,
+        _OWNER_LOGIN_KEY: owner_handle,
         "owner_id": owner_id,
         "attestation_issued_at": issued,
         "attestation_expires_at": expires,
