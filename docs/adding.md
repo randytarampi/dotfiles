@@ -161,8 +161,8 @@ When adding a new AI provider, coding agent, or toolchain to the fleet, follow t
 - [ ] Add model allowlist to `configs/<provider>-models.json`
 - [ ] Add provider to `OPTIONAL_INFERENCE_PROVIDERS` if opt-in
 - [ ] Register gateway client in `scripts/lib/litellm_config.py` `CLIENT_REGISTRY` (if using LiteLLM)
-- [ ] Document regional endpoints and pricing in `docs/tiers.md`
-- [ ] Verify model IDs via live API before promoting to presets
+- [ ] Document endpoints, routing constraints and pricing in the relevant model or provider guide (for example `docs/tiers.md`, `docs/optional-inference.md` and `docs/litellm.md`)
+- [ ] Verify model IDs against the live provider catalogue before promoting them to presets; an unavailable catalogue or credential is unknown, not availability evidence
 
 ### 2. Harness (CLI/Coding Agent)
 
@@ -174,12 +174,12 @@ When adding a new AI provider, coding agent, or toolchain to the fleet, follow t
 
 ### 3. Surface (Desktop/App/ACP)
 
-- [ ] Document Desktop/IDE surfaces (Local, Cloud, Work) in `docs/<tool>.md`
-- [ ] Register ACP agent in `scripts/configure-acp-agents.py` (if applicable)
+- [ ] Document Desktop/IDE surfaces in `docs/<tool>.md`
+- [ ] Register any ACP agent in `scripts/configure-acp-agents.py`
 - [ ] Add MCP parity via `configure-mcp-tool.py`
 - [ ] Add skills via `configure-skills.py`
 - [ ] Add agent guidance via `configure-agent-guidance.py`
-- [ ] Test ACP delegation with provider confinement rules
+- [ ] Verify ACP agent registration and delegation against the active provider configuration
 
 ### 4. Verification
 
