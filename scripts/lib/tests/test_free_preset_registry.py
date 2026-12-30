@@ -76,7 +76,7 @@ def test_materializes_both_real_free_presets_and_tier_routes_without_mutating_in
     baseline = copy.deepcopy(original)
     unrelated = {
         key: copy.deepcopy(original["_tiers"][key])
-        for key in ("pro-plus", "cohere", "poolside")
+        for key in ("ollama-chatgpt", "cohere", "poolside")
     }
     unrelated_councils = {
         key: copy.deepcopy(value)
@@ -90,7 +90,7 @@ def test_materializes_both_real_free_presets_and_tier_routes_without_mutating_in
 
     assert original == baseline
     assert {"free", "omo-slim-opencode-zen-free"} <= set(audit)
-    assert updated["_tiers"]["pro-plus"] == unrelated["pro-plus"]
+    assert updated["_tiers"]["ollama-chatgpt"] == unrelated["ollama-chatgpt"]
     assert updated["_tiers"]["cohere"] == unrelated["cohere"]
     assert updated["_tiers"]["poolside"] == unrelated["poolside"]
     assert {

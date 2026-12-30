@@ -182,10 +182,10 @@ class TierRegistryTests(unittest.TestCase):
     def test_materialize_role_models_includes_explicit_observer(self):
         data = registry()
         self.assertEqual(
-            data["presets"]["pro-plus"]["observer"]["model"],
+            data["presets"]["ollama-chatgpt"]["observer"]["model"],
             "openai/gpt-6-luna",
         )
-        roles = tier_registry.materialize_role_models(data, "pro-plus", {})
+        roles = tier_registry.materialize_role_models(data, "ollama-chatgpt", {})
         self.assertIn("observer", roles)
         self.assertIn("orchestrator", roles)
 
@@ -214,7 +214,7 @@ class TierRegistryTests(unittest.TestCase):
     def test_openai_primary_generation_mapping(self):
         data = registry()
         expected = {
-            "plus": ("openai/gpt-6.1-terra", "openai/gpt-6.2-sol"),
+            "chatgpt": ("openai/gpt-6.1-terra", "openai/gpt-6.2-sol"),
             "omo-slim-openai": ("openai/gpt-6.2-sol", "openai/gpt-6.2-sol"),
             "omo-slim-thirty-dollars": (
                 "openai/gpt-6.2-sol",
@@ -230,10 +230,10 @@ class TierRegistryTests(unittest.TestCase):
                 data["presets"][tier]["librarian"]["model"], "openai/gpt-6-luna"
             )
         self.assertEqual(
-            data["council"]["presets"]["plus"]["alpha"]["model"],
+            data["council"]["presets"]["chatgpt"]["alpha"]["model"],
             "openai/gpt-6.1-terra",
         )
-        for tier, seat in (("plus", "alpha"), ("plus-anthropic", "beta")):
+        for tier, seat in (("chatgpt", "alpha"), ("chatgpt-anthropic", "beta")):
             self.assertEqual(data["presets"][tier]["orchestrator"]["variant"], "high")
             self.assertEqual(data["council"]["presets"][tier][seat]["variant"], "high")
             self.assertEqual(
@@ -241,26 +241,26 @@ class TierRegistryTests(unittest.TestCase):
                 "high",
             )
         self.assertEqual(
-            data["presets"]["pro-plus"]["designer"]["model"], "openai/gpt-6-luna"
+            data["presets"]["ollama-chatgpt"]["designer"]["model"], "openai/gpt-6-luna"
         )
         self.assertEqual(
-            data["presets"]["plus"]["designer"]["model"], "openai/gpt-6.1-terra"
+            data["presets"]["chatgpt"]["designer"]["model"], "openai/gpt-6.1-terra"
         )
-        self.assertEqual(data["presets"]["plus"]["orchestrator"]["variant"], "high")
+        self.assertEqual(data["presets"]["chatgpt"]["orchestrator"]["variant"], "high")
         self.assertEqual(
-            data["_tiers"]["pro-plus"]["fallback"]["orchestrator"],
+            data["_tiers"]["ollama-chatgpt"]["fallback"]["orchestrator"],
             ["openai/gpt-6.2-sol"],
         )
         self.assertEqual(
-            data["_tiers"]["pro-plus-anthropic"]["fallback"]["orchestrator"],
+            data["_tiers"]["ollama-chatgpt-anthropic"]["fallback"]["orchestrator"],
             ["openai/gpt-6.2-sol", "ollama-cloud/glm-5.4"],
         )
         self.assertEqual(
-            data["_tiers"]["pro-plus-anthropic"]["fallback"]["designer"],
+            data["_tiers"]["ollama-chatgpt-anthropic"]["fallback"]["designer"],
             ["openai/gpt-6-luna", "ollama-cloud/glm-5.4"],
         )
         self.assertEqual(
-            data["_tiers"]["plus-anthropic"]["fallback"]["designer"],
+            data["_tiers"]["chatgpt-anthropic"]["fallback"]["designer"],
             ["openai/gpt-6-luna"],
         )
         for tier in ("omo-slim-openai", "omo-slim-thirty-dollars"):

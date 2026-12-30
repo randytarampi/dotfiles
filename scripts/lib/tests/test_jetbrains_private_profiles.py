@@ -718,7 +718,7 @@ def test_tier_and_pool_profiles_proxy_or_omit_exact_aliases(harness, monkeypatch
     roles = {
         "pro": ("ollama-cloud/llama:cloud", "ollama-cloud/qwen:cloud"),
         "local": ("omlx/local/model", "omlx/local/faster"),
-        "plus": ("openai/gpt-missing", "openai/gpt-faster"),
+        "chatgpt": ("openai/gpt-missing", "openai/gpt-faster"),
         "free": ("opencode/free-present", "openai/gpt-faster-absent"),
         "meridian": ("anthropic/claude-sonnet", "openai/gpt-present"),
     }

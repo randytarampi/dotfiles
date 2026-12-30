@@ -52,7 +52,7 @@ def test_invalid_previous_settings_refuse_before_side_effects(
 
     monkeypatch.setenv("PI_CODING_AGENT_DIR", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "pro-plus"])
+    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "ollama-chatgpt"])
     inventory = sorted(tmp_path.rglob("*"))
     with contextlib.ExitStack() as stack:
         stack.enter_context(patch.object(configure_pi, "load_env", lambda: None))
@@ -97,7 +97,7 @@ def test_invalid_json_constants_refuse_main_before_side_effects(
     )
     monkeypatch.setenv("PI_CODING_AGENT_DIR", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "pro-plus"])
+    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "ollama-chatgpt"])
     inventory = sorted(tmp_path.rglob("*"))
     with contextlib.ExitStack() as stack:
         stack.enter_context(patch.object(configure_pi, "load_env", lambda: None))
@@ -199,7 +199,7 @@ def test_pi_main_refuses_settings_changed_during_discovery_before_any_writes(
     monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent_dir))
     monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "0")
     monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "0")
-    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "pro-plus"])
+    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "ollama-chatgpt"])
 
     intervening_state = []
 
@@ -449,7 +449,7 @@ def test_previous_settings_subprocess_exits_nonzero_for_non_object(tmp_path):
             sys.executable,
             os.path.join(REPO_ROOT, "scripts", "configure-pi.py"),
             "--preset",
-            "pro-plus",
+            "ollama-chatgpt",
             "--no-local-fallbacks",
         ],
         cwd=tmp_path,
@@ -1153,7 +1153,7 @@ def _run_pi_main(
     # Transport regressions use the former static role fixture, not the new
     # evidence-dependent free selector. Dynamic selection has separate tests.
     registry = configure_pi.tier_registry.load_registry(configure_pi.SLIM)
-    registry["presets"]["pro-plus"] = registry["presets"]["free"]
+    registry["presets"]["ollama-chatgpt"] = registry["presets"]["free"]
     monkeypatch.setattr(
         configure_pi.tier_registry, "load_registry", lambda *_: registry
     )
@@ -1195,7 +1195,7 @@ def _run_pi_main(
     monkeypatch.setattr(
         configure_pi, "_ensure_packages", lambda *_args, **_kwargs: None
     )
-    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "pro-plus"])
+    monkeypatch.setattr(sys, "argv", ["configure-pi.py", "--preset", "ollama-chatgpt"])
     configure_pi.main()
     return agent_dir
 

@@ -33,10 +33,10 @@ Gateway-first routing applies before the backend column below: when proxy mode i
 | **local** | Best local Ollama/oMLX model (auto-detected) | oMLX `cohere-transcribe` when served, else `qwen3-asr`; whisper-cli (local) otherwise |
 | **local-solo** | Best local Ollama/oMLX model (auto-detected) | oMLX `cohere-transcribe` when served, else `qwen3-asr`; whisper-cli (local) otherwise |
 | **pro** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
-| **pro-plus** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
-| **pro-plus-anthropic** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
-| **plus** | `gpt-6-luna` via OpenAI | OpenAI STT |
-| **plus-anthropic** | `gpt-6-luna` via OpenAI | OpenAI STT |
+| **ollama-chatgpt** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
+| **ollama-chatgpt-anthropic** | `gemma4:31b` via Ollama Cloud | whisper-cli (local), OpenAI STT if key available |
+| **chatgpt** | `gpt-6-luna` via OpenAI | OpenAI STT |
+| **chatgpt-anthropic** | `gpt-6-luna` via OpenAI | OpenAI STT |
 | **anthropic** | Meridian proxy or `claude-haiku-5-5` | whisper-cli (local), OpenAI STT if key available |
 | **free** | OpenAI-compatible remote endpoint; no Ollama requirement | whisper-cli (local) |
 | **omo-slim-openai** | `gpt-6-luna` via OpenAI | OpenAI STT |

@@ -240,7 +240,9 @@ def _pi(monkeypatch, tmp_path, authority):
     monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "1")
     monkeypatch.delenv("DOTFILES_PI_DEFAULT_MODEL", raising=False)
     monkeypatch.setattr(
-        sys, "argv", ["configure-pi.py", "--preset", "pro-plus", "--no-local-fallbacks"]
+        sys,
+        "argv",
+        ["configure-pi.py", "--preset", "ollama-chatgpt", "--no-local-fallbacks"],
     )
     install_client_key(home, "pi.key")
     served = install_gateway_authority(home, monkeypatch, **authority)
@@ -248,10 +250,10 @@ def _pi(monkeypatch, tmp_path, authority):
     # Reuse the static free-preset role shape so the transport path is exercised
     # without the dynamic evidence selector, which has its own suite.
     registry = script.tier_registry.load_registry(script.SLIM)
-    registry["presets"]["pro-plus"] = registry["presets"]["free"]
+    registry["presets"]["ollama-chatgpt"] = registry["presets"]["free"]
     monkeypatch.setattr(script.tier_registry, "load_registry", lambda *a: registry)
     needed = {FIXTURE_ALIAS}
-    for entry in registry["presets"]["pro-plus"].values():
+    for entry in registry["presets"]["ollama-chatgpt"].values():
         model = entry.get("model") if isinstance(entry, dict) else entry
         if isinstance(model, str) and "/" in model:
             needed.add(model)
@@ -315,7 +317,7 @@ def test_pi_direct_mode_ignores_the_gateway_authority(tmp_path, monkeypatch):
 def test_pi_gateway_dry_run_leaves_output_unchanged(tmp_path, monkeypatch):
     script, agent, _advertised = _pi(monkeypatch, tmp_path, {})
     monkeypatch.setattr(
-        sys, "argv", ["configure-pi.py", "--preset", "pro-plus", "--dry-run"]
+        sys, "argv", ["configure-pi.py", "--preset", "ollama-chatgpt", "--dry-run"]
     )
     before = _snapshot(agent)
 

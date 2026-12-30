@@ -1650,7 +1650,7 @@ def install_config_pair(slim_path, config_path, slim_payload, config_payload):
 def _build_ollama_cloud_model_maps(cloud_models, models_dev_data, local_ollama, preset):
     """Keep local models local and cloud identities on the canonical cloud route."""
     combined_models = {}
-    if local_ollama and preset not in ["plus", "pro"]:
+    if local_ollama and preset not in ["chatgpt", "pro"]:
         combined_models.update(local_ollama.get("models", {}))
     direct_cloud_models = {
         model_name: build_model_entry(model_name, models_dev_data, "ollama-cloud")
@@ -1670,7 +1670,7 @@ def _register_ollama_cloud_routes(
             "package": OPENCODE_V2_COMPATIBLE_PROVIDER_PACKAGE,
             "settings": {"baseURL": get_ollama_local_base_url()},
         }
-    elif local_ollama and preset not in ["plus", "pro"]:
+    elif local_ollama and preset not in ["chatgpt", "pro"]:
         config["providers"]["ollama"] = local_ollama
 
     direct_key = os.environ.get("OLLAMA_API_KEY", "").strip()
@@ -1874,7 +1874,7 @@ def main():
                 requested_preset,
             )
 
-    args.preset = requested_preset or "pro-plus"
+    args.preset = requested_preset or "ollama-chatgpt"
     try:
         if args.preset not in DYNAMIC_FREE_PRESETS:
             reject_disabled_preset(args.preset)
@@ -2112,8 +2112,8 @@ def main():
     include_anthropic = (
         args.preset
         in [
-            "pro-plus-anthropic",
-            "plus-anthropic",
+            "ollama-chatgpt-anthropic",
+            "chatgpt-anthropic",
             "omo-slim-forty-dollars",
             "anthropic",
         ]
@@ -2492,7 +2492,7 @@ def main():
                 }
                 config["providers"]["anthropic"] = {"models": enriched_anthropic}
             config["disabled_providers"].extend(["openai", "ollama-cloud", "ollama"])
-        elif args.preset in ("plus-anthropic", "omo-slim-forty-dollars"):
+        elif args.preset in ("chatgpt-anthropic", "omo-slim-forty-dollars"):
             if openai_models:
                 enriched_openai = {
                     mid: build_model_entry(mid, models_dev_data, "openai")
@@ -2513,7 +2513,7 @@ def main():
                     for mid in openai_models
                 }
                 config["providers"]["openai"] = {"models": enriched_openai}
-            if ollama_cloud_models and args.preset != "plus":
+            if ollama_cloud_models and args.preset != "chatgpt":
                 combined_models, direct_cloud_models = _build_ollama_cloud_model_maps(
                     ollama_cloud_models,
                     models_dev_data,
@@ -2527,7 +2527,7 @@ def main():
                     local_ollama,
                     args.preset,
                 )
-            elif local_ollama and args.preset not in ["plus", "pro"]:
+            elif local_ollama and args.preset not in ["chatgpt", "pro"]:
                 # No cloud models at all; local-only provider
                 config["providers"]["ollama"] = local_ollama
             if include_anthropic and anthropic_models:
@@ -2540,7 +2540,7 @@ def main():
                 config["providers"].pop("openai", None)
                 config["providers"].pop("anthropic", None)
                 config["disabled_providers"].extend(["openai", "anthropic", "ollama"])
-            elif args.preset == "plus":
+            elif args.preset == "chatgpt":
                 config["providers"].pop("anthropic", None)
                 config["disabled_providers"].extend(
                     ["anthropic", "ollama-cloud", "ollama"]
@@ -2889,8 +2889,8 @@ def main():
         "",
         "To switch tiers:",
         "     configure-opencode-tier.py --preset pro",
-        "     configure-opencode-tier.py --preset pro-plus",
-        "     configure-opencode-tier.py --preset pro-plus-anthropic",
+        "     configure-opencode-tier.py --preset ollama-chatgpt",
+        "     configure-opencode-tier.py --preset ollama-chatgpt-anthropic",
         "     configure-opencode-tier.py --preset plus",
         "     configure-opencode-tier.py --preset anthropic",
         "     configure-opencode-tier.py --preset omo-slim-openai",

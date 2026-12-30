@@ -172,7 +172,7 @@ def materialize_role_models(
 
     A hint is subject to that treatment whenever it targets a ``_local:``
     placeholder **or** names a local engine (``omlx/``, ``ollama/``). A cloud
-    preset's concrete role — ``pro-plus.observer``, say — is not a placeholder,
+    preset's concrete role — ``ollama-chatgpt.observer``, say — is not a placeholder,
     but a local override on it still has to resolve to the served alias, or the
     canonical spelling reaches the deployed configuration. Cloud overrides, and
     callers without a discovery pool (offline or non-local paths), keep the

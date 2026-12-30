@@ -65,17 +65,17 @@ detect_tier() {
     TIER="$override_value"
     info "Tier override from ${override_var}: $TIER"
   elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
-    TIER="pro-plus-anthropic"
+    TIER="ollama-chatgpt-anthropic"
   elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]]; then
-    TIER="pro-plus"
+    TIER="ollama-chatgpt"
   elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_anthropic" == true ]]; then
-    TIER="pro-plus-anthropic"
+    TIER="ollama-chatgpt-anthropic"
   elif [[ "$_has_ollama_cloud" == true ]]; then
     TIER="pro"
   elif [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
-    TIER="plus-anthropic"
+    TIER="chatgpt-anthropic"
   elif [[ "$_has_openai" == true ]]; then
-    TIER="plus"
+    TIER="chatgpt"
   elif [[ "$_has_anthropic" == true ]]; then
     TIER="anthropic"
   elif { [[ "$_has_ollama" == true ]] && [[ "${DOTFILES_USE_LOCAL_OLLAMA:-1}" =~ ^(1|true)$ ]]; } || { [[ "$_has_omlx" == true ]] && [[ "${DOTFILES_USE_LOCAL_OMLX:-1}" =~ ^(1|true)$ ]]; }; then

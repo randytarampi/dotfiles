@@ -116,7 +116,7 @@ class RoundTripTests(unittest.TestCase):
             )
         # tier step
         (root / ".opencode" / "oh-my-opencode-slim.json").write_text(
-            json.dumps({"preset": "pro-plus"}) + "\n", encoding="utf-8"
+            json.dumps({"preset": "ollama-chatgpt"}) + "\n", encoding="utf-8"
         )
         # acp-agents step
         (root / ".opencode" / "acp-agents.json").write_text(

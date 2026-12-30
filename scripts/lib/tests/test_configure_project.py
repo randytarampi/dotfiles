@@ -202,9 +202,9 @@ class GlobalTierTests(unittest.TestCase):
                 "w",
                 encoding="utf-8",
             ) as handle:
-                json.dump({"preset": "pro-plus"}, handle)
+                json.dump({"preset": "ollama-chatgpt"}, handle)
             with mock.patch.dict(os.environ, {"HOME": home}):
-                self.assertEqual(configure_project._global_tier(), "pro-plus")
+                self.assertEqual(configure_project._global_tier(), "ollama-chatgpt")
 
     def test_missing_slim_returns_none(self):
         with tempfile.TemporaryDirectory() as home:
@@ -246,7 +246,7 @@ class ProjectOverridesGlobalTests(unittest.TestCase):
         with open(
             os.path.join(slim_dir, "oh-my-opencode-slim.json"), "w", encoding="utf-8"
         ) as handle:
-            json.dump({"preset": "pro-plus"}, handle)
+            json.dump({"preset": "ollama-chatgpt"}, handle)
         patcher = mock.patch.dict(os.environ, {"HOME": self._home.name})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -262,7 +262,7 @@ class ProjectOverridesGlobalTests(unittest.TestCase):
     def test_same_tier_preset_skips(self):
         self.assertFalse(
             configure_project.project_opencode_overrides_global(
-                make_args(preset="pro-plus")
+                make_args(preset="ollama-chatgpt")
             )
         )
 
@@ -276,21 +276,21 @@ class ProjectOverridesGlobalTests(unittest.TestCase):
     def test_local_fallback_preset_writes_even_at_same_tier(self):
         self.assertTrue(
             configure_project.project_opencode_overrides_global(
-                make_args(preset="pro-plus", local_fallback_preset="local")
+                make_args(preset="ollama-chatgpt", local_fallback_preset="local")
             )
         )
 
     def test_category_models_write(self):
         self.assertTrue(
             configure_project.project_opencode_overrides_global(
-                make_args(preset="pro-plus", category_models=["code-gen=x"])
+                make_args(preset="ollama-chatgpt", category_models=["code-gen=x"])
             )
         )
 
     def test_role_models_write(self):
         self.assertTrue(
             configure_project.project_opencode_overrides_global(
-                make_args(preset="pro-plus", role_models=["fixer=y"])
+                make_args(preset="ollama-chatgpt", role_models=["fixer=y"])
             )
         )
 
@@ -299,7 +299,7 @@ class ProjectOverridesGlobalTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"HOME": home}):
                 self.assertTrue(
                     configure_project.project_opencode_overrides_global(
-                        make_args(preset="pro-plus")
+                        make_args(preset="ollama-chatgpt")
                     )
                 )
 
@@ -420,7 +420,7 @@ class TierEffectiveConfigTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"HOME": home}):
                 self.assertTrue(
                     configure_project.project_opencode_overrides_global(
-                        make_args(preset="pro-plus")
+                        make_args(preset="ollama-chatgpt")
                     )
                 )
 

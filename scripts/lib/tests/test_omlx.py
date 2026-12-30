@@ -72,12 +72,14 @@ def test_resolve_roles_ignores_unknown_profile_with_warning():
 
 
 def test_get_preset_providers_extracts_provider_prefixes():
-    assert opencode_config.get_preset_providers("pro-plus") == {
+    assert opencode_config.get_preset_providers("ollama-chatgpt") == {
         "openai",
         "ollama-cloud",
     }
-    assert "anthropic" in opencode_config.get_preset_providers("pro-plus-anthropic")
-    assert opencode_config.get_preset_providers("plus") == {"openai"}
+    assert "anthropic" in opencode_config.get_preset_providers(
+        "ollama-chatgpt-anthropic"
+    )
+    assert opencode_config.get_preset_providers("chatgpt") == {"openai"}
 
 
 def test_omlx_persisted_server_port_warns_without_overriding_unset_env(
@@ -1849,7 +1851,7 @@ def test_opencode_main_missing_model_preserves_installed_managed_files(
         [
             "configure-opencode.py",
             "--preset",
-            "pro-plus",
+            "ollama-chatgpt",
             "--skip",
             "mcps,acp-agents,tier,voice,dcp",
         ],
@@ -1989,7 +1991,7 @@ def test_opencode_main_refuses_disabled_env_selection_before_side_effects(
             "--skip",
             "mcps,acp-agents,tier,voice,dcp",
         ]
-        + (["--preset", "pro-plus"] if selection == "explicit" else []),
+        + (["--preset", "ollama-chatgpt"] if selection == "explicit" else []),
     )
     before_env = dict(os.environ)
     with patch.dict(os.environ), pytest.raises(SystemExit) as error:
@@ -2010,7 +2012,7 @@ def test_opencode_main_refuses_disabled_env_selection_before_side_effects(
         {"council": {"default_preset": "free"}},
         {
             "_tiers": {
-                "pro-plus": {
+                "ollama-chatgpt": {
                     "council": {"default_preset": "omo-slim-opencode-zen-free"}
                 }
             }
@@ -2082,7 +2084,9 @@ def test_opencode_main_refuses_malformed_installed_slim_even_with_explicit_prese
     monkeypatch.setenv("OPENCODE_DIR", str(config_dir))
     monkeypatch.setattr(script, "load_env", lambda *args: False)
     monkeypatch.setattr(
-        sys, "argv", ["configure-opencode.py", "--mode", mode, "--preset", "pro-plus"]
+        sys,
+        "argv",
+        ["configure-opencode.py", "--mode", mode, "--preset", "ollama-chatgpt"],
     )
     with pytest.raises(SystemExit) as error:
         script.main.__wrapped__()
@@ -2114,13 +2118,15 @@ def test_opencode_explicit_replacement_warns_before_discovery(monkeypatch, tmp_p
 
     def discovery():
         message = " ".join(str(value) for row in warnings for value in row)
-        assert "free" in message and "pro-plus" in message and "paid" in message
+        assert "free" in message and "ollama-chatgpt" in message and "paid" in message
         raise DiscoveryReached()
 
     # BaseException bypasses the optional-discovery Exception degradation path.
     monkeypatch.setattr(script, "list_local_ollama_models", discovery)
     monkeypatch.setattr(
-        sys, "argv", ["configure-opencode.py", "--preset", "pro-plus", "--dry-run"]
+        sys,
+        "argv",
+        ["configure-opencode.py", "--preset", "ollama-chatgpt", "--dry-run"],
     )
     with pytest.raises(DiscoveryReached):
         script.main.__wrapped__()
@@ -2153,7 +2159,9 @@ def test_opencode_refuses_uninspectable_installed_path(monkeypatch, tmp_path, ki
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("OPENCODE_DIR", str(config_dir))
     monkeypatch.setattr(script, "load_env", lambda *args: False)
-    monkeypatch.setattr(sys, "argv", ["configure-opencode.py", "--preset", "pro-plus"])
+    monkeypatch.setattr(
+        sys, "argv", ["configure-opencode.py", "--preset", "ollama-chatgpt"]
+    )
     with pytest.raises(SystemExit) as error:
         script.main.__wrapped__()
     assert error.value.code == 2
@@ -2491,7 +2499,7 @@ def test_opencode_main_global_tier_failure_preserves_both_outputs(
         [
             "configure-opencode.py",
             "--preset",
-            "pro-plus",
+            "ollama-chatgpt",
             "--skip",
             "mcps,acp-agents,voice,dcp",
         ],
@@ -2588,7 +2596,7 @@ def test_opencode_main_slim_write_failure_restores_prior_pair(
         [
             "configure-opencode.py",
             "--preset",
-            "pro-plus",
+            "ollama-chatgpt",
             "--skip",
             "mcps,acp-agents,voice,dcp",
         ],
