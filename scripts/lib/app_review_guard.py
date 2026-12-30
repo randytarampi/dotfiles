@@ -58,6 +58,7 @@ def evaluate_payload(
     expected_login: str,
     expected_id: int,
     reconciliation: dict | None = None,
+    verified_receipts: tuple | list = (),
     now: datetime | None = None,
 ) -> int:
     if not isinstance(payload, dict) or payload.get("event") not in guard.EVENTS:
@@ -70,6 +71,7 @@ def evaluate_payload(
         expected_login=expected_login,
         expected_id=expected_id,
         owner_reconciliation=reconciliation,
+        verified_receipts=tuple(verified_receipts),
         now=now,
     )
     return len(reviews)

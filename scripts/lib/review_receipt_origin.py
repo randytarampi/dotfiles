@@ -30,10 +30,31 @@ ALLOWED_WORKFLOW_PATHS = frozenset(
     {
         ".github/workflows/formal-review-dispatch.yml",
         ".github/workflows/formal-review-publish.yml",
+        ".github/workflows/app-review.yml",
     }
 )
 RECEIPT_ARTIFACT_NAME = re.compile(
     r"^formal-review-receipts-[0-9]+-[0-9]+-([0-9]+)-([a-z0-9-]+)$"
+)
+ORDINARY_RECEIPT_ARTIFACT_NAME = re.compile(
+    r"^woofbot-recovery-receipt-[0-9]+-[0-9]+-([0-9]+)-woofbot$"
+)
+ORDINARY_ATTESTATION_KEYS = frozenset(
+    {
+        "schema_version",
+        "repository",
+        "repository_id",
+        "pr_number",
+        "head_sha",
+        "base_sha",
+        "diff_sha256",
+        "owner_login",
+        "owner_id",
+        "signer_login",
+        "signer_id",
+        "issued_at",
+        "expires_at",
+    }
 )
 EXPECTED_KEYS = frozenset(
     {
@@ -547,4 +568,165 @@ def discover_verified_receipts(
                 continue
             seen_receipt_ids[receipt_id] = verified_entry
             verified.append(verified_entry)
+    return verified
+
+
+def _parse_ts(value: object, field: str) -> datetime:
+    if not isinstance(value, str):
+        raise ReceiptOriginError(field + " is missing")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            raise ReceiptOriginError(field + " must include an offset")
+        return parsed.astimezone(datetime.now().astimezone().tzinfo)
+    except (ValueError, OverflowError) as exc:
+        raise ReceiptOriginError(field + " is invalid") from exc
+
+
+def discover_ordinary_verified_receipts(
+    api: object,
+    *,
+    repository: str,
+    pr_number: int,
+    signer_login: str,
+    signer_id: int,
+    reviews: list[dict],
+    now: datetime,
+    max_artifacts: int = 100,
+) -> list[tuple[dict, dict]]:
+    """Discover verified ordinary Woofbot recovery receipts for a PR."""
+    if not isinstance(now, datetime) or now.tzinfo is None:
+        raise ReceiptOriginError("ordinary receipt discovery requires aware time")
+    repo = api.get_repo(repository)
+    if not isinstance(repo, dict):
+        raise ReceiptOriginError("repository readback is invalid")
+    repository_id = repo.get("id")
+    owner = repo.get("owner") or {}
+    owner_login = owner.get("login")
+    owner_id = owner.get("id")
+    if (
+        type(repository_id) is not int
+        or repository_id <= 0
+        or not isinstance(owner_login, str)
+        or type(owner_id) is not int
+        or owner_id <= 0
+    ):
+        raise ReceiptOriginError("repository owner identity is invalid")
+    artifacts = api.list_artifacts(repository)
+    if not isinstance(artifacts, list):
+        raise ReceiptOriginError("artifact inventory is invalid")
+    candidates = []
+    for artifact in artifacts:
+        if not isinstance(artifact, dict):
+            raise ReceiptOriginError("artifact inventory entry is invalid")
+        name = artifact.get("name")
+        if isinstance(name, str) and ORDINARY_RECEIPT_ARTIFACT_NAME.fullmatch(name):
+            if int(name.rsplit("-", 2)[1]) == pr_number:
+                candidates.append(artifact)
+    if len(candidates) > max_artifacts:
+        raise ReceiptOriginError("ordinary receipt inventory exceeded safe bound")
+    review_by_id = {
+        item.get("id"): item
+        for item in reviews
+        if isinstance(item, dict) and type(item.get("id")) is int
+    }
+    verified: list[tuple[dict, dict]] = []
+    seen: dict[int, tuple[dict, dict]] = {}
+    for artifact in candidates:
+        artifact_id = _positive_int(artifact.get("id"), "artifact ID")
+        if artifact.get("expired") is not False:
+            continue
+        digest_match = ARTIFACT_DIGEST.fullmatch(str(artifact.get("digest", "")))
+        if not digest_match:
+            raise ReceiptOriginError("ordinary receipt digest is missing or invalid")
+        archive = api.download_artifact(
+            repository, artifact_id, max_bytes=MAX_ARCHIVE_BYTES
+        )
+        if (
+            not isinstance(archive, bytes)
+            or hashlib.sha256(archive).hexdigest() != digest_match.group(1)
+            or len(archive) != artifact.get("size_in_bytes")
+        ):
+            raise ReceiptOriginError("ordinary receipt archive digest or size mismatch")
+        objects = _safe_json_objects(archive)
+        attestations = [
+            item for item in objects if set(item) == ORDINARY_ATTESTATION_KEYS
+        ]
+        if len(attestations) != 1:
+            raise ReceiptOriginError(
+                "ordinary receipt archive lacks one recovery attestation"
+            )
+        att = attestations[0]
+        if att.get("schema_version") != 1:
+            raise ReceiptOriginError("ordinary recovery attestation schema is invalid")
+        if (
+            att.get("repository") != repository
+            or att.get("repository_id") != repository_id
+            or att.get("pr_number") != pr_number
+            or att.get("owner_login") != owner_login
+            or att.get("owner_id") != owner_id
+            or att.get("signer_login") != signer_login
+            or att.get("signer_id") != signer_id
+        ):
+            raise ReceiptOriginError("ordinary recovery attestation context mismatch")
+        issued = _parse_ts(att.get("issued_at"), "issued_at")
+        expires = _parse_ts(att.get("expires_at"), "expires_at")
+        if expires <= issued or (expires - issued).total_seconds() > 86400:
+            raise ReceiptOriginError("ordinary recovery attestation expiry is invalid")
+        if issued > now or now >= expires:
+            raise ReceiptOriginError("ordinary recovery attestation is not current")
+        receipts = _safe_receipts(archive)
+        run_meta = artifact.get("workflow_run")
+        if not isinstance(run_meta, dict):
+            raise ReceiptOriginError("ordinary receipt workflow run is missing")
+        run_id = _positive_int(run_meta.get("id"), "run ID")
+        run = api.get_workflow_run(repository, run_id)
+        if not isinstance(run, dict):
+            raise ReceiptOriginError("ordinary workflow run readback is invalid")
+        workflow_revision = _sha40(run.get("head_sha"), "workflow revision")
+        attempt = _positive_int(run.get("run_attempt"), "run attempt")
+        for receipt in receipts:
+            review = review_by_id.get(receipt.get("review_id"))
+            if not isinstance(review, dict):
+                continue
+            expected = {
+                "artifact_id": artifact_id,
+                "repository": repository,
+                "repository_id": repository_id,
+                "pr_number": pr_number,
+                "base_sha": att.get("base_sha"),
+                "head_sha": att.get("head_sha"),
+                "merge_base_sha": att.get("base_sha"),
+                "diff_sha256": att.get("diff_sha256"),
+                "owner_login": owner_login,
+                "owner_id": owner_id,
+                "rerun_actor_login": owner_login,
+                "rerun_actor_id": owner_id,
+                "workflow_path": ".github/workflows/app-review.yml",
+                "workflow_revision": workflow_revision,
+                "run_attempt": attempt,
+                "run_ref": "refs/heads/main",
+                "publisher_job": "Submit Woofbot review",
+                "policy_version": "owner-authority",
+                "signer_login": signer_login,
+                "signer_id": signer_id,
+            }
+            try:
+                entry = verify_receipt_origin(
+                    api,
+                    artifact_id,
+                    review=review,
+                    blockers=receipt["blocker_ids"],
+                    expected=expected,
+                    now=now,
+                )
+            except ReceiptOriginError:
+                continue
+            rid = receipt.get("review_id")
+            if rid in seen:
+                if seen[rid] != entry:
+                    raise ReceiptOriginError("conflicting ordinary receipts for review")
+                continue
+            seen[rid] = entry
+            verified.append(entry)
     return verified
