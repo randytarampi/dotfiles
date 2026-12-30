@@ -301,6 +301,7 @@ def main(argv: list[str] | None = None) -> int:
         extract_verified_archive(archive, args.lane, Path(args.output_dir))
         # Context contains only public repository/run/artifact identifiers.
         context_json = json.dumps(context, sort_keys=True, indent=2) + "\n"
+        # codeql[py/clear-text-storage-sensitive-data]
         Path(args.context_file).write_text(context_json, encoding="utf-8")
         print("Verified producer artifact origin and wrote context")
         return 0
