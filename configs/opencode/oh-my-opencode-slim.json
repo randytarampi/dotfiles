@@ -919,7 +919,7 @@
         "model": "cohere/command-a-03-2025"
       },
       "oracle": {
-        "model": "cohere/command-r-chatgpt-08-2024"
+        "model": "cohere/command-r-plus-08-2024"
       },
       "librarian": {
         "model": "cohere/command-r-08-2024"
@@ -937,7 +937,7 @@
         "model": "cohere/command-r-08-2024"
       },
       "council": {
-        "model": "cohere/command-r-chatgpt-08-2024"
+        "model": "cohere/command-r-plus-08-2024"
       },
       "marketplace": {
         "agents": [
@@ -1908,17 +1908,17 @@
               "model": "cohere/command-r-08-2024"
             },
             "gamma": {
-              "model": "cohere/command-r-chatgpt-08-2024"
+              "model": "cohere/command-r-plus-08-2024"
             },
             "council": {
-              "model": "cohere/command-r-chatgpt-08-2024"
+              "model": "cohere/command-r-plus-08-2024"
             }
           }
         }
       },
       "fallback": {
         "orchestrator": [
-          "cohere/command-r-chatgpt-08-2024"
+          "cohere/command-r-plus-08-2024"
         ],
         "oracle": [
           "cohere/command-r-08-2024"
@@ -1930,10 +1930,10 @@
           "cohere/command-a-03-2025"
         ],
         "designer": [
-          "cohere/command-r-chatgpt-08-2024"
+          "cohere/command-r-plus-08-2024"
         ],
         "fixer": [
-          "cohere/command-r-chatgpt-08-2024"
+          "cohere/command-r-plus-08-2024"
         ],
         "observer": [
           "cohere/command-a-03-2025"
@@ -2032,9 +2032,9 @@
     },
     "ollama": {
       "council": {
-        "default_preset": "pro",
+        "default_preset": "ollama",
         "presets": {
-          "pro": {
+          "ollama": {
             "alpha": {
               "model": "ollama-cloud/deepseek-v4.1-flash"
             },
