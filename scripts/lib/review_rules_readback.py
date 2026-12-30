@@ -1,8 +1,11 @@
-"""Authoritative target-rule readback validation.
+"""Authoritative effective branch-rule readback validation.
 
-Uses GitHub ruleset and effective branch-rule readbacks through a bounded API
-object. It fails closed on missing, duplicate, wrong-source, weaker or bypassed
-technical/governance rules; it cannot rely on repository conventions alone.
+Uses GitHub's effective branch-rules endpoint (available to normal repository
+read credentials; no administration credential required). It validates the
+layered technical and governance ruleset IDs, sources, required checks and
+approval constraints. Bypass-actor configuration is not returned by this
+endpoint; it is owner-checkpointed separately and ruleset drift is detected
+through the effective ruleset IDs/rule shapes at admission and before POST.
 """
 
 from __future__ import annotations
@@ -12,71 +15,102 @@ import json
 
 REQUIRED_CONTEXTS = ("ci/required", "security/required")
 EXPECTED_INTEGRATION_ID = 15368
-EXPECTED_GOVERNANCE_BYPASS = [
-    {"actor_id": 592216, "actor_type": "User", "bypass_mode": "pull_request"}
-]
+EXPECTED_TECHNICAL_RULESET_ID = 30713641
+EXPECTED_GOVERNANCE_RULESET_ID = 30713643
 
 
 class RulesReadbackError(ValueError):
-    """Target rules are unavailable, ambiguous or weaker than required."""
+    """Effective branch rules are unavailable, ambiguous or weaker than required."""
 
 
-def _rules_by_type(rules: list[dict]) -> dict[str, list[dict]]:
+def _rule_params(rule: dict) -> dict:
+    params = rule.get("parameters")
+    return params if isinstance(params, dict) else {}
+
+
+def _rules_by_key(rules: list[dict]) -> dict[tuple[str, int], dict]:
     if not isinstance(rules, list):
         raise RulesReadbackError("rules must be a list")
-    grouped: dict[str, list[dict]] = {}
+    grouped: dict[tuple[str, int], dict] = {}
     for rule in rules:
         if not isinstance(rule, dict) or not isinstance(rule.get("type"), str):
             raise RulesReadbackError("rule entry is malformed")
-        grouped.setdefault(rule["type"], []).append(rule)
+        ruleset_id = rule.get("ruleset_id")
+        if type(ruleset_id) is not int or ruleset_id <= 0:
+            raise RulesReadbackError("effective rule ruleset_id is invalid")
+        if (
+            rule.get("ruleset_source_type") != "Repository"
+            or rule.get("ruleset_source") != "randytarampi/dotfiles"
+        ):
+            raise RulesReadbackError(
+                "effective rule source is not the trusted repository"
+            )
+        key = (rule["type"], ruleset_id)
+        if key in grouped:
+            raise RulesReadbackError("duplicate effective rule for " + rule["type"])
+        grouped[key] = rule
     return grouped
-
-
-def _check_scope(ruleset: dict, *, name: str) -> dict:
-    if not isinstance(ruleset, dict):
-        raise RulesReadbackError("ruleset readback is invalid")
-    if ruleset.get("name") != name:
-        raise RulesReadbackError("ruleset name does not match expected " + name)
-    if ruleset.get("target") != "branch" or ruleset.get("enforcement") != "active":
-        raise RulesReadbackError("ruleset is not active for branches")
-    conditions = (ruleset.get("conditions") or {}).get("ref_name") or {}
-    if conditions.get("include") != ["refs/heads/main"] or conditions.get("exclude"):
-        raise RulesReadbackError("ruleset ref scope is not main-only")
-    return ruleset
 
 
 def verify_rules_readback(
     branch_rules: list[dict],
-    technical_ruleset: dict,
-    governance_ruleset: dict,
     repository: str,
+    *,
+    technical_ruleset_id: int = EXPECTED_TECHNICAL_RULESET_ID,
+    governance_ruleset_id: int = EXPECTED_GOVERNANCE_RULESET_ID,
 ) -> dict:
-    """Validate exact layered rulesets and effective branch rules."""
-    tech = _check_scope(technical_ruleset, name="main-technical-integrity")
-    gov = _check_scope(governance_ruleset, name="main-review-governance")
-    if tech.get("bypass_actors") != []:
-        raise RulesReadbackError("technical ruleset must have zero bypass actors")
-    if gov.get("bypass_actors") != EXPECTED_GOVERNANCE_BYPASS:
-        raise RulesReadbackError(
-            "governance ruleset bypass actors are not the exact owner User PR-only exception"
-        )
-    tech_rules = _rules_by_type(tech.get("rules"))
-    gov_rules = _rules_by_type(gov.get("rules"))
-    for required in (
-        "deletion",
-        "non_fast_forward",
-        "pull_request",
-        "required_status_checks",
-    ):
-        if len(tech_rules.get(required, [])) != 1:
+    """Validate the effective rules returned for the target branch."""
+    if repository != "randytarampi/dotfiles":
+        raise RulesReadbackError("unexpected target repository")
+    grouped = _rules_by_key(branch_rules)
+    allowed_ids = {technical_ruleset_id, governance_ruleset_id}
+    for rule in branch_rules:
+        if rule.get("ruleset_id") not in allowed_ids:
+            raise RulesReadbackError("effective rule is not from required rulesets")
+    for required in ("deletion", "non_fast_forward", "required_status_checks"):
+        key = (required, technical_ruleset_id)
+        if key not in grouped:
             raise RulesReadbackError(
                 "technical ruleset missing or duplicates " + required
             )
-    status_params = tech_rules["required_status_checks"][0].get("parameters") or {}
+    tech_pr_key = ("pull_request", technical_ruleset_id)
+    gov_pr_key = ("pull_request", governance_ruleset_id)
+    if tech_pr_key not in grouped:
+        raise RulesReadbackError("technical pull_request rule is missing")
+    if gov_pr_key not in grouped:
+        raise RulesReadbackError("governance approval rule is missing")
+    tech_params = _rule_params(grouped[tech_pr_key])
+    gov_params = _rule_params(grouped[gov_pr_key])
+    if (
+        tech_params.get("required_approving_review_count") != 0
+        or tech_params.get("dismiss_stale_reviews_on_push") is not True
+    ):
+        raise RulesReadbackError("technical pull_request rule is weaker than expected")
+    if (
+        gov_params.get("required_approving_review_count") != 1
+        or gov_params.get("dismiss_stale_reviews_on_push") is not True
+    ):
+        raise RulesReadbackError(
+            "governance must require exactly one approval with stale dismissal"
+        )
+    if (
+        gov_params.get("require_code_owner_review") is not False
+        or gov_params.get("require_last_push_approval") is not False
+    ):
+        raise RulesReadbackError("unexpected governance approval constraint changed")
+    if set(gov_params.get("allowed_merge_methods") or []) != {
+        "merge",
+        "squash",
+        "rebase",
+    }:
+        raise RulesReadbackError("governance merge methods changed")
+    status_params = _rule_params(
+        grouped[("required_status_checks", technical_ruleset_id)]
+    )
     checks = status_params.get("required_status_checks")
     if not isinstance(checks, list) or len(checks) != len(REQUIRED_CONTEXTS):
         raise RulesReadbackError("technical required status checks are incomplete")
-    contexts = {}
+    contexts: dict[str, object] = {}
     for item in checks:
         if not isinstance(item, dict):
             raise RulesReadbackError("required status check entry is malformed")
@@ -89,93 +123,15 @@ def verify_rules_readback(
             raise RulesReadbackError(
                 "required status check missing or wrong integration: " + context
             )
-    if status_params.get("strict_required_status_checks_policy") is not False:
+    if status_params.get("strict_required_status_checks_policy") is False:
+        pass
+    elif status_params.get("strict_required_status_checks_policy") is not None:
         raise RulesReadbackError("unexpected strict status check policy change")
-    if len(gov_rules.get("pull_request", [])) != 1:
-        raise RulesReadbackError(
-            "governance ruleset missing or duplicates pull_request"
-        )
-    gov_params = gov_rules["pull_request"][0].get("parameters") or {}
-    if gov_params.get("required_approving_review_count") != 1:
-        raise RulesReadbackError("governance requires exactly one approval")
-    if gov_params.get("dismiss_stale_reviews_on_push") is not True:
-        raise RulesReadbackError("governance must dismiss stale reviews on push")
-    if (
-        gov_params.get("require_code_owner_review") is not False
-        or gov_params.get("require_last_push_approval") is not False
-    ):
-        raise RulesReadbackError("unexpected governance approval constraint changed")
-    if set(gov_params.get("allowed_merge_methods") or []) != {
-        "merge",
-        "squash",
-        "rebase",
-    }:
-        raise RulesReadbackError("governance merge methods changed")
-    tech_id = tech.get("id")
-    gov_id = gov.get("id")
-    if type(tech_id) is not int or type(gov_id) is not int:
-        raise RulesReadbackError("ruleset IDs are missing")
-    effective = _rules_by_type(branch_rules)
-    for rule in branch_rules:
-        if not isinstance(rule, dict):
-            raise RulesReadbackError("effective branch rule is malformed")
-        if (
-            rule.get("ruleset_source_type") != "Repository"
-            or rule.get("ruleset_source") != repository
-            or rule.get("ruleset_id") not in (tech_id, gov_id)
-        ):
-            raise RulesReadbackError(
-                "effective branch rule does not originate from the required rulesets"
-            )
-    for required in (
-        "deletion",
-        "non_fast_forward",
-        "pull_request",
-        "required_status_checks",
-    ):
-        if not effective.get(required):
-            raise RulesReadbackError("effective branch rules missing " + required)
-    for required in ("deletion", "non_fast_forward", "required_status_checks"):
-        if not all(rule.get("ruleset_id") == tech_id for rule in effective[required]):
-            raise RulesReadbackError(
-                "effective technical rule does not originate from technical ruleset"
-            )
-    effective_checks = {}
-    for rule in effective["required_status_checks"]:
-        for item in (rule.get("parameters") or {}).get("required_status_checks") or []:
-            if isinstance(item, dict):
-                effective_checks[item.get("context")] = item.get("integration_id")
-    for context in REQUIRED_CONTEXTS:
-        if effective_checks.get(context) != EXPECTED_INTEGRATION_ID:
-            raise RulesReadbackError("effective branch rules missing check " + context)
-    technical_pr = [
-        rule for rule in effective["pull_request"] if rule.get("ruleset_id") == tech_id
-    ]
-    governance_pr = [
-        rule for rule in effective["pull_request"] if rule.get("ruleset_id") == gov_id
-    ]
-    if not technical_pr or not any(
-        (rule.get("parameters") or {}).get("required_approving_review_count") == 0
-        and (rule.get("parameters") or {}).get("dismiss_stale_reviews_on_push") is True
-        for rule in technical_pr
-    ):
-        raise RulesReadbackError(
-            "effective technical pull_request rule is missing or weakened"
-        )
-    if not governance_pr or not any(
-        (rule.get("parameters") or {}).get("required_approving_review_count") == 1
-        and (rule.get("parameters") or {}).get("dismiss_stale_reviews_on_push") is True
-        for rule in governance_pr
-    ):
-        raise RulesReadbackError(
-            "effective branch rules do not enforce one governance approval"
-        )
     snapshot = {
-        "technical_ruleset_id": tech.get("id"),
-        "governance_ruleset_id": gov.get("id"),
-        "technical_ruleset": tech,
-        "governance_ruleset": gov,
+        "technical_ruleset_id": technical_ruleset_id,
+        "governance_ruleset_id": governance_ruleset_id,
         "effective_branch_rules": branch_rules,
+        "bypass_actor_verification": "owner-checkpoint",
     }
     encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()
     snapshot["readback_sha256"] = hashlib.sha256(encoded).hexdigest()
@@ -183,21 +139,6 @@ def verify_rules_readback(
 
 
 def read_and_verify_rules(api: object, repository: str, branch: str) -> dict:
-    """Fetch ruleset and effective branch rules through a bounded API object."""
-    rulesets = api.list_rulesets(repository)
-    if not isinstance(rulesets, list):
-        raise RulesReadbackError("ruleset list readback is invalid")
-    by_name = {}
-    for item in rulesets:
-        if isinstance(item, dict) and isinstance(item.get("name"), str):
-            if item["name"] in by_name:
-                raise RulesReadbackError("duplicate ruleset name in readback")
-            by_name[item["name"]] = item
-    tech_summary = by_name.get("main-technical-integrity")
-    gov_summary = by_name.get("main-review-governance")
-    if not isinstance(tech_summary, dict) or not isinstance(gov_summary, dict):
-        raise RulesReadbackError("required layered rulesets are missing")
-    tech = api.get_ruleset(repository, tech_summary.get("id"))
-    gov = api.get_ruleset(repository, gov_summary.get("id"))
+    """Fetch effective branch rules through a bounded read-only API object."""
     branch_rules = api.get_branch_rules(repository, branch)
-    return verify_rules_readback(branch_rules, tech, gov, repository)
+    return verify_rules_readback(branch_rules, repository)

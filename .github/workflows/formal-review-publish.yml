@@ -173,7 +173,6 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
           permission-checks: read
-          permission-administration: read
       - name: Mint Gemini formal publisher token
         if: ${{ inputs.lane == 'gemini' }}
         id: gemini_token
@@ -184,7 +183,6 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
           permission-checks: read
-          permission-administration: read
       - name: Mint Woofdy formal publisher token
         if: ${{ inputs.lane == 'woofdy' }}
         id: woofdy_token
@@ -195,7 +193,6 @@ jobs:
           permission-contents: read
           permission-pull-requests: write
           permission-checks: read
-          permission-administration: read
       - name: Plan formal intent
         env:
           FORMAL_PUBLISH_TOKEN: ${{ steps.opencode_token.outputs.token || steps.gemini_token.outputs.token || steps.woofdy_token.outputs.token }}

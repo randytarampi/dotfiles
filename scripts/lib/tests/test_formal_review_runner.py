@@ -141,6 +141,8 @@ def _ruleset_fixture():
                 "required_approving_review_count": 1,
                 "dismiss_stale_reviews_on_push": True,
                 "allowed_merge_methods": ["merge", "squash", "rebase"],
+                "require_code_owner_review": False,
+                "require_last_push_approval": False,
             },
         },
         {
@@ -239,23 +241,11 @@ class FakeAPI:
     def get_files(self, _repository, _pr):
         return list(self.files)
 
-    def list_rulesets(self, _repository):
-        return [
-            {"id": 30713641, "name": "main-technical-integrity"},
-            {"id": 30713643, "name": "main-review-governance"},
-        ]
-
-    def get_ruleset(self, _repository, ruleset_id):
-        technical, governance, _branch = _ruleset_fixture()
-        if self.bypass_rules and ruleset_id == 30713641:
-            technical["bypass_actors"] = [
-                {"actor_id": 592216, "actor_type": "User", "bypass_mode": "always"}
-            ]
-        return technical if ruleset_id == 30713641 else governance
-
     def get_branch_rules(self, _repository, _branch):
         _technical, _governance, branch = _ruleset_fixture()
         self.rule_calls += 1
+        if self.bypass_rules:
+            branch[0]["parameters"]["required_approving_review_count"] = 0
         if self.drift_rules and self.rule_calls >= 3:
             return [rule for rule in branch if rule["type"] != "required_status_checks"]
         return branch
