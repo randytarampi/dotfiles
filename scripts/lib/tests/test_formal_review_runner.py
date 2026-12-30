@@ -14,6 +14,7 @@ if str(ROOT / "scripts" / "lib") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 
 pub = importlib.import_module("review_publication")
+publisher = importlib.import_module("review_publisher")
 runner = importlib.import_module("formal_review_runner")
 
 HEAD = "a" * 40
@@ -870,3 +871,120 @@ def test_target_rule_readback_and_pre_post_recheck_fail_closed(tmp_path):
     ):
         run_lane(tmp_path / "drift", drift_api)
     assert drift_api.posted == []
+
+
+def test_runner_passes_discovered_verified_receipts_to_planner(tmp_path, monkeypatch):
+    import hashlib
+
+    api = FakeAPI()
+    base_plan = publisher.plan_publication(
+        formal_registry(),
+        lane_id="opencode",
+        model_output=model_result(),
+        observed_status="complete",
+        context={
+            "repository": "randytarampi/dotfiles",
+            "pr_number": 601,
+            "head_sha": HEAD,
+            "base_sha": BASE,
+            "current_head_sha": HEAD,
+            "current_base_sha": BASE,
+            "policy_sha": "c" * 40,
+            "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
+            "complete_inventory": True,
+            "review_scope_complete": True,
+            "protected_paths": False,
+            "author_login": "randytarampi",
+            "author_id": 592216,
+            "trigger_authorized": True,
+            "required_checks": {
+                "ci/required": "success",
+                "security/required": "success",
+            },
+            "ci_enforced": True,
+            "early_code_approval_requested": False,
+            "decision_relevant_evidence_complete": True,
+            "independent_completeness_verified": True,
+        },
+        observed_actor_login=SIGNER["login"],
+        observed_actor_id=SIGNER["id"],
+        reviews=[],
+        history_complete=True,
+        now=NOW,
+    )
+    body = base_plan["request"]["body"]
+    blocker = {
+        "id": 44,
+        "user": dict(SIGNER),
+        "state": "CHANGES_REQUESTED",
+        "body": "Needs repair.",
+        "commit_id": BASE,
+        "submitted_at": "2026-12-28T01:00:00Z",
+    }
+    recovery_review = {
+        "id": 99,
+        "user": dict(SIGNER),
+        "state": "APPROVED",
+        "body": body,
+        "commit_id": HEAD,
+        "submitted_at": "2026-12-28T02:30:00Z",
+    }
+    api.reviews = [blocker, recovery_review]
+    receipt = {
+        "schema_version": 1,
+        "blocker_ids": [44],
+        "reason": "Blocker repaired and verified in exact fixture head",
+        "evidence_sha256": "e" * 64,
+        "review_id": 99,
+        "review_state": "APPROVED",
+        "review_commit_id": HEAD,
+        "review_submitted_at": "2026-12-28T02:30:00Z",
+        "review_body_sha256": hashlib.sha256(body.encode()).hexdigest(),
+        "issued_at": "2026-12-28T02:31:00Z",
+        "expires_at": "2026-12-29T02:31:00Z",
+    }
+    verification = {
+        "artifact_id": 700,
+        "artifact_name": "formal-review-receipts-900-1-601-opencode",
+        "artifact_digest": "1" * 64,
+        "artifact_size_in_bytes": 100,
+        "artifact_expired": False,
+        "run_id": 900,
+        "run_attempt": 1,
+        "workflow_path": ".github/workflows/formal-review-publish.yml",
+        "workflow_revision": "f" * 40,
+        "run_ref": "refs/heads/main",
+        "event": "workflow_dispatch",
+        "repository": "randytarampi/dotfiles",
+        "repository_id": 1,
+        "pr_number": 601,
+        "base_sha": BASE,
+        "head_sha": HEAD,
+        "merge_base_sha": BASE,
+        "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
+        "owner_login": "randytarampi",
+        "owner_id": 592216,
+        "rerun_actor_login": "randytarampi",
+        "rerun_actor_id": 592216,
+        "publisher_job": "formal_publish",
+        "policy_version": "2026-12-28",
+        "signer_login": SIGNER["login"],
+        "signer_id": SIGNER["id"],
+    }
+    called = {}
+
+    def fake_discover(api_arg, **kwargs):
+        called["api"] = api_arg
+        called["kwargs"] = kwargs
+        return [(receipt, verification)]
+
+    monkeypatch.setattr(
+        runner.review_receipt_origin,
+        "discover_verified_receipts",
+        fake_discover,
+    )
+    receipt_result, _ = run_lane(tmp_path, api, receipt_api=object())
+    assert called["kwargs"]["pr_number"] == 601
+    assert called["kwargs"]["reviews"] == api.reviews
+    assert receipt_result["plan_action"] == "existing"
+    assert receipt_result["review_id"] == 99

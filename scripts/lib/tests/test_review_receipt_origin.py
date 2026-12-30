@@ -260,3 +260,152 @@ def test_receipt_binding_and_duplicate_receipts_fail_closed():
     api.artifact["size_in_bytes"] = len(api.archive)
     with pytest.raises(origin.ReceiptOriginError, match="not uniquely match"):
         verify(api)
+
+
+PRODUCER_DIGEST = hashlib.sha256(b"producer-archive-fixture").hexdigest()
+PROMPT = "c" * 64
+POLICY = "d" * 40
+
+
+def attestation():
+    return {
+        "schema_version": 1,
+        "repository": "randytarampi/dotfiles",
+        "repository_id": 123,
+        "pr_number": 42,
+        "head_sha": HEAD,
+        "base_sha": BASE,
+        "diff_sha256": DIFF,
+        "artifact_sha256": PRODUCER_DIGEST,
+        "artifact_file_sha256": "e" * 64,
+        "artifact_id": 699,
+        "policy_sha": POLICY,
+        "method_id": "native-code-review",
+        "method_revision": 1,
+        "prompt_sha256": PROMPT,
+        "producer_run_id": 799,
+        "producer_run_attempt": 1,
+        "owner_login": OWNER["login"],
+        "owner_id": OWNER["id"],
+        "issued_at": "2026-12-30T02:00:00Z",
+        "expires_at": "2026-12-31T02:00:00Z",
+    }
+
+
+class DiscoveryAPI(FakeAPI):
+    def __init__(self):
+        archive = make_archive(
+            [
+                ("opencode-attestation.json", json.dumps(attestation())),
+                (
+                    "opencode-recovery-receipt.json",
+                    json.dumps(canonical_receipt()),
+                ),
+            ]
+        )
+        super().__init__(archive)
+        self.artifact.update(
+            {
+                "name": "formal-review-receipts-900-1-42-opencode",
+                "workflow_run": {
+                    "id": 800,
+                    "repository_id": 123,
+                    "head_sha": REVISION,
+                    "head_branch": "main",
+                },
+            }
+        )
+        self.run.update({"path": ".github/workflows/formal-review-publish.yml"})
+        self.jobs = [
+            {
+                "name": "formal_publish",
+                "conclusion": "success",
+                "run_id": 800,
+                "run_attempt": 1,
+            }
+        ]
+        self.producer_artifact = {
+            "id": 699,
+            "name": "opencode-formal-799-1",
+            "size_in_bytes": 1234,
+            "expired": False,
+            "digest": "sha256:" + PRODUCER_DIGEST,
+            "workflow_run": {
+                "id": 799,
+                "repository_id": 123,
+                "head_sha": REVISION,
+                "head_branch": "main",
+            },
+        }
+        self.producer_run = {
+            "id": 799,
+            "run_attempt": 1,
+            "event": "workflow_dispatch",
+            "path": ".github/workflows/formal-review-dispatch.yml",
+            "head_sha": REVISION,
+            "head_branch": "main",
+            "repository": {"id": 123, "full_name": "randytarampi/dotfiles"},
+            "actor": dict(OWNER),
+            "triggering_actor": dict(OWNER),
+        }
+
+    def list_artifacts(self, repository):
+        assert repository == "randytarampi/dotfiles"
+        return [dict(self.artifact), {"id": 5, "name": "unrelated"}]
+
+    def get_artifact(self, repository, artifact_id):
+        assert repository == "randytarampi/dotfiles"
+        if artifact_id == 699:
+            return dict(self.producer_artifact)
+        return super().get_artifact(repository, artifact_id)
+
+    def get_workflow_run(self, repository, run_id):
+        if run_id == 799:
+            assert repository == "randytarampi/dotfiles"
+            return dict(self.producer_run)
+        return super().get_workflow_run(repository, run_id)
+
+
+def discover(api=None, **overrides):
+    kwargs = {
+        "repository": "randytarampi/dotfiles",
+        "repository_id": 123,
+        "pr_number": 42,
+        "lane_id": "opencode",
+        "signer_login": SIGNER["login"],
+        "signer_id": SIGNER["id"],
+        "method_id": "native-code-review",
+        "method_revision": 1,
+        "prompt_sha256": PROMPT,
+        "policy_sha": POLICY,
+        "policy_version": "2026-12-28",
+        "owner_login": OWNER["login"],
+        "owner_id": OWNER["id"],
+        "reviews": [review()],
+        "now": NOW,
+    }
+    kwargs.update(overrides)
+    return origin.discover_verified_receipts(api or DiscoveryAPI(), **kwargs)
+
+
+def test_discovery_returns_verified_historical_receipt():
+    verified = discover()
+    assert len(verified) == 1
+    receipt, verification = verified[0]
+    assert receipt == canonical_receipt()
+    assert verification["artifact_id"] == 700
+    assert (
+        verification["workflow_path"] == ".github/workflows/formal-review-publish.yml"
+    )
+
+
+def test_discovery_rejects_tampered_policy_or_expired_artifact():
+    with pytest.raises(origin.ReceiptOriginError, match="attestation"):
+        discover(policy_sha="0" * 40)
+    api = DiscoveryAPI()
+    api.artifact["expired"] = True
+    assert discover(api) == []
+    api = DiscoveryAPI()
+    api.producer_artifact["digest"] = "sha256:" + "0" * 64
+    with pytest.raises(origin.ReceiptOriginError, match="attestation"):
+        discover(api)
