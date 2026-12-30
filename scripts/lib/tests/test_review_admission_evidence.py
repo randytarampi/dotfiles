@@ -100,68 +100,6 @@ def test_attestation_expiry_and_shape_fail_closed():
         attestation.validate_attestation(extra, attestation_expected(), NOW)
 
 
-def technical_ruleset():
-    return {
-        "id": 30713641,
-        "name": "main-technical-integrity",
-        "target": "branch",
-        "enforcement": "active",
-        "bypass_actors": [],
-        "conditions": {"ref_name": {"exclude": [], "include": ["refs/heads/main"]}},
-        "rules": [
-            {"type": "deletion", "parameters": None},
-            {"type": "non_fast_forward", "parameters": None},
-            {
-                "type": "pull_request",
-                "parameters": {
-                    "allowed_merge_methods": ["merge", "squash", "rebase"],
-                    "dismiss_stale_reviews_on_push": True,
-                    "require_code_owner_review": False,
-                    "require_last_push_approval": False,
-                    "required_approving_review_count": 0,
-                    "required_review_thread_resolution": False,
-                },
-            },
-            {
-                "type": "required_status_checks",
-                "parameters": {
-                    "strict_required_status_checks_policy": False,
-                    "required_status_checks": [
-                        {"context": "ci/required", "integration_id": 15368},
-                        {"context": "security/required", "integration_id": 15368},
-                    ],
-                },
-            },
-        ],
-    }
-
-
-def governance_ruleset():
-    return {
-        "id": 30713643,
-        "name": "main-review-governance",
-        "target": "branch",
-        "enforcement": "active",
-        "bypass_actors": [
-            {"actor_id": 592216, "actor_type": "User", "bypass_mode": "pull_request"}
-        ],
-        "conditions": {"ref_name": {"exclude": [], "include": ["refs/heads/main"]}},
-        "rules": [
-            {
-                "type": "pull_request",
-                "parameters": {
-                    "allowed_merge_methods": ["merge", "squash", "rebase"],
-                    "dismiss_stale_reviews_on_push": True,
-                    "require_code_owner_review": False,
-                    "require_last_push_approval": False,
-                    "required_approving_review_count": 1,
-                    "required_review_thread_resolution": False,
-                },
-            }
-        ],
-    }
-
-
 def branch_rules():
     return [
         {
@@ -173,6 +111,8 @@ def branch_rules():
                 "required_approving_review_count": 1,
                 "dismiss_stale_reviews_on_push": True,
                 "allowed_merge_methods": ["merge", "squash", "rebase"],
+                "require_code_owner_review": False,
+                "require_last_push_approval": False,
             },
         },
         {
@@ -205,27 +145,17 @@ def branch_rules():
             "ruleset_source_type": "Repository",
             "ruleset_source": "randytarampi/dotfiles",
             "parameters": {
+                "strict_required_status_checks_policy": False,
                 "required_status_checks": [
                     {"context": "ci/required", "integration_id": 15368},
                     {"context": "security/required", "integration_id": 15368},
-                ]
+                ],
             },
         },
     ]
 
 
 class FakeRulesAPI:
-    def list_rulesets(self, repository):
-        assert repository == "randytarampi/dotfiles"
-        return [
-            {"id": 30713643, "name": "main-review-governance"},
-            {"id": 30713641, "name": "main-technical-integrity"},
-        ]
-
-    def get_ruleset(self, repository, ruleset_id):
-        assert repository == "randytarampi/dotfiles"
-        return governance_ruleset() if ruleset_id == 30713643 else technical_ruleset()
-
     def get_branch_rules(self, repository, branch):
         assert (repository, branch) == ("randytarampi/dotfiles", "main")
         return branch_rules()
@@ -237,6 +167,7 @@ def test_valid_target_rule_readback_hashes_exact_snapshot():
     )
     assert snapshot["technical_ruleset_id"] == 30713641
     assert snapshot["governance_ruleset_id"] == 30713643
+    assert snapshot["bypass_actor_verification"] == "owner-checkpoint"
     assert len(snapshot["readback_sha256"]) == 64
 
 
@@ -244,68 +175,53 @@ def test_valid_target_rule_readback_hashes_exact_snapshot():
     ("mutation", "message"),
     [
         (
-            lambda t, g, b: t.update(
-                {"bypass_actors": [{"actor_type": "Integration"}]}
-            ),
-            "zero bypass",
-        ),
-        (
-            lambda t, g, b: g["bypass_actors"].append({"actor_type": "Integration"}),
-            "bypass actors",
-        ),
-        (
-            lambda t, g, b: g["rules"][0]["parameters"].update(
-                {"required_approving_review_count": 0}
-            ),
+            lambda b: b[0]["parameters"].update({"required_approving_review_count": 0}),
             "one approval",
         ),
         (
-            lambda t, g, b: g["rules"][0]["parameters"].update(
+            lambda b: b[0]["parameters"].update(
                 {"dismiss_stale_reviews_on_push": False}
             ),
-            "stale",
+            "stale dismissal",
         ),
         (
-            lambda t, g, b: t["rules"][3]["parameters"]["required_status_checks"][
-                0
-            ].update({"integration_id": 999}),
+            lambda b: b[4]["parameters"]["required_status_checks"][0].update(
+                {"integration_id": 999}
+            ),
             "integration",
         ),
         (
-            lambda t, g, b: t["rules"][3]["parameters"]["required_status_checks"].pop(),
+            lambda b: b[4]["parameters"]["required_status_checks"].pop(),
             "incomplete",
         ),
-        (lambda t, g, b: t["rules"].pop(0), "missing or duplicates deletion"),
-        (lambda t, g, b: t.update({"enforcement": "disabled"}), "not active"),
+        (lambda b: b.pop(1), "missing or duplicates deletion"),
         (
-            lambda t, g, b: t["conditions"]["ref_name"].update(
-                {"include": ["refs/heads/main", "refs/heads/dev"]}
-            ),
-            "main-only",
+            lambda b: b.pop(3),
+            "technical pull_request",
         ),
-        (lambda t, g, b: b.pop(0), "effective branch rules"),
+        (lambda b: b[0].update({"ruleset_id": 999999}), "required rulesets"),
+        (
+            lambda b: b[0].update({"ruleset_source": "other/repo"}),
+            "trusted repository",
+        ),
+        (
+            lambda b: b[0].update({"ruleset_id": 30713641}),
+            "duplicate effective rule",
+        ),
+        (lambda b: b.pop(0), "governance approval"),
     ],
 )
 def test_rule_readback_weakness_or_bypass_fails_closed(mutation, message):
-    tech = technical_ruleset()
-    gov = governance_ruleset()
     effective = branch_rules()
-    mutation(tech, gov, effective)
+    mutation(effective)
     with pytest.raises(rules.RulesReadbackError, match=message):
-        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
+        rules.verify_rules_readback(effective, "randytarampi/dotfiles")
 
 
-def test_rule_readback_missing_or_duplicate_rulesets_fail_closed():
+def test_rule_readback_missing_branch_rules_fails_closed():
     api = FakeRulesAPI()
-    api.list_rulesets = lambda repository: []
+    api.get_branch_rules = lambda repository, branch: []
     with pytest.raises(rules.RulesReadbackError, match="missing"):
-        rules.read_and_verify_rules(api, "randytarampi/dotfiles", "main")
-    api.list_rulesets = lambda repository: [
-        {"id": 1, "name": "main-review-governance"},
-        {"id": 2, "name": "main-review-governance"},
-        {"id": 3, "name": "main-technical-integrity"},
-    ]
-    with pytest.raises(rules.RulesReadbackError, match="duplicate ruleset"):
         rules.read_and_verify_rules(api, "randytarampi/dotfiles", "main")
 
 
@@ -325,34 +241,3 @@ def test_attestation_expected_context_and_bounded_lifetime_are_strict():
     long_lived["expires_at"] = "2027-01-02T02:55:00Z"
     with pytest.raises(attestation.AttestationError, match="bounded lifetime"):
         attestation.validate_attestation(long_lived, attestation_expected(), NOW)
-
-
-def test_effective_rule_source_must_match_required_rulesets():
-    tech = technical_ruleset()
-    gov = governance_ruleset()
-    effective = branch_rules()
-    effective[0]["ruleset_id"] = 999999
-    with pytest.raises(rules.RulesReadbackError, match="required rulesets"):
-        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
-    effective = branch_rules()
-    effective[0]["ruleset_source"] = "other/repo"
-    with pytest.raises(rules.RulesReadbackError, match="required rulesets"):
-        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
-    effective = branch_rules()
-    effective[0]["ruleset_id"] = 30713641
-    with pytest.raises(rules.RulesReadbackError, match="governance approval"):
-        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
-
-
-def test_missing_technical_pull_request_rule_fails_closed():
-    tech = technical_ruleset()
-    gov = governance_ruleset()
-    effective = [
-        rule
-        for rule in branch_rules()
-        if not (
-            rule.get("type") == "pull_request" and rule.get("ruleset_id") == 30713641
-        )
-    ]
-    with pytest.raises(rules.RulesReadbackError, match="technical pull_request"):
-        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
