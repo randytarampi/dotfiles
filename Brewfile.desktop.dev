@@ -13,6 +13,7 @@ cask "visual-studio-code"
 # --- AI/LLM desktop apps (from Brewfile.desktop.cloud) ---
 cask "antigravity"
 cask "grok-build-app"
+cask "mistral-vibe-app"
 cask "opencode-desktop"
 cask "ollama-app"
 
