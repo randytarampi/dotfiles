@@ -1,14 +1,13 @@
 """Tests for provider_readiness.py — non-networking readiness evaluator."""
 
+import importlib.util
 import os
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(TESTS_DIR, "..", "..", ".."))
 
-import importlib.util
 
 SPEC = importlib.util.spec_from_file_location(
     "provider_readiness",
