@@ -238,19 +238,24 @@ def _read_metadata(path: Path) -> object:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repository", required=True)
-    parser.add_argument("--lane", required=True, choices=LANES)
-    parser.add_argument("--pr-number", required=True, type=int)
-    parser.add_argument("--trusted-ref", required=True)
-    parser.add_argument("--producer-run-id", required=True, type=int)
-    parser.add_argument("--producer-run-attempt", required=True, type=int)
-    parser.add_argument("--artifact-id", required=True, type=int)
-    parser.add_argument("--artifact-digest", required=True)
+    parser.add_argument("--input-file", required=True)
     parser.add_argument("--metadata-dir", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--context-file", required=True)
     args = parser.parse_args(argv)
     try:
+        inputs = _read_metadata(Path(args.input_file))
+        if not isinstance(inputs, dict) or set(inputs) != {
+            "repository",
+            "lane",
+            "pr_number",
+            "trusted_ref",
+            "producer_run_id",
+            "producer_run_attempt",
+            "artifact_id",
+            "artifact_digest",
+        }:
+            raise ArtifactOriginError("producer input context is invalid")
         metadata_dir = Path(args.metadata_dir)
         repo = _read_metadata(metadata_dir / "repo.json")
         run = _read_metadata(metadata_dir / "run.json")
@@ -268,20 +273,18 @@ def main(argv: list[str] | None = None) -> int:
             jobs=jobs,
             artifact=artifact,
             archive=archive,
-            repository=args.repository,
-            trusted_ref=args.trusted_ref,
-            lane=args.lane,
-            pr_number=args.pr_number,
-            producer_run_id=args.producer_run_id,
-            producer_run_attempt=args.producer_run_attempt,
-            artifact_id=args.artifact_id,
-            artifact_digest=args.artifact_digest,
+            repository=inputs["repository"],
+            trusted_ref=inputs["trusted_ref"],
+            lane=inputs["lane"],
+            pr_number=inputs["pr_number"],
+            producer_run_id=inputs["producer_run_id"],
+            producer_run_attempt=inputs["producer_run_attempt"],
+            artifact_id=inputs["artifact_id"],
+            artifact_digest=inputs["artifact_digest"],
             now=datetime.now(timezone.utc),
         )
-        extract_verified_archive(archive, args.lane, Path(args.output_dir))
-        # Context contains only public repository/run/artifact identifiers.
+        extract_verified_archive(archive, inputs["lane"], Path(args.output_dir))
         context_json = json.dumps(context, sort_keys=True, indent=2) + "\n"
-        # codeql[py/clear-text-storage-sensitive-data]
         Path(args.context_file).write_text(context_json, encoding="utf-8")
         print("Verified producer artifact origin and wrote context")
         return 0
