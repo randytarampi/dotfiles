@@ -41,6 +41,7 @@ PROTECTED_PREFIXES = (
     "scripts/lib/review_receipt_origin.py",
     "scripts/lib/review_attestation.py",
     "scripts/lib/review_rules_readback.py",
+    "scripts/lib/review_method_prompt.py",
     "scripts/lib/woofdy_setup.py",
     "scripts/lib/review_publication.py",
     "scripts/lib/review_publisher.py",
