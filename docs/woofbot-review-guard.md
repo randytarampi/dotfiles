@@ -1,6 +1,6 @@
 # Woofbot same-signer blocker guard and recovery
 
-**Status:** the pure ledger/receipt validator (`scripts/lib/woofbot_review_guard.py`) is wired into both publishers. Formal recovery is owner-authorized and receipt-backed; ordinary Woofbot pre-POST guarding and recovery are wired through `scripts/lib/app_review_guard.py`. Independent receipt-origin verification is implemented as a standalone adapter (`scripts/lib/review_receipt_origin.py`) and is not yet wired into live verified-receipt replay. Production registry activation remains off pending Push B and the Woofdy App checkpoint.
+**Status:** the pure ledger/receipt validator (`scripts/lib/woofbot_review_guard.py`) is wired into both publishers. Formal recovery is owner-authorized and receipt-backed; ordinary Woofbot pre-POST guarding and recovery are wired through `scripts/lib/app_review_guard.py`. Independent receipt-origin verification is implemented as a standalone adapter (`scripts/lib/review_receipt_origin.py`) and is not yet wired into live verified-receipt replay. Production registry activation remains off pending Push B and owner activation checkpoint.
 
 ## Contract
 
