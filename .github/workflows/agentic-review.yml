@@ -141,6 +141,32 @@ jobs:
       pr_number: ${{ steps.parse.outputs.pr_number }}
       tokens: ${{ steps.parse.outputs.tokens }}
     steps:
+      - name: Enforce formal owner dispatch identity
+        if: ${{ inputs.formal_review }}
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          EVENT_SENDER_LOGIN: ${{ github.event.sender.login }}
+          EVENT_SENDER_ID: ${{ github.event.sender.id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "${EVENT}" == "workflow_dispatch" ]]
+          [[ "${ACTOR}" == "${OWNER}" && "${TRIGGERING_ACTOR}" == "${OWNER}" ]]
+          if [[ -n "${EVENT_SENDER_LOGIN}" && "${EVENT_SENDER_LOGIN}" != "${OWNER}" ]]; then
+            echo "Formal review original sender is not repository owner" >&2
+            exit 1
+          fi
+          owner_id="$(gh api "/users/${OWNER}" --jq '.id')"
+          [[ "${owner_id}" =~ ^[1-9][0-9]*$ ]]
+          if [[ -n "${EVENT_SENDER_ID}" && "${EVENT_SENDER_ID}" != "${owner_id}" ]]; then
+            echo "Formal review sender numeric identity mismatch" >&2
+            exit 1
+          fi
+          triggering_id="$(gh api "/users/${TRIGGERING_ACTOR}" --jq '.id')"
+          [[ "${triggering_id}" == "${owner_id}" ]]
       - name: Parse review request
         id: parse
         env:
@@ -1127,7 +1153,7 @@ jobs:
 
   formal_publish:
     needs: [parse, opencode, junie, gemini, copilot]
-    if: ${{ always() && inputs.formal_review && needs.parse.result == 'success' && needs.parse.outputs.pr_number != '' && github.actor == github.repository_owner && github.event_name == 'workflow_dispatch' }}
+    if: ${{ always() && inputs.formal_review && needs.parse.result == 'success' && needs.parse.outputs.pr_number != '' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     concurrency:
       group: formal-publish-${{ github.repository }}-${{ needs.parse.outputs.pr_number }}
@@ -1139,12 +1165,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           OWNER: ${{ github.repository_owner }}
           EVENT: ${{ github.event_name }}
           POLICY_REF: ${{ inputs.trusted_ref }}
         run: |
           set -euo pipefail
           [[ "${ACTOR}" == "${OWNER}" ]]
+          [[ "${TRIGGERING_ACTOR}" == "${OWNER}" ]]
           [[ "${EVENT}" == "workflow_dispatch" ]]
           [[ "${POLICY_REF}" =~ ^[0-9a-f]{40}$ ]]
           main_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"

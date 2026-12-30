@@ -45,7 +45,13 @@ def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
     assert job["permissions"] == {"contents": "read"}
     assert job["if"].startswith("${{ always() && inputs.formal_review")
     assert "github.actor == github.repository_owner" in job["if"]
+    assert "github.triggering_actor == github.repository_owner" in job["if"]
     assert "github.event_name == 'workflow_dispatch'" in job["if"]
+    parse = workflow["jobs"]["parse"]
+    assert "Enforce formal owner dispatch identity" in str(parse["steps"])
+    assert "EVENT_SENDER_LOGIN" in str(parse["steps"])
+    assert "triggering_id" in str(parse["steps"])
+    assert "Formal review sender numeric identity mismatch" in str(parse["steps"])
     rendered = yaml.safe_dump(job, sort_keys=True)
     for lane in ("opencode", "junie", "gemini"):
         assert f"--lane {lane}" in rendered
