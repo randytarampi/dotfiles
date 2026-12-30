@@ -152,6 +152,7 @@ def test_actionlint_app_client_id_compatibility_is_scoped():
         ".github/workflows/refresh-model-catalogues.yml",
         ".github/workflows/agentic-review-fix.yml",
         ".github/workflows/agentic-review.yml",
+        ".github/workflows/formal-review-publish.yml",
     }
     known_false_positives = [
         'missing input "app-id" which is required by action '
@@ -171,6 +172,18 @@ def test_actionlint_app_client_id_compatibility_is_scoped():
             workflow = workflow.split("  opencode_publish:\n", 1)[1].split(
                 "\n  junie:\n", 1
             )[0]
+        if path == ".github/workflows/formal-review-publish.yml":
+            assert "client-id: ${{ vars.OPENCODE_GITHUB_CLIENT_ID }}" in workflow
+            assert (
+                "private-key: ${{ secrets.OPENCODE_GITHUB_APP_PRIVATE_KEY }}"
+                in workflow
+            )
+            assert "client-id: ${{ vars.WOOFDY_GITHUB_APP_CLIENT_ID }}" in workflow
+            assert (
+                "private-key: ${{ secrets.WOOFDY_GITHUB_APP_PRIVATE_KEY }}" in workflow
+            )
+            assert "app-id: ${{ vars.GEMINI_GITHUB_APP_ID }}" in workflow
+            continue
         client_variable = (
             "WOOFBOT_GITHUB_APP_CLIENT_ID"
             if path == ".github/workflows/refresh-model-catalogues.yml"
