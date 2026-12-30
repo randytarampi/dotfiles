@@ -54,6 +54,26 @@ def model_result(**overrides):
     return json.dumps(data)
 
 
+def meta_fields(diff_sha256):
+    import hashlib
+
+    lane = next(
+        item for item in pub.load_registry()["lanes"] if item["lane_id"] == "opencode"
+    )
+    return {
+        "head_sha": HEAD,
+        "base_sha": BASE,
+        "diff_sha256": diff_sha256,
+        "policy_sha": "c" * 40,
+        "producer": "opencode",
+        "method_id": lane["method"]["id"],
+        "method_revision": lane["method"]["revision"],
+        "prompt_sha256": hashlib.sha256(
+            (ROOT / "configs" / "review" / "formal-review-prompt.md").read_bytes()
+        ).hexdigest(),
+    }
+
+
 class FakeAPI:
     def __init__(
         self, *, author=None, fail_after_post=False, check_app_id=15368, files=None
@@ -177,18 +197,11 @@ def run_lane(tmp_path, api=None, **overrides):
     import hashlib
 
     api_for_meta = api or FakeAPI()
-    meta.write_text(
-        json.dumps(
-            {
-                "head_sha": HEAD,
-                "base_sha": BASE,
-                "diff_sha256": hashlib.sha256(
-                    api_for_meta.get_diff("r", 1)
-                ).hexdigest(),
-            }
-        ),
-        encoding="utf-8",
+    meta_payload = meta_fields(
+        hashlib.sha256(api_for_meta.get_diff("r", 1)).hexdigest()
     )
+    meta_payload.update(overrides.pop("meta_overrides", {}))
+    meta.write_text(json.dumps(meta_payload), encoding="utf-8")
     receipt_dir = tmp_path / "receipts"
     kwargs = {
         "lane_id": "opencode",
@@ -297,13 +310,7 @@ def test_meta_base_diff_and_completeness_gates_fail_closed(tmp_path):
     artifact.write_text(model_result(), encoding="utf-8")
     head.write_text(HEAD + "\n", encoding="utf-8")
     meta.write_text(
-        json.dumps(
-            {
-                "head_sha": HEAD,
-                "base_sha": BASE,
-                "diff_sha256": "e" * 64,
-            }
-        ),
+        json.dumps(meta_fields("e" * 64)),
         encoding="utf-8",
     )
     with pytest.raises(runner.GitHubAPIError, match="diff digest"):
@@ -370,13 +377,7 @@ def test_plan_mode_persists_intent_without_posting_and_prior_intent_blocks(tmp_p
     artifact.write_text(model_result(), encoding="utf-8")
     head.write_text(HEAD + "\n", encoding="utf-8")
     meta.write_text(
-        json.dumps(
-            {
-                "head_sha": HEAD,
-                "base_sha": BASE,
-                "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
-            }
-        ),
+        json.dumps(meta_fields(hashlib.sha256(api.get_diff("r", 1)).hexdigest())),
         encoding="utf-8",
     )
     receipt_dir = tmp_path / "receipts"
@@ -420,13 +421,7 @@ def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
     artifact.write_text(model_result(), encoding="utf-8")
     head.write_text(HEAD + "\n", encoding="utf-8")
     meta.write_text(
-        json.dumps(
-            {
-                "head_sha": HEAD,
-                "base_sha": BASE,
-                "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
-            }
-        ),
+        json.dumps(meta_fields(hashlib.sha256(api.get_diff("r", 1)).hexdigest())),
         encoding="utf-8",
     )
     receipt_dir = tmp_path / "receipts"
@@ -475,13 +470,7 @@ def test_foreign_intent_marker_author_fails_closed(tmp_path):
     artifact.write_text(model_result(), encoding="utf-8")
     head.write_text(HEAD + "\n", encoding="utf-8")
     meta.write_text(
-        json.dumps(
-            {
-                "head_sha": HEAD,
-                "base_sha": BASE,
-                "diff_sha256": hashlib.sha256(api.get_diff("r", 1)).hexdigest(),
-            }
-        ),
+        json.dumps(meta_fields(hashlib.sha256(api.get_diff("r", 1)).hexdigest())),
         encoding="utf-8",
     )
     receipt_dir = tmp_path / "receipts"
@@ -622,4 +611,21 @@ def test_recovery_without_active_blocker_fails_closed(tmp_path):
     api = FakeAPI()
     with pytest.raises(Exception, match="without an active blocker"):
         run_lane(tmp_path, api, recovery=_recovery(blocker_ids=[77]))
+    assert api.posted == []
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"prompt_sha256": "0" * 64}, "prompt digest does not match"),
+        ({"method_id": "canonical-randy"}, "method does not match"),
+        ({"method_revision": 99}, "method does not match"),
+        ({"policy_sha": "0" * 40}, "policy revision does not match"),
+        ({"producer": "gemini"}, "producer does not match"),
+    ],
+)
+def test_method_policy_prompt_binding_rejects_mismatch(tmp_path, overrides, message):
+    api = FakeAPI()
+    with pytest.raises(runner.GitHubAPIError, match=message):
+        run_lane(tmp_path, api, meta_overrides=overrides)
     assert api.posted == []
