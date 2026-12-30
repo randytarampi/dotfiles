@@ -17,13 +17,15 @@ pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="jq required"
 
 
 def _script():
-    text = WORKFLOW.read_text(encoding="utf-8")
-    section = text.split("      - name: Parse review request\n", 1)[1]
-    return textwrap.dedent(
-        section.split("        run: |\n", 1)[1].split(
-            "\n  # Native OpenCode GitHub integration:", 1
-        )[0]
+    import yaml
+
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    step = next(
+        item
+        for item in workflow["jobs"]["parse"]["steps"]
+        if item.get("name") == "Parse review request"
     )
+    return textwrap.dedent(step["run"])
 
 
 def _label_event(label="review-junie"):
