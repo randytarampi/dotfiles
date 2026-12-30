@@ -44,9 +44,11 @@ TRIGGER_KEYS = frozenset({"labels", "mentions"})
 CAPABILITY_KEYS = frozenset(
     {"formal_approval", "formal_request_changes", "early_code_approval"}
 )
-CREDENTIAL_KEYS = frozenset(
-    {"token_action", "client_id_var", "app_id_var", "private_key_secret"}
+CREDENTIAL_REQUIRED_KEYS = frozenset(
+    {"token_action", "client_id_var", "private_key_secret"}
 )
+CREDENTIAL_OPTIONAL_KEYS = frozenset({"app_id_var"})
+CREDENTIAL_KEYS = CREDENTIAL_REQUIRED_KEYS | CREDENTIAL_OPTIONAL_KEYS
 CONTEXT_REQUIRED_KEYS = frozenset(
     {
         "repository",
@@ -166,10 +168,15 @@ def _validate_lane(lane: object) -> dict:
     if mode != "formal" and any(capabilities.values()):
         raise PublicationError("non-formal lane cannot enable formal capabilities")
     credentials = lane.get("credentials")
-    if not isinstance(credentials, dict) or set(credentials) != CREDENTIAL_KEYS:
+    if (
+        not isinstance(credentials, dict)
+        or not CREDENTIAL_REQUIRED_KEYS <= set(credentials) <= CREDENTIAL_KEYS
+    ):
         raise PublicationError("lane credentials have missing or unknown fields")
     _text(credentials.get("token_action"), "token action", limit=120)
-    for key in ("client_id_var", "app_id_var", "private_key_secret"):
+    for key in sorted(set(credentials)):
+        if key == "token_action":
+            continue
         value = _text(credentials.get(key), "credential reference", limit=120)
         if not ENV_RE.fullmatch(value):
             raise PublicationError("credential reference must be an env-style name")

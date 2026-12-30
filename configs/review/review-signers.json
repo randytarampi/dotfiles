@@ -132,6 +132,48 @@
         "app_id_var": "GEMINI_GITHUB_APP_ID",
         "private_key_secret": "GEMINI_GITHUB_APP_PRIVATE_KEY"
       }
+    },
+    {
+      "lane_id": "woofdy",
+      "method": {
+        "id": "randy-review",
+        "revision": 1,
+        "kind": "canonical"
+      },
+      "role": "independent",
+      "app": {
+        "slug": "woofdy-randytarampi-ca",
+        "app_id": 6465733,
+        "client_id": "Iv23liqAKkjboy6V2sop",
+        "bot_login": "woofdy-randytarampi-ca[bot]",
+        "bot_id": 375585827
+      },
+      "triggers": {
+        "labels": [
+          "review-woofdy"
+        ],
+        "mentions": [
+          "@woofdy",
+          "/woofdy"
+        ]
+      },
+      "allowed_events": [
+        "COMMENT",
+        "APPROVE",
+        "REQUEST_CHANGES"
+      ],
+      "capabilities": {
+        "formal_approval": false,
+        "formal_request_changes": false,
+        "early_code_approval": false
+      },
+      "mode": "off",
+      "qualified": false,
+      "credentials": {
+        "token_action": "actions/create-github-app-token@v3",
+        "client_id_var": "WOOFDY_GITHUB_APP_CLIENT_ID",
+        "private_key_secret": "WOOFDY_GITHUB_APP_PRIVATE_KEY"
+      }
     }
   ]
 }
