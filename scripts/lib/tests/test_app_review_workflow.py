@@ -40,6 +40,7 @@ def test_dispatch_only_owner_gate_and_environment():
         assert condition in gate
     assert workflow["permissions"] == {"contents": "read"}
     assert job["permissions"] == {
+        "actions": "read",
         "contents": "read",
         "pull-requests": "read",
     }
@@ -105,7 +106,7 @@ def test_default_token_cannot_write_or_mint_identity():
     assert job["permissions"]["contents"] == "read"
     assert job["permissions"]["pull-requests"] == "read"
     assert "id-token" not in job["permissions"]
-    assert "actions" not in job["permissions"]
+    assert job["permissions"]["actions"] == "read"
 
 
 def test_workflow_has_bounded_execution():

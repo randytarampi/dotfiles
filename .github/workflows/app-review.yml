@@ -104,6 +104,7 @@ jobs:
       github.triggering_actor == github.repository_owner &&
       github.actor == github.repository_owner
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -287,6 +288,7 @@ jobs:
           RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
           RECOVERY_REASON: ${{ inputs.recovery_reason }}
           RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          ACTIONS_READ_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews?per_page=100" > reviews-pages.json
@@ -298,6 +300,9 @@ jobs:
           sys.path.insert(0, "scripts/lib")
           import app_review_guard as app_guard
           import woofbot_review_guard as guard
+          from datetime import datetime, timezone
+          from formal_review_runner import GitHubClient
+          import review_receipt_origin
 
           payload = json.loads(Path("review-payload.json").read_text(encoding="utf-8"))
           raw_reviews = Path("reviews-pages.json").read_text(encoding="utf-8")
@@ -318,6 +323,23 @@ jobs:
               os.environ.get("RECOVERY_REASON", ""),
               os.environ.get("RECOVERY_EVIDENCE_SHA256", ""),
           )
+          verified_receipts = []
+          actions_token = os.environ.get("ACTIONS_READ_TOKEN", "")
+          if actions_token:
+              try:
+                  verified_receipts = (
+                      review_receipt_origin.discover_ordinary_verified_receipts(
+                          GitHubClient(actions_token),
+                          repository=os.environ["GITHUB_REPOSITORY"],
+                          pr_number=int(os.environ["PR_NUMBER"]),
+                          signer_login=login,
+                          signer_id=numeric,
+                          reviews=reviews,
+                          now=datetime.now(timezone.utc),
+                      )
+                  )
+              except review_receipt_origin.ReceiptOriginError as exc:
+                  raise SystemExit(f"ordinary receipt discovery refused: {exc}") from exc
           try:
               count = app_guard.evaluate_payload(
                   payload,
@@ -325,6 +347,7 @@ jobs:
                   expected_login=login,
                   expected_id=numeric,
                   reconciliation=reconciliation,
+                  verified_receipts=verified_receipts,
               )
           except (app_guard.AppReviewGuardError, guard.ReviewGuardError) as exc:
               raise SystemExit(f"Woofbot review guard refused: {exc}") from exc
@@ -412,6 +435,12 @@ jobs:
           set -euo pipefail
           review="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews/${REVIEW_ID}")"
           printf '%s\n' "$review" > woofbot-recovery-review.json
+          repo_json="$(gh api "repos/${GITHUB_REPOSITORY}")"
+          REPOSITORY_ID="$(jq -r '.id' <<< "$repo_json")"
+          OWNER_LOGIN="$(jq -r '.owner.login' <<< "$repo_json")"
+          OWNER_ID="$(jq -r '.owner.id' <<< "$repo_json")"
+          DIFF_SHA256="$(sha256sum pr.diff | cut -d' ' -f1)"
+          export REPOSITORY_ID OWNER_LOGIN OWNER_ID DIFF_SHA256
           python3 - <<'PY'
           import hashlib
           import json
@@ -458,13 +487,33 @@ jobs:
           Path("woofbot-recovery-receipt.json").write_text(
               json.dumps(receipt, sort_keys=True, indent=2) + "\n", encoding="utf-8"
           )
+          attestation = {
+              "schema_version": 1,
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "repository_id": int(os.environ["REPOSITORY_ID"]),
+              "pr_number": int(os.environ["PR_NUMBER"]),
+              "head_sha": os.environ["HEAD_SHA"],
+              "base_sha": os.environ["BASE_SHA"],
+              "diff_sha256": os.environ["DIFF_SHA256"],
+              "owner_login": os.environ["OWNER_LOGIN"],
+              "owner_id": int(os.environ["OWNER_ID"]),
+              "signer_login": "woofbot-randytarampi-ca[bot]",
+              "signer_id": 353209076,
+              "issued_at": issued,
+              "expires_at": expires,
+          }
+          Path("woofbot-recovery-attestation.json").write_text(
+              json.dumps(attestation, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+          )
           PY
       - name: Upload Woofbot recovery receipt
         if: ${{ always() && inputs.event == 'APPROVE' && (inputs.recovery_blocker_ids != '' || inputs.recovery_reason != '' || inputs.recovery_evidence_sha256 != '') }}
         uses: actions/upload-artifact@v7
         with:
-          name: woofbot-recovery-receipt-${{ github.run_id }}
-          path: woofbot-recovery-receipt.json
+          name: woofbot-recovery-receipt-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-woofbot
+          path: |
+            woofbot-recovery-receipt.json
+            woofbot-recovery-attestation.json
           if-no-files-found: error
           retention-days: 14
       - name: Summarize

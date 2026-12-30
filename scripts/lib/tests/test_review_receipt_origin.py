@@ -409,3 +409,108 @@ def test_discovery_rejects_tampered_policy_or_expired_artifact():
     api.producer_artifact["digest"] = "sha256:" + "0" * 64
     with pytest.raises(origin.ReceiptOriginError, match="attestation"):
         discover(api)
+
+
+class OrdinaryDiscoveryAPI(FakeAPI):
+    def __init__(self):
+        archive = make_archive(
+            [
+                (
+                    "woofbot-recovery-attestation.json",
+                    json.dumps(
+                        {
+                            "schema_version": 1,
+                            "repository": "randytarampi/dotfiles",
+                            "repository_id": 123,
+                            "pr_number": 42,
+                            "head_sha": HEAD,
+                            "base_sha": BASE,
+                            "diff_sha256": DIFF,
+                            "owner_login": OWNER["login"],
+                            "owner_id": OWNER["id"],
+                            "signer_login": "woofbot-randytarampi-ca[bot]",
+                            "signer_id": 353209076,
+                            "issued_at": "2026-12-30T02:00:00Z",
+                            "expires_at": "2026-12-31T02:00:00Z",
+                        }
+                    ),
+                ),
+                (
+                    "woofbot-recovery-receipt.json",
+                    json.dumps(canonical_receipt()),
+                ),
+            ]
+        )
+        super().__init__(archive)
+        self.artifact.update(
+            {
+                "name": "woofbot-recovery-receipt-900-1-42-woofbot",
+                "workflow_run": {
+                    "id": 800,
+                    "repository_id": 123,
+                    "head_sha": REVISION,
+                    "head_branch": "main",
+                },
+            }
+        )
+        self.run.update(
+            {
+                "path": ".github/workflows/app-review.yml",
+                "actor": dict(OWNER),
+                "triggering_actor": dict(OWNER),
+            }
+        )
+        self.jobs = [
+            {
+                "name": "Submit Woofbot review",
+                "conclusion": "success",
+                "run_id": 800,
+                "run_attempt": 1,
+            }
+        ]
+
+    def get_repo(self, repository):
+        assert repository == "randytarampi/dotfiles"
+        return {"id": 123, "owner": dict(OWNER), "default_branch": "main"}
+
+    def list_artifacts(self, repository):
+        assert repository == "randytarampi/dotfiles"
+        return [dict(self.artifact)]
+
+
+def test_ordinary_discovery_returns_verified_recovery_receipt():
+    api = OrdinaryDiscoveryAPI()
+    ordinary_review = review()
+    ordinary_review["user"] = {
+        "login": "woofbot-randytarampi-ca[bot]",
+        "id": 353209076,
+    }
+    verified = origin.discover_ordinary_verified_receipts(
+        api,
+        repository="randytarampi/dotfiles",
+        pr_number=42,
+        signer_login="woofbot-randytarampi-ca[bot]",
+        signer_id=353209076,
+        reviews=[ordinary_review],
+        now=NOW,
+    )
+    assert len(verified) == 1
+    receipt, verification = verified[0]
+    assert receipt == canonical_receipt()
+    assert verification["artifact_id"] == 700
+    assert verification["workflow_path"] == ".github/workflows/app-review.yml"
+
+    tampered = OrdinaryDiscoveryAPI()
+    tampered.artifact["expired"] = True
+    assert (
+        origin.discover_ordinary_verified_receipts(
+            tampered,
+            repository="randytarampi/dotfiles",
+            pr_number=42,
+            signer_login="woofbot-randytarampi-ca[bot]",
+            signer_id=353209076,
+            reviews=[ordinary_review],
+            now=NOW,
+        )
+        == []
+    )
