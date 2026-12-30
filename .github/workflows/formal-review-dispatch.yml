@@ -1,12 +1,13 @@
-# Owner-dispatched trusted entry point for formal typed Review Envelope mode.
-# Default formal lane registry mode remains off/unqualified until Push 2 proof.
+# Owner-dispatched read-only formal analysis dispatch.
+# Produces immutable typed review artifacts only; publication is a separate
+# owner-dispatched trusted workflow after inspecting the exact artifact.
 name: Formal review dispatch
 
 on:
   workflow_dispatch:
     inputs:
       pr_number:
-        description: "Pull request number to review"
+        description: "Pull request number to analyze"
         required: true
         type: string
       agents:
@@ -18,31 +19,6 @@ on:
         description: "Exact immutable dotfiles commit containing trusted formal policy code"
         required: true
         type: string
-      completeness_adjudicated:
-        description: "Explicit owner completeness adjudication for this formal fixture campaign"
-        required: false
-        type: boolean
-        default: false
-      recovery_blocker_ids:
-        description: "Owner recovery: comma-separated complete active same-signer blocker review IDs"
-        required: false
-        type: string
-        default: ""
-      recovery_reason:
-        description: "Owner recovery: specific reason for authoritative blocker reconciliation"
-        required: false
-        type: string
-        default: ""
-      recovery_evidence_sha256:
-        description: "Owner recovery: SHA-256 digest of the owner evidence for reconciliation"
-        required: false
-        type: string
-        default: ""
-      recovery_artifact_sha256:
-        description: "Owner recovery: SHA-256 digest of the exact reviewed formal artifact"
-        required: false
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -56,27 +32,12 @@ jobs:
       agents: ${{ inputs.agents }}
       trusted_ref: ${{ inputs.trusted_ref }}
       formal_review: true
-      formal_completeness_adjudicated: ${{ inputs.completeness_adjudicated }}
-      recovery_blocker_ids: ${{ inputs.recovery_blocker_ids }}
-      recovery_reason: ${{ inputs.recovery_reason }}
-      recovery_evidence_sha256: ${{ inputs.recovery_evidence_sha256 }}
-      recovery_artifact_sha256: ${{ inputs.recovery_artifact_sha256 }}
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-      OPENCODE_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OPENCODE_GITHUB_APP_PRIVATE_KEY }}
       JUNIE_API_KEY: ${{ secrets.JUNIE_API_KEY }}
-      JUNIE_GITHUB_APP_PRIVATE_KEY: ${{ secrets.JUNIE_GITHUB_APP_PRIVATE_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      GEMINI_GITHUB_APP_PRIVATE_KEY: ${{ secrets.GEMINI_GITHUB_APP_PRIVATE_KEY }}
-      WOOFDY_GITHUB_APP_PRIVATE_KEY: ${{ secrets.WOOFDY_GITHUB_APP_PRIVATE_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
-      JUNIE_APP_ID: ${{ secrets.JUNIE_APP_ID }}
-      JUNIE_APP_PRIVATE_KEY: ${{ secrets.JUNIE_APP_PRIVATE_KEY }}
-      GEMINI_APP_ID: ${{ secrets.GEMINI_APP_ID }}
-      GEMINI_APP_PRIVATE_KEY: ${{ secrets.GEMINI_APP_PRIVATE_KEY }}
-      APP_ID: ${{ secrets.APP_ID }}
-      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

@@ -23,7 +23,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
+import review_attestation
 import review_publication as publication
+import review_rules_readback
 import woofbot_review_guard as guard
 import review_publisher as publisher
 from review_envelope import REQUIRED_CHECKS
@@ -223,6 +225,17 @@ class GitHubClient:
             wrapper="check_runs",
         )
 
+    def list_rulesets(self, repository: str) -> list[dict]:
+        return self._json("GET", f"/repos/{repository}/rulesets?per_page=100")
+
+    def get_ruleset(self, repository: str, ruleset_id: int) -> dict:
+        return self._json("GET", f"/repos/{repository}/rulesets/{ruleset_id}")
+
+    def get_branch_rules(self, repository: str, branch: str) -> list[dict]:
+        return self._paginated(
+            f"/repos/{repository}/rules/branches/{quote(branch, safe='')}?per_page=100"
+        )
+
     def get_diff(self, repository: str, pr_number: int) -> bytes:
         status, _headers, raw = self._request(
             "GET",
@@ -377,7 +390,7 @@ def publish_lane(
     policy_sha: str,
     observed_slug: str,
     trigger_authorized: bool,
-    completeness_adjudicated: bool,
+    producer_context: dict,
     receipt_dir: Path,
     api: Any,
     now: datetime,
@@ -479,6 +492,13 @@ def publish_lane(
     base_ref = (pull.get("base") or {}).get("ref")
     if base_ref != repo.get("default_branch"):
         raise GitHubAPIError("PR base is not the repository default branch")
+    try:
+        rules_snapshot = review_rules_readback.read_and_verify_rules(
+            api, repository, base_ref
+        )
+    except review_rules_readback.RulesReadbackError as exc:
+        raise GitHubAPIError("target rule readback failed: " + str(exc)) from exc
+    rules_sha256 = rules_snapshot["readback_sha256"]
     head = pull.get("head") or {}
     base = pull.get("base") or {}
     head_sha = head.get("sha")
@@ -521,6 +541,88 @@ def publish_lane(
     if diff_sha256 != meta["diff_sha256"]:
         raise GitHubAPIError("artifact diff digest does not match live PR diff")
     artifact_sha256 = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+    producer_required = {
+        "repository",
+        "repository_id",
+        "pr_number",
+        "lane_id",
+        "policy_sha",
+        "producer_run_id",
+        "producer_run_attempt",
+        "artifact_id",
+        "artifact_digest",
+        "owner_login",
+        "owner_id",
+        "attestation_issued_at",
+        "attestation_expires_at",
+    }
+    if (
+        not isinstance(producer_context, dict)
+        or set(producer_context) != producer_required
+    ):
+        raise GitHubAPIError("producer context has missing or unknown fields")
+    if (
+        producer_context["repository"] != repository
+        or producer_context["pr_number"] != pr_number
+        or producer_context["lane_id"] != lane_id
+        or producer_context["policy_sha"] != policy_sha
+        or producer_context["artifact_digest"] != artifact_sha256
+    ):
+        raise GitHubAPIError(
+            "producer context does not match trusted publication state"
+        )
+    if (
+        type(producer_context["repository_id"]) is not int
+        or producer_context["repository_id"] <= 0
+    ):
+        raise GitHubAPIError("producer repository ID is invalid")
+    for key in ("producer_run_id", "producer_run_attempt", "artifact_id", "owner_id"):
+        if type(producer_context[key]) is not int or producer_context[key] <= 0:
+            raise GitHubAPIError("producer " + key + " is invalid")
+    owner_owner = repo.get("owner") or {}
+    if repo.get("id") != producer_context["repository_id"]:
+        raise GitHubAPIError("producer repository ID mismatch")
+    if (
+        owner_owner.get("login") != producer_context["owner_login"]
+        or owner_owner.get("id") != producer_context["owner_id"]
+    ):
+        raise GitHubAPIError("producer owner identity mismatch")
+    owner_readback = api.get_user(producer_context["owner_login"])
+    if (
+        not isinstance(owner_readback, dict)
+        or owner_readback.get("login") != producer_context["owner_login"]
+        or owner_readback.get("id") != producer_context["owner_id"]
+    ):
+        raise GitHubAPIError("producer owner API identity mismatch")
+    attestation_expected = {
+        "repository": repository,
+        "repository_id": producer_context["repository_id"],
+        "pr_number": pr_number,
+        "head_sha": head_sha,
+        "base_sha": base_sha,
+        "diff_sha256": diff_sha256,
+        "artifact_sha256": artifact_sha256,
+        "policy_sha": policy_sha,
+        "method_id": lane["method"]["id"],
+        "method_revision": lane["method"]["revision"],
+        "prompt_sha256": hashlib.sha256(prompt_bytes).hexdigest(),
+        "producer_run_id": producer_context["producer_run_id"],
+        "producer_run_attempt": producer_context["producer_run_attempt"],
+        "owner_login": producer_context["owner_login"],
+        "owner_id": producer_context["owner_id"],
+    }
+    attestation = {
+        "schema_version": 1,
+        **attestation_expected,
+        "issued_at": producer_context["attestation_issued_at"],
+        "expires_at": producer_context["attestation_expires_at"],
+    }
+    try:
+        validated_attestation = review_attestation.validate_attestation(
+            attestation, attestation_expected, now
+        )
+    except review_attestation.AttestationError as exc:
+        raise GitHubAPIError("producer attestation failed: " + str(exc)) from exc
     recovery_authorization = None
     owner_reconciliation = None
     if recovery is not None:
@@ -566,8 +668,7 @@ def publish_lane(
     complete_inventory = True
     review_scope_complete = bool(complete_inventory and coverage_complete)
     completeness = bool(
-        completeness_adjudicated
-        and complete_inventory
+        complete_inventory
         and not decision_limits
         and ci_enforced
         and all(value == "success" for value in checks.values())
@@ -595,12 +696,21 @@ def publish_lane(
         "independent_completeness_verified": completeness,
     }
     state_signature = (
+        pull.get("state"),
+        bool(pull.get("draft")),
+        base_ref,
+        ((pull.get("base") or {}).get("repo") or {}).get("full_name"),
+        ((pull.get("head") or {}).get("ref")),
+        ((pull.get("head") or {}).get("repo") or {}).get("full_name"),
         head_sha,
         base_sha,
+        author.get("login"),
+        author.get("id"),
         diff_sha256,
         tuple(sorted(paths)),
         tuple(sorted(checks.items())),
         ci_enforced,
+        rules_sha256,
         json.dumps(reviews, sort_keys=True, separators=(",", ":")),
     )
     plan = publisher.plan_publication(
@@ -615,6 +725,11 @@ def publish_lane(
         history_complete=True,
         now=now,
         owner_reconciliation=owner_reconciliation,
+    )
+    receipt_dir.mkdir(parents=True, exist_ok=True)
+    (receipt_dir / (lane_id + "-attestation.json")).write_text(
+        json.dumps(validated_attestation, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
     )
     if mode not in ("plan", "publish"):
         raise GitHubAPIError("invalid publisher mode")
@@ -636,6 +751,7 @@ def publish_lane(
         "base_sha": base_sha,
         "action": plan["action"],
         "idempotency_key": plan["idempotency_key"],
+        "rules_readback_sha256": rules_sha256,
         "recovery_sha256": (
             hashlib.sha256(
                 json.dumps(
@@ -760,6 +876,14 @@ def publish_lane(
     fresh_files = api.get_files(repository, pr_number)
     fresh_diff = api.get_diff(repository, pr_number)
     fresh_checks, fresh_enforced = _check_map(api.get_check_runs(repository, head_sha))
+    try:
+        fresh_rules = review_rules_readback.read_and_verify_rules(
+            api, repository, base_ref
+        )
+    except review_rules_readback.RulesReadbackError as exc:
+        raise GitHubAPIError(
+            "pre-POST target rule readback failed: " + str(exc)
+        ) from exc
     fresh_paths = []
     for item in fresh_files:
         if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
@@ -767,13 +891,23 @@ def publish_lane(
         fresh_paths.append(item["filename"])
         if isinstance(item.get("previous_filename"), str):
             fresh_paths.append(item["previous_filename"])
+    fresh_author = fresh_pull_check.get("user") or {}
     fresh_signature = (
+        fresh_pull_check.get("state"),
+        bool(fresh_pull_check.get("draft")),
+        ((fresh_pull_check.get("base") or {}).get("ref")),
+        ((fresh_pull_check.get("base") or {}).get("repo") or {}).get("full_name"),
+        ((fresh_pull_check.get("head") or {}).get("ref")),
+        ((fresh_pull_check.get("head") or {}).get("repo") or {}).get("full_name"),
         (fresh_pull_check.get("head") or {}).get("sha"),
         (fresh_pull_check.get("base") or {}).get("sha"),
+        fresh_author.get("login"),
+        fresh_author.get("id"),
         hashlib.sha256(fresh_diff).hexdigest(),
         tuple(sorted(fresh_paths)),
         tuple(sorted(fresh_checks.items())),
         fresh_enforced,
+        fresh_rules["readback_sha256"],
         json.dumps(fresh_reviews_check, sort_keys=True, separators=(",", ":")),
     )
     if fresh_signature != state_signature:
@@ -878,7 +1012,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--policy-sha", required=True)
     parser.add_argument("--observed-slug", required=True)
     parser.add_argument("--trigger-authorized", action="store_true")
-    parser.add_argument("--completeness-adjudicated", action="store_true")
+    parser.add_argument("--producer-context-file", required=True)
     parser.add_argument("--receipt-dir", required=True)
     parser.add_argument("--mode", choices=("plan", "publish"), default="publish")
     parser.add_argument("--intent-file")
@@ -929,7 +1063,9 @@ def main(argv: list[str] | None = None) -> int:
         policy_sha=args.policy_sha,
         observed_slug=args.observed_slug,
         trigger_authorized=args.trigger_authorized,
-        completeness_adjudicated=args.completeness_adjudicated,
+        producer_context=json.loads(
+            Path(args.producer_context_file).read_text(encoding="utf-8")
+        ),
         receipt_dir=Path(args.receipt_dir),
         api=GitHubClient(token),
         now=datetime.now(timezone.utc),

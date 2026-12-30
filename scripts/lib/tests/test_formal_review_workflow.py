@@ -7,6 +7,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW_PATH = ROOT / ".github" / "workflows" / "agentic-review.yml"
 DISPATCH_PATH = ROOT / ".github" / "workflows" / "formal-review-dispatch.yml"
+PUBLISH_PATH = ROOT / ".github" / "workflows" / "formal-review-publish.yml"
 
 
 def load(path=WORKFLOW_PATH):
@@ -37,82 +38,81 @@ def test_formal_mode_defaults_off_and_is_separate_from_comment_lane():
         ) or "gemini-formal.json" in str(jobs[agent]["steps"])
 
 
-def test_formal_publish_job_is_serialized_read_only_and_invokes_runner():
-    workflow = load()
-    job = workflow["jobs"]["formal_publish"]
+def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
+    publish = load(PUBLISH_PATH)
+    job = publish["jobs"]["formal_publish"]
     assert job["concurrency"]["cancel-in-progress"] is False
     assert "formal-publish-" in job["concurrency"]["group"]
-    assert job["permissions"] == {"contents": "read"}
-    assert job["if"].startswith("${{ always() && inputs.formal_review")
-    assert "github.actor == github.repository_owner" in job["if"]
-    assert "github.triggering_actor == github.repository_owner" in job["if"]
-    assert "github.event_name == 'workflow_dispatch'" in job["if"]
-    parse = workflow["jobs"]["parse"]
-    assert "Enforce formal owner dispatch identity" in str(parse["steps"])
-    assert "EVENT_SENDER_LOGIN" in str(parse["steps"])
-    assert "triggering_id" in str(parse["steps"])
-    assert "Formal review sender numeric identity mismatch" in str(parse["steps"])
-    rendered = yaml.safe_dump(job, sort_keys=True)
-    for lane in ("opencode", "junie", "gemini", "woofdy"):
-        assert f"--lane {lane}" in rendered
-        assert f"formal-reviews/{lane}-formal.json" in rendered
-    assert "WOOFDY_GITHUB_APP_PRIVATE_KEY" in rendered
-    assert "vars.WOOFDY_GITHUB_APP_CLIENT_ID" in rendered
-    assert "woofdy" in str(workflow["jobs"]["formal_publish"]["needs"])
-    assert "--trigger-authorized" in rendered
-    assert "--artifact-meta" in rendered
+    assert publish["permissions"] == {"actions": "read", "contents": "read"}
+    inputs = triggers(publish)["workflow_dispatch"]["inputs"]
+    for key in (
+        "pr_number",
+        "lane",
+        "trusted_ref",
+        "producer_run_id",
+        "producer_run_attempt",
+        "artifact_id",
+        "artifact_digest",
+        "recovery_blocker_ids",
+        "recovery_reason",
+        "recovery_evidence_sha256",
+    ):
+        assert key in inputs
+    rendered = yaml.safe_dump(publish, sort_keys=True)
+    raw = PUBLISH_PATH.read_text(encoding="utf-8")
+    assert "formal_review_artifact_origin.py" in raw
+    assert "--producer-context-file" in rendered
+    assert "--artifact-digest" in rendered
     assert "--mode plan" in rendered
     assert "--mode publish" in rendered
-    assert "--intent-file" in rendered
-    assert "formal-intent" in rendered
-    assert "--completeness-adjudicated" in rendered
+    assert "--completeness-adjudicated" not in rendered
     assert "--recovery-owner-login" in rendered
     assert "--recovery-blocker-ids" in rendered
     assert "--recovery-reason" in rendered
     assert "--recovery-evidence-sha256" in rendered
     assert "--recovery-artifact-sha256" in rendered
     assert "Verify owner dispatch and trusted reference" in rendered
-    assert "sandbox/formal-qualification" in rendered
+    assert "sandbox/formal-qualification" not in rendered
     assert "formal-receipts" in rendered
     assert "permission-pull-requests: write" in rendered
     assert "permission-contents: read" in rendered
     assert "permission-checks: read" in rendered
     assert "OPENCODE_GITHUB_APP_PRIVATE_KEY" in rendered
-    assert "JUNIE_GITHUB_APP_PRIVATE_KEY" in rendered
     assert "GEMINI_GITHUB_APP_PRIVATE_KEY" in rendered
-    assert "formal_completeness_adjudicated" in str(
-        triggers(load())["workflow_call"]["inputs"]
+    assert "WOOFDY_GITHUB_APP_PRIVATE_KEY" in rendered
+    assert "vars.WOOFDY_GITHUB_APP_CLIENT_ID" in rendered
+    assert (
+        "name: formal-intent-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}"
+        in raw
     )
+    # Agentic reusable workflow no longer contains a publisher or completeness bypass.
+    reusable = load()
+    assert "formal_publish" not in reusable["jobs"]
+    assert "formal_completeness_adjudicated" not in str(triggers(reusable))
+    parse = reusable["jobs"]["parse"]
+    assert "Enforce formal owner dispatch identity" in str(parse["steps"])
+    assert "EVENT_SENDER_LOGIN" in str(parse["steps"])
+    assert "triggering_id" in str(parse["steps"])
+    assert "Formal review sender numeric identity mismatch" in str(parse["steps"])
 
 
-def test_dispatch_entry_point_only_triggers_formal_reusable_workflow():
+def test_dispatch_entry_point_is_analyze_only_and_separate_workflows_exist():
     dispatch = load(DISPATCH_PATH)
     assert list(triggers(dispatch)) == ["workflow_dispatch"]
+    inputs = triggers(dispatch)["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"pr_number", "agents", "trusted_ref"}
     job = dispatch["jobs"]["formal_review"]
     assert (
         job["uses"] == "randytarampi/dotfiles/.github/workflows/agentic-review.yml@main"
     )
     assert job["with"]["formal_review"] is True
-    assert "pr_number" in job["with"]
-    assert "trusted_ref" in job["with"]
-    assert "OPENCODE_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
-    assert "JUNIE_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
-    assert "GEMINI_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
-    assert "WOOFDY_GITHUB_APP_PRIVATE_KEY" in str(job["secrets"])
-    assert "completeness_adjudicated" in str(
-        triggers(dispatch)["workflow_dispatch"]["inputs"]
-    )
-    assert "formal_completeness_adjudicated" in str(job["with"])
-    for key in (
-        "recovery_blocker_ids",
-        "recovery_reason",
-        "recovery_evidence_sha256",
-        "recovery_artifact_sha256",
-    ):
-        assert key in triggers(dispatch)["workflow_dispatch"]["inputs"]
-        assert key in job["with"]
-        assert key in triggers(load())["workflow_call"]["inputs"]
+    assert "completeness_adjudicated" not in inputs
+    assert "recovery_blocker_ids" not in inputs
+    assert "OPENCODE_GITHUB_APP_PRIVATE_KEY" not in str(job["secrets"])
+    assert "WOOFDY_GITHUB_APP_PRIVATE_KEY" not in str(job["secrets"])
+    assert "OPENCODE_API_KEY" in str(job["secrets"])
     assert list(triggers(load(WORKFLOW_PATH))) == ["workflow_call"]
+    assert list(triggers(load(PUBLISH_PATH))) == ["workflow_dispatch"]
 
 
 def test_formal_prompt_requires_empty_comments_until_anchors_qualified():

@@ -74,6 +74,94 @@ def meta_fields(diff_sha256):
     }
 
 
+def _ruleset_fixture():
+    technical = {
+        "id": 30713641,
+        "name": "main-technical-integrity",
+        "target": "branch",
+        "enforcement": "active",
+        "bypass_actors": [],
+        "conditions": {"ref_name": {"exclude": [], "include": ["refs/heads/main"]}},
+        "rules": [
+            {"type": "deletion", "parameters": None},
+            {"type": "non_fast_forward", "parameters": None},
+            {
+                "type": "pull_request",
+                "parameters": {
+                    "allowed_merge_methods": ["merge", "squash", "rebase"],
+                    "dismiss_stale_reviews_on_push": True,
+                    "require_code_owner_review": False,
+                    "require_last_push_approval": False,
+                    "required_approving_review_count": 0,
+                    "required_review_thread_resolution": False,
+                },
+            },
+            {
+                "type": "required_status_checks",
+                "parameters": {
+                    "strict_required_status_checks_policy": False,
+                    "required_status_checks": [
+                        {"context": "ci/required", "integration_id": 15368},
+                        {"context": "security/required", "integration_id": 15368},
+                    ],
+                },
+            },
+        ],
+    }
+    governance = {
+        "id": 30713643,
+        "name": "main-review-governance",
+        "target": "branch",
+        "enforcement": "active",
+        "bypass_actors": [
+            {"actor_id": 592216, "actor_type": "User", "bypass_mode": "pull_request"}
+        ],
+        "conditions": {"ref_name": {"exclude": [], "include": ["refs/heads/main"]}},
+        "rules": [
+            {
+                "type": "pull_request",
+                "parameters": {
+                    "allowed_merge_methods": ["merge", "squash", "rebase"],
+                    "dismiss_stale_reviews_on_push": True,
+                    "require_code_owner_review": False,
+                    "require_last_push_approval": False,
+                    "required_approving_review_count": 1,
+                    "required_review_thread_resolution": False,
+                },
+            }
+        ],
+    }
+    branch = [
+        {
+            "type": "pull_request",
+            "ruleset_id": 30713643,
+            "parameters": {
+                "required_approving_review_count": 1,
+                "dismiss_stale_reviews_on_push": True,
+                "allowed_merge_methods": ["merge", "squash", "rebase"],
+            },
+        },
+        {"type": "deletion", "ruleset_id": 30713641, "parameters": None},
+        {"type": "non_fast_forward", "ruleset_id": 30713641, "parameters": None},
+        {
+            "type": "pull_request",
+            "ruleset_id": 30713641,
+            "parameters": {"required_approving_review_count": 0},
+        },
+        {
+            "type": "required_status_checks",
+            "ruleset_id": 30713641,
+            "parameters": {
+                "required_status_checks": [
+                    {"context": "ci/required", "integration_id": 15368},
+                    {"context": "security/required", "integration_id": 15368},
+                ]
+            },
+        },
+    ]
+    return technical, governance, branch
+
+
 class FakeAPI:
     def __init__(
         self, *, author=None, fail_after_post=False, check_app_id=15368, files=None
@@ -87,6 +175,9 @@ class FakeAPI:
         self.comments = []
         self._next_id = 99
         self._next_comment_id = 500
+        self.rule_calls = 0
+        self.bypass_rules = False
+        self.drift_rules = False
 
     def get_bot_user(self, slug):
         assert slug == "opencode-randytarampi-ca"
@@ -100,6 +191,8 @@ class FakeAPI:
 
     def get_repo(self, _repository):
         return {
+            "id": 123,
+            "full_name": "randytarampi/dotfiles",
             "default_branch": "main",
             "owner": {"login": "randytarampi", "id": 592216},
         }
@@ -107,6 +200,7 @@ class FakeAPI:
     def get_pull(self, _repository, _pr):
         return {
             "state": "open",
+            "draft": False,
             "changed_files": len(self.files),
             "base": {
                 "ref": "main",
@@ -114,6 +208,7 @@ class FakeAPI:
                 "repo": {"full_name": "randytarampi/dotfiles"},
             },
             "head": {
+                "ref": "feature",
                 "sha": HEAD,
                 "repo": {"full_name": "randytarampi/dotfiles"},
             },
@@ -122,6 +217,27 @@ class FakeAPI:
 
     def get_files(self, _repository, _pr):
         return list(self.files)
+
+    def list_rulesets(self, _repository):
+        return [
+            {"id": 30713641, "name": "main-technical-integrity"},
+            {"id": 30713643, "name": "main-review-governance"},
+        ]
+
+    def get_ruleset(self, _repository, ruleset_id):
+        technical, governance, _branch = _ruleset_fixture()
+        if self.bypass_rules and ruleset_id == 30713641:
+            technical["bypass_actors"] = [
+                {"actor_id": 592216, "actor_type": "User", "bypass_mode": "always"}
+            ]
+        return technical if ruleset_id == 30713641 else governance
+
+    def get_branch_rules(self, _repository, _branch):
+        _technical, _governance, branch = _ruleset_fixture()
+        self.rule_calls += 1
+        if self.drift_rules and self.rule_calls >= 3:
+            return [rule for rule in branch if rule["type"] != "required_status_checks"]
+        return branch
 
     def get_diff(self, _repository, _pr):
         name = self.files[0]["filename"].encode("utf-8")
@@ -187,6 +303,26 @@ class FakeAPI:
         return review
 
 
+def producer_context_for(artifact):
+    import hashlib
+
+    return {
+        "repository": "randytarampi/dotfiles",
+        "repository_id": 123,
+        "pr_number": 601,
+        "lane_id": "opencode",
+        "policy_sha": "c" * 40,
+        "producer_run_id": 900,
+        "producer_run_attempt": 1,
+        "artifact_id": 700,
+        "artifact_digest": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+        "owner_login": "randytarampi",
+        "owner_id": 592216,
+        "attestation_issued_at": "2026-12-28T02:55:00Z",
+        "attestation_expires_at": "2026-12-28T03:55:00Z",
+    }
+
+
 def run_lane(tmp_path, api=None, **overrides):
     tmp_path.mkdir(parents=True, exist_ok=True)
     artifact = tmp_path / "opencode-formal.json"
@@ -203,6 +339,10 @@ def run_lane(tmp_path, api=None, **overrides):
     meta_payload.update(overrides.pop("meta_overrides", {}))
     meta.write_text(json.dumps(meta_payload), encoding="utf-8")
     receipt_dir = tmp_path / "receipts"
+    context_mutator = overrides.pop("producer_context_mutator", None)
+    context_value = producer_context_for(artifact)
+    if context_mutator is not None:
+        context_value = context_mutator(context_value)
     kwargs = {
         "lane_id": "opencode",
         "artifact_path": artifact,
@@ -213,7 +353,7 @@ def run_lane(tmp_path, api=None, **overrides):
         "policy_sha": "c" * 40,
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
-        "completeness_adjudicated": True,
+        "producer_context": context_value,
         "receipt_dir": receipt_dir,
         "api": api or FakeAPI(),
         "now": NOW,
@@ -300,7 +440,18 @@ def test_protected_paths_and_unsupported_comments_fail_closed(tmp_path):
 
 def test_meta_base_diff_and_completeness_gates_fail_closed(tmp_path):
     api = FakeAPI()
-    receipt, _ = run_lane(tmp_path, api, completeness_adjudicated=False)
+    receipt, _ = run_lane(
+        tmp_path,
+        api,
+        result={
+            "limits": [
+                {
+                    "text": "Decision-relevant evidence missing",
+                    "decision_relevant": True,
+                }
+            ]
+        },
+    )
     assert api.posted[0]["event"] == "COMMENT"
     assert receipt["eligibility"] == "unknown"
     bad_api = FakeAPI()
@@ -325,7 +476,7 @@ def test_meta_base_diff_and_completeness_gates_fail_closed(tmp_path):
             policy_sha="c" * 40,
             observed_slug="opencode-randytarampi-ca",
             trigger_authorized=True,
-            completeness_adjudicated=True,
+            producer_context=producer_context_for(artifact),
             receipt_dir=tmp_path / "receipts2",
             api=bad_api,
             now=NOW,
@@ -391,7 +542,7 @@ def test_plan_mode_persists_intent_without_posting_and_prior_intent_blocks(tmp_p
         "policy_sha": "c" * 40,
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
-        "completeness_adjudicated": True,
+        "producer_context": producer_context_for(artifact),
         "receipt_dir": receipt_dir,
         "api": api,
         "now": NOW,
@@ -435,7 +586,7 @@ def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
         "policy_sha": "c" * 40,
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
-        "completeness_adjudicated": True,
+        "producer_context": producer_context_for(artifact),
         "receipt_dir": receipt_dir,
         "api": api,
         "now": NOW,
@@ -449,6 +600,7 @@ def test_prior_intent_comment_across_runs_blocks_retry(tmp_path):
         ),
         encoding="utf-8",
     )
+    base_kwargs["producer_context"] = producer_context_for(artifact)
     runner.publish_lane(formal_registry(), mode="plan", run_id="run-two", **base_kwargs)
     with pytest.raises(runner.GitHubAPIError, match="prior publication intent"):
         runner.publish_lane(
@@ -484,7 +636,7 @@ def test_foreign_intent_marker_author_fails_closed(tmp_path):
         "policy_sha": "c" * 40,
         "observed_slug": "opencode-randytarampi-ca",
         "trigger_authorized": True,
-        "completeness_adjudicated": True,
+        "producer_context": producer_context_for(artifact),
         "receipt_dir": receipt_dir,
         "api": api,
         "now": NOW,
@@ -629,3 +781,44 @@ def test_method_policy_prompt_binding_rejects_mismatch(tmp_path, overrides, mess
     with pytest.raises(runner.GitHubAPIError, match=message):
         run_lane(tmp_path, api, meta_overrides=overrides)
     assert api.posted == []
+
+
+@pytest.mark.parametrize(
+    ("mutator", "message"),
+    [
+        (lambda c: {}, "producer context has missing"),
+        (
+            lambda c: {**c, "artifact_digest": "0" * 64},
+            "producer context does not match",
+        ),
+        (lambda c: {**c, "owner_id": 1}, "producer owner identity mismatch"),
+        (
+            lambda c: {**c, "attestation_expires_at": "2026-12-29T03:55:00Z"},
+            "attestation failed",
+        ),
+    ],
+)
+def test_producer_context_and_attestation_binding_fail_closed(
+    tmp_path, mutator, message
+):
+    api = FakeAPI()
+    with pytest.raises(runner.GitHubAPIError, match=message):
+        run_lane(tmp_path, api, producer_context_mutator=mutator)
+    assert api.posted == []
+
+
+def test_target_rule_readback_and_pre_post_recheck_fail_closed(tmp_path):
+    bypass_api = FakeAPI()
+    bypass_api.bypass_rules = True
+    with pytest.raises(runner.GitHubAPIError, match="target rule readback failed"):
+        run_lane(tmp_path / "bypass", bypass_api)
+    assert bypass_api.posted == []
+
+    drift_api = FakeAPI()
+    drift_api.drift_rules = True
+    with pytest.raises(
+        runner.GitHubAPIError,
+        match="pre-POST target rule readback failed|PR state changed before POST",
+    ):
+        run_lane(tmp_path / "drift", drift_api)
+    assert drift_api.posted == []

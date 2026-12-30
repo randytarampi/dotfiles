@@ -282,3 +282,21 @@ def test_rule_readback_missing_or_duplicate_rulesets_fail_closed():
     ]
     with pytest.raises(rules.RulesReadbackError, match="duplicate ruleset"):
         rules.read_and_verify_rules(api, "randytarampi/dotfiles", "main")
+
+
+def test_attestation_expected_context_and_bounded_lifetime_are_strict():
+    missing_expected = attestation_expected()
+    del missing_expected["owner_id"]
+    with pytest.raises(attestation.AttestationError, match="exact bound field set"):
+        attestation.validate_attestation(attestation_value(), missing_expected, NOW)
+    extra_expected = {**attestation_expected(), "unexpected": "value"}
+    with pytest.raises(attestation.AttestationError, match="exact bound field set"):
+        attestation.validate_attestation(attestation_value(), extra_expected, NOW)
+    bool_schema = attestation_value()
+    bool_schema["schema_version"] = True
+    with pytest.raises(attestation.AttestationError, match="schema version"):
+        attestation.validate_attestation(bool_schema, attestation_expected(), NOW)
+    long_lived = attestation_value()
+    long_lived["expires_at"] = "2027-01-02T02:55:00Z"
+    with pytest.raises(attestation.AttestationError, match="bounded lifetime"):
+        attestation.validate_attestation(long_lived, attestation_expected(), NOW)

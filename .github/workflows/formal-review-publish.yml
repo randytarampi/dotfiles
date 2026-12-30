@@ -1,0 +1,260 @@
+# Owner-dispatched trusted publication for an already generated immutable
+# formal review artifact. No model inference runs in this workflow.
+name: Formal review publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number"
+        required: true
+        type: string
+      lane:
+        description: "Formal lane selected for publication"
+        required: true
+        type: choice
+        options:
+          - opencode
+          - gemini
+          - woofdy
+      trusted_ref:
+        description: "Exact immutable dotfiles policy/prompt revision (must equal main)"
+        required: true
+        type: string
+      producer_run_id:
+        description: "Analysis workflow run ID that produced the artifact"
+        required: true
+        type: string
+      producer_run_attempt:
+        description: "Analysis workflow run attempt"
+        required: true
+        type: string
+      artifact_id:
+        description: "GitHub artifact ID for the selected lane review"
+        required: true
+        type: string
+      artifact_digest:
+        description: "SHA-256 digest of the exact selected artifact archive"
+        required: true
+        type: string
+      recovery_blocker_ids:
+        description: "Owner recovery: comma-separated complete active same-signer blocker review IDs"
+        required: false
+        type: string
+        default: ""
+      recovery_reason:
+        description: "Owner recovery: specific reason for authoritative blocker reconciliation"
+        required: false
+        type: string
+        default: ""
+      recovery_evidence_sha256:
+        description: "Owner recovery: SHA-256 digest of the owner evidence for reconciliation"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  formal_publish:
+    environment: woofbot
+    runs-on: ubuntu-latest
+    concurrency:
+      group: formal-publish-${{ github.repository }}-${{ inputs.pr_number }}
+      cancel-in-progress: false
+    steps:
+      - name: Verify owner dispatch and trusted reference
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          EVENT: ${{ github.event_name }}
+          EVENT_SENDER_LOGIN: ${{ github.event.sender.login }}
+          EVENT_SENDER_ID: ${{ github.event.sender.id }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          PRODUCER_RUN_ID: ${{ inputs.producer_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ inputs.producer_run_attempt }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          [[ "${ACTOR}" == "${OWNER}" && "${TRIGGERING_ACTOR}" == "${OWNER}" ]]
+          [[ "${EVENT}" == "workflow_dispatch" ]]
+          [[ "${POLICY_REF}" =~ ^[0-9a-f]{40}$ ]]
+          [[ "${PR_NUMBER}" =~ ^[1-9][0-9]*$ ]]
+          [[ "${PRODUCER_RUN_ID}" =~ ^[1-9][0-9]*$ ]]
+          [[ "${PRODUCER_RUN_ATTEMPT}" =~ ^[1-9][0-9]*$ ]]
+          [[ "${ARTIFACT_ID}" =~ ^[1-9][0-9]*$ ]]
+          [[ "${ARTIFACT_DIGEST}" =~ ^[0-9a-f]{64}$ ]]
+          [[ "${EVENT_SENDER_LOGIN}" == "${OWNER}" ]]
+          owner_id="$(gh api "/users/${OWNER}" --jq '.id')"
+          [[ "${owner_id}" =~ ^[1-9][0-9]*$ ]]
+          [[ "${EVENT_SENDER_ID}" == "${owner_id}" ]]
+          triggering_id="$(gh api "/users/${TRIGGERING_ACTOR}" --jq '.id')"
+          [[ "${triggering_id}" == "${owner_id}" ]]
+          main_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "${POLICY_REF}" == "${main_sha}" ]]
+      - name: Checkout trusted review policy code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.trusted_ref }}
+          path: trusted-dotfiles
+          token: ${{ github.token }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify trusted code revision and assets
+        env:
+          POLICY_REF: ${{ inputs.trusted_ref }}
+        run: |
+          set -euo pipefail
+          test "$(git -C trusted-dotfiles rev-parse --verify HEAD)" = "${POLICY_REF}"
+          python3 trusted-dotfiles/scripts/verify-ci-assets.py --root trusted-dotfiles --manifest trusted-dotfiles/configs/review/assets-manifest.json
+      - name: Fetch and verify producer artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANE: ${{ inputs.lane }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+          PRODUCER_RUN_ID: ${{ inputs.producer_run_id }}
+          PRODUCER_RUN_ATTEMPT: ${{ inputs.producer_run_attempt }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          python3 trusted-dotfiles/scripts/lib/formal_review_artifact_origin.py \
+            --repository "${GITHUB_REPOSITORY}" \
+            --lane "${LANE}" \
+            --pr-number "${PR_NUMBER}" \
+            --trusted-ref "${POLICY_REF}" \
+            --producer-run-id "${PRODUCER_RUN_ID}" \
+            --producer-run-attempt "${PRODUCER_RUN_ATTEMPT}" \
+            --artifact-id "${ARTIFACT_ID}" \
+            --artifact-digest "${ARTIFACT_DIGEST}" \
+            --output-dir formal-reviews \
+            --context-file formal-reviews/producer-context.json
+      - name: Mint OpenCode formal publisher token
+        if: ${{ inputs.lane == 'opencode' }}
+        id: opencode_token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.OPENCODE_GITHUB_CLIENT_ID }}
+          private-key: ${{ secrets.OPENCODE_GITHUB_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-checks: read
+      - name: Mint Gemini formal publisher token
+        if: ${{ inputs.lane == 'gemini' }}
+        id: gemini_token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.GEMINI_GITHUB_APP_ID }}
+          private-key: ${{ secrets.GEMINI_GITHUB_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-checks: read
+      - name: Mint Woofdy formal publisher token
+        if: ${{ inputs.lane == 'woofdy' }}
+        id: woofdy_token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.WOOFDY_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.WOOFDY_GITHUB_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
+          permission-checks: read
+      - name: Plan formal intent
+        env:
+          FORMAL_PUBLISH_TOKEN: ${{ steps.opencode_token.outputs.token || steps.gemini_token.outputs.token || steps.woofdy_token.outputs.token }}
+          OBSERVED_SLUG: ${{ steps.opencode_token.outputs.app-slug || steps.gemini_token.outputs.app-slug || steps.woofdy_token.outputs.app-slug }}
+          LANE: ${{ inputs.lane }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          args=(
+            --lane "${LANE}"
+            --artifact "formal-reviews/${LANE}-formal.json"
+            --artifact-head "formal-reviews/${LANE}-formal-head.txt"
+            --artifact-meta "formal-reviews/${LANE}-formal-meta.json"
+            --producer-context-file formal-reviews/producer-context.json
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode plan
+            --receipt-dir formal-intents
+          )
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
+      - name: Upload formal intent
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-intent-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}
+          path: formal-intents/${{ inputs.lane }}-intent.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish formal review
+        env:
+          FORMAL_PUBLISH_TOKEN: ${{ steps.opencode_token.outputs.token || steps.gemini_token.outputs.token || steps.woofdy_token.outputs.token }}
+          OBSERVED_SLUG: ${{ steps.opencode_token.outputs.app-slug || steps.gemini_token.outputs.app-slug || steps.woofdy_token.outputs.app-slug }}
+          LANE: ${{ inputs.lane }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          POLICY_REF: ${{ inputs.trusted_ref }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          args=(
+            --lane "${LANE}"
+            --artifact "formal-reviews/${LANE}-formal.json"
+            --artifact-head "formal-reviews/${LANE}-formal-head.txt"
+            --artifact-meta "formal-reviews/${LANE}-formal-meta.json"
+            --producer-context-file formal-reviews/producer-context.json
+            --pr-number "${PR_NUMBER}"
+            --repository "${GITHUB_REPOSITORY}"
+            --policy-sha "${POLICY_REF}"
+            --observed-slug "${OBSERVED_SLUG}"
+            --trigger-authorized
+            --mode publish
+            --intent-file "formal-intents/${LANE}-intent.json"
+            --receipt-dir formal-receipts
+          )
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
+          fi
+          python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
+      - name: Upload formal review receipts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-review-receipts-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}
+          path: formal-receipts
+          if-no-files-found: ignore
+          retention-days: 14

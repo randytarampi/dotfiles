@@ -29,7 +29,7 @@ def test_normal_lanes_pin_and_verify_trusted_assets_without_workspace_checkout()
     assert 'trusted_sha="b144' not in workflow
     # Four reviewer lanes (including Woofdy) plus formal publisher checks.
     assert workflow.count("rev-parse HEAD") == 8
-    assert workflow.count("verify-ci-assets.py") == 5
+    assert workflow.count("verify-ci-assets.py") == 4
     assert "repository: randytarampi/dotfiles" not in workflow
     assert "ref: main" not in workflow
     # Every normal reviewer lane uses non-persistent read-only checkout credentials.
