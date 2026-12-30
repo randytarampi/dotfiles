@@ -26,6 +26,8 @@ Safety:
     - Never touches ~/.vibe/config.toml
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json
@@ -48,6 +50,7 @@ from file_utils import backup_file, write_text_file  # noqa: E402
 HOME = Path.home()
 VIBE_HOME = Path(os.environ.get("VIBE_HOME", HOME / ".vibe"))
 CONFIG_D_DIR = VIBE_HOME / "config.d"
+MANIFEST_FILENAME = ".dotfiles-manifest.json"
 AGENTS_MD = VIBE_HOME / "AGENTS.md"
 
 # Marker for AGENTS.md managed block
@@ -57,12 +60,11 @@ AGENTS_MARKER_END = "<!-- VIBE_GUIDANCE_END -->"
 # Fragment definitions: filename -> content generator
 FRAGMENTS = {
     "10-dotfiles-core.toml": {
-        "description": "Advisory defaults: telemetry, approval policy",
+        "description": "Advisory defaults: telemetry off",
         "content": """# Managed by configure-vibe.py — do not edit
 # Advisory defaults for Mistral Vibe CLI and Desktop Local Code.
 
 enable_telemetry = false
-default_approval_policy = "ask"
 """,
     },
     "20-dotfiles-providers.toml": {
@@ -71,7 +73,7 @@ default_approval_policy = "ask"
 # Provider configuration for Mistral Vibe.
 # Regional endpoints carry +10% pricing. See docs/tiers.md.
 
-preserve_api_base = true
+# Set preserve_api_base = true inside a provider entry when that route needs it.
 
 # Global Mistral API (default)
 # [[providers]]
@@ -96,10 +98,7 @@ preserve_api_base = true
     },
     "30-dotfiles-mcps.toml": {
         "description": "MCP server parity from configs/mcp/global-mcps.json",
-        "content": """# Managed by configure-vibe.py — do not edit
-# MCP servers projected from configs/mcp/global-mcps.json
-# Regenerate with: configure-mcp-tool.py
-""",
+        "content": None,  # Generated dynamically — see generate_mcp_toml()
     },
 }
 
@@ -141,7 +140,7 @@ def is_symlink(path: Path) -> bool:
 
 def load_manifest() -> dict:
     """Load the SHA-256 manifest of managed files."""
-    manifest_path = VIBE_HOME / ".dotfiles-manifest.json"
+    manifest_path = VIBE_HOME / MANIFEST_FILENAME
     if manifest_path.exists():
         try:
             with open(manifest_path) as f:
@@ -153,12 +152,90 @@ def load_manifest() -> dict:
 
 def save_manifest(manifest: dict) -> None:
     """Save the SHA-256 manifest."""
-    manifest_path = VIBE_HOME / ".dotfiles-manifest.json"
+    manifest_path = VIBE_HOME / MANIFEST_FILENAME
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(manifest_path.parent, 0o700)
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=2)
     os.chmod(manifest_path, 0o600)
+
+
+def _collect_mcp_template_names(global_mcps: dict) -> set:
+    names = set(global_mcps.get("project_mcp_templates", []))
+    for tool_config in global_mcps.get("tools", {}).values():
+        for server in tool_config.get("mcp_servers", []):
+            if "template" in server:
+                names.add(server["template"])
+    return names
+
+
+def _read_json(path: Path) -> dict | None:
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        logger.warning(f"Could not read {path}: {e}")
+        return None
+
+
+def _render_mcp_entry(template_name: str, template: dict) -> list:
+    name = template.get("name", template_name)
+    command = template.get("command", "")
+    args = template.get("args", [])
+    lines = [
+        "[[mcp_servers]]",
+        f"name = {json.dumps(name)}",
+        'transport = "stdio"',
+    ]
+    if isinstance(command, list):
+        cmd_str = ", ".join(json.dumps(c) for c in command)
+        lines.append(f"command = [{cmd_str}]")
+    else:
+        lines.append(f"command = {json.dumps(command)}")
+    if args:
+        args_str = ", ".join(json.dumps(a) for a in args)
+        lines.append(f"args = [{args_str}]")
+    env = template.get("env")
+    if isinstance(env, dict) and env:
+        lines.extend(["", "[mcp_servers.env]"])
+        lines.extend(f"{key} = {json.dumps(str(value))}" for key, value in env.items())
+    lines.append("")
+    return lines
+
+
+def generate_mcp_toml() -> str:
+    """Generate Vibe MCP server TOML from configs/mcp/global-mcps.json.
+
+    Reads MCP server templates and projects them to Vibe's TOML format
+    using the [[mcp_servers]] array-of-tables syntax.
+    """
+    repo_root = Path(__file__).resolve().parent.parent
+    global_mcps_path = repo_root / "configs" / "mcp" / "global-mcps.json"
+    templates_dir = repo_root / "configs" / "mcp" / "templates"
+    if not global_mcps_path.exists():
+        logger.warning(f"global-mcps.json not found at {global_mcps_path}")
+        return "# Managed by configure-vibe.py — do not edit\n# No MCP config found\n"
+    global_mcps = _read_json(global_mcps_path)
+    if global_mcps is None:
+        return (
+            "# Managed by configure-vibe.py — do not edit\n# Error reading MCP config\n"
+        )
+    toml_lines = [
+        "# Managed by configure-vibe.py — do not edit",
+        "# MCP servers projected from configs/mcp/global-mcps.json",
+        "# Schema: vibe config schema (mcp_servers array)",
+        "",
+    ]
+    for template_name in sorted(_collect_mcp_template_names(global_mcps)):
+        template_path = templates_dir / f"{template_name}.json"
+        if not template_path.exists():
+            logger.warning(f"MCP template not found: {template_path}")
+            continue
+        template = _read_json(template_path)
+        if template is None:
+            continue
+        toml_lines.extend(_render_mcp_entry(template_name, template))
+    return "\n".join(toml_lines)
 
 
 def check_fragment(
@@ -230,68 +307,128 @@ def manage_agents_md(dry_run: bool, no_backup: bool = False) -> bool:
     return True
 
 
+def _retire_fragment(filename: str, entry: dict, dry_run: bool, force: bool) -> bool:
+    """Return True when retirement recorded an error for this fragment."""
+    path = CONFIG_D_DIR / filename
+    if not path.exists():
+        return False
+    if is_symlink(path):
+        logger.error(f"Refusing to remove symlink: {path}")
+        return True
+    if sha256_file(path) != entry.get("sha256", "") and not force:
+        logger.error(
+            f"Refusing to remove drifted file: {path}\n"
+            f"  Use --force to override (creates backup first)."
+        )
+        return True
+    if dry_run:
+        logger.info(f"[dry-run] Would remove: {path}")
+        return False
+    if force:
+        backup_file(str(path))
+    path.unlink()
+    logger.info(f"Removed: {path}")
+    return False
+
+
+def _strip_agents_block(dry_run: bool, no_backup: bool) -> None:
+    if not AGENTS_MD.exists() or is_symlink(AGENTS_MD):
+        return
+    text = AGENTS_MD.read_text(encoding="utf-8")
+    if AGENTS_MARKER_START not in text:
+        return
+    start_idx = text.find(AGENTS_MARKER_START)
+    end_idx = text.find(AGENTS_MARKER_END, start_idx)
+    if end_idx == -1:
+        return
+    end_idx += len(AGENTS_MARKER_END)
+    new_text = text[:start_idx] + text[end_idx:]
+    new_text = new_text.strip() + "\n" if new_text.strip() else ""
+    if dry_run:
+        logger.info(f"[dry-run] Would update: {AGENTS_MD}")
+        return
+    write_text_file(AGENTS_MD, new_text, backup=not no_backup)
+    logger.info(f"Removed managed block from: {AGENTS_MD}")
+
+
+def _remove_manifest(dry_run: bool) -> None:
+    manifest_path = VIBE_HOME / MANIFEST_FILENAME
+    if manifest_path.exists() and not dry_run:
+        manifest_path.unlink()
+        logger.info(f"Removed manifest: {manifest_path}")
+
+
 def retire(dry_run: bool, force: bool) -> int:
     """Remove managed fragments. Returns exit code."""
     manifest = load_manifest()
     if not manifest:
         logger.warning("No manifest found — nothing to retire")
         return 0
+    errors = sum(
+        _retire_fragment(filename, entry, dry_run, force)
+        for filename, entry in manifest.items()
+    )
+    _strip_agents_block(dry_run, False)
+    _remove_manifest(dry_run)
+    return 1 if errors else 0
 
+
+def _audit_manifest(manifest: dict) -> int:
     errors = 0
     for filename, entry in manifest.items():
         path = CONFIG_D_DIR / filename
         if not path.exists():
-            continue
-
-        if is_symlink(path):
-            logger.error(f"Refusing to remove symlink: {path}")
+            logger.warning(f"Missing managed file: {path}")
             errors += 1
             continue
-
-        current_hash = sha256_file(path)
-        expected_hash = entry.get("sha256", "")
-
-        if current_hash != expected_hash and not force:
-            logger.error(
-                f"Refusing to remove drifted file: {path}\n"
-                f"  Use --force to override (creates backup first)."
-            )
+        if sha256_file(path) != entry.get("sha256", ""):
+            logger.warning(f"Drift detected: {path}")
             errors += 1
-            continue
+    return errors
 
-        if dry_run:
-            logger.info(f"[dry-run] Would remove: {path}")
-            continue
 
-        if force:
-            backup_file(str(path))
+def _fragment_content(filename: str, spec: dict) -> str | None:
+    content = spec["content"]
+    if content is None and filename == "30-dotfiles-mcps.toml":
+        return generate_mcp_toml()
+    return content
 
-        path.unlink()
-        logger.info(f"Removed: {path}")
 
-    # Remove AGENTS.md managed block
-    if AGENTS_MD.exists() and not is_symlink(AGENTS_MD):
-        text = AGENTS_MD.read_text(encoding="utf-8")
-        if AGENTS_MARKER_START in text:
-            start_idx = text.find(AGENTS_MARKER_START)
-            end_idx = text.find(AGENTS_MARKER_END, start_idx)
-            if end_idx != -1:
-                end_idx += len(AGENTS_MARKER_END)
-                new_text = text[:start_idx] + text[end_idx:]
-                new_text = new_text.strip() + "\n" if new_text.strip() else ""
-                if dry_run:
-                    logger.info(f"[dry-run] Would update: {AGENTS_MD}")
-                else:
-                    write_text_file(AGENTS_MD, new_text)
-                    logger.info(f"Removed managed block from: {AGENTS_MD}")
+def _apply_fragment(filename, spec, args, manifest, write_mode) -> bool:
+    content = _fragment_content(filename, spec)
+    if content is None:
+        logger.warning(f"No content for fragment: {filename}")
+        return False
+    if not check_fragment(
+        filename, content, args.dry_run or args.check, args.no_backup
+    ):
+        return False
+    if write_mode:
+        manifest[filename] = {
+            "sha256": sha256_text(content),
+            "description": spec["description"],
+        }
+    return True
 
-    # Remove manifest
-    manifest_path = VIBE_HOME / ".dotfiles-manifest.json"
-    if manifest_path.exists() and not dry_run:
-        manifest_path.unlink()
-        logger.info(f"Removed manifest: {manifest_path}")
 
-    return 1 if errors else 0
+def _apply_fragments(args) -> int:
+    manifest = load_manifest()
+    errors = 0
+    write_mode = not (args.dry_run or args.check)
+    for filename, spec in FRAGMENTS.items():
+        if not _apply_fragment(filename, spec, args, manifest, write_mode):
+            errors += 1
+    if write_mode:
+        if not manage_agents_md(False, args.no_backup):
+            errors += 1
+        save_manifest(manifest)
+    elif args.check:
+        errors += _audit_manifest(manifest)
+    if errors:
+        logger.error(f"{errors} error(s)")
+        return 1
+    logger.info("Vibe configuration complete.")
+    return 0
 
 
 def main(argv=None) -> int:
@@ -309,51 +446,9 @@ def main(argv=None) -> int:
         "--force", action="store_true", help="Override drift refusal (creates backup)"
     )
     args = parser.parse_args(argv)
-
     if args.retire:
         return retire(args.dry_run, args.force)
-
-    # Enable mode: write fragments and AGENTS.md
-    manifest = load_manifest()
-    errors = 0
-
-    for filename, spec in FRAGMENTS.items():
-        content = spec["content"]
-        if not check_fragment(
-            filename, content, args.dry_run or args.check, args.no_backup
-        ):
-            errors += 1
-            continue
-
-        if not (args.dry_run or args.check):
-            manifest[filename] = {
-                "sha256": sha256_text(content),
-                "description": spec["description"],
-            }
-
-    if not (args.dry_run or args.check):
-        if not manage_agents_md(False, args.no_backup):
-            errors += 1
-        save_manifest(manifest)
-    elif args.check:
-        # In check mode, verify current state matches manifest
-        for filename, entry in manifest.items():
-            path = CONFIG_D_DIR / filename
-            if not path.exists():
-                logger.warning(f"Missing managed file: {path}")
-                errors += 1
-                continue
-            current_hash = sha256_file(path)
-            if current_hash != entry.get("sha256", ""):
-                logger.warning(f"Drift detected: {path}")
-                errors += 1
-
-    if errors:
-        logger.error(f"{errors} error(s)")
-        return 1
-
-    logger.info("Vibe configuration complete.")
-    return 0
+    return _apply_fragments(args)
 
 
 if __name__ == "__main__":
