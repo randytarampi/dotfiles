@@ -71,6 +71,10 @@ gh workflow run app-review.yml \
 
 Do not pass a stale head. If the head changes, re-review and re-dispatch; a push dismisses an earlier approval.
 
+## Same-signer blocker recovery
+
+If the same Woofbot App has an active `CHANGES_REQUESTED` review, a later `APPROVE` must not silently clear it. The ordinary workflow runs the same-signer guard over complete review history before POST. Supply the complete comma-separated active blocker review IDs, a specific reason and the owner evidence SHA-256 (via `--recovery-blocker-ids`, `--recovery-reason`, `--recovery-evidence-sha256` on `submit-app-review.sh` or the matching `app-review.yml` inputs); partial/foreign/extra IDs, generic reasons and a fresh idempotency key alone are refused. A successful recovery writes/uploads a canonical recovery receipt. Do not edit or dismiss another reviewer's review or reuse a key to bypass an active blocker. Formal typed lanes use their own owner-dispatch recovery inputs and receipts; this skill covers the ordinary Woofbot route.
+
 ## Limits and security
 
 - The workflow is dispatch-only and normally restricted to the repository owner/maintainers. Do not attempt to trigger it from a branch or with an untrusted payload.

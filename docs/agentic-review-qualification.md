@@ -1,6 +1,6 @@
 # Agentic review: Phase A sandbox qualification
 
-> **Status:** Owner-authorized sandbox investigation, not production change authority.
+> **Status:** Owner-authorized qualification worksheet. Production layered rulesets are active; formal publication registry lanes remain `off`/unqualified pending Push B qualification and the independent Woofdy App setup. Evidence and remaining gates live in #267 and [review-publication.md](review-publication.md).
 > **Baseline:** `main` `12b1e4b31533c0ecf1111df84d673d7c94928820`, 27 December 2026. Re-read live state before each probe; the dated snapshot below is evidence, not a deployment claim.
 > **Reference:** The owner-ratified *Native agent reviews and Woofdy — Revision 3* implementation plan and #267. This runbook is an execution worksheet, not a substitute for repository policy.
 
