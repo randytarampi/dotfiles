@@ -399,16 +399,66 @@ def test_discovery_returns_verified_historical_receipt():
     )
 
 
-def test_discovery_rejects_tampered_policy_or_expired_artifact():
-    with pytest.raises(origin.ReceiptOriginError, match="attestation"):
-        discover(policy_sha="0" * 40)
+def test_discovery_ignores_tampered_policy_or_expired_proof_without_clearing():
+    assert discover(policy_sha="0" * 40) == []
     api = DiscoveryAPI()
     api.artifact["expired"] = True
     assert discover(api) == []
     api = DiscoveryAPI()
     api.producer_artifact["digest"] = "sha256:" + "0" * 64
-    with pytest.raises(origin.ReceiptOriginError, match="attestation"):
-        discover(api)
+    assert discover(api) == []
+
+
+def test_discovery_ignores_normal_diagnostic_archive_and_missing_receipt():
+    api = DiscoveryAPI()
+    api.archive = make_archive(
+        [("opencode-attestation.json", json.dumps({"normal": True}))]
+    )
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
+    assert discover(api) == []
+    api = DiscoveryAPI()
+    api.artifact["name"] = "formal-recovery-receipt-900-1-42-opencode"
+    api.archive = make_archive([("opencode-result.json", json.dumps({"normal": True}))])
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
+    assert discover(api) == []
+
+
+def test_discovery_accepts_recovery_named_archive_with_valid_receipt():
+    api = DiscoveryAPI()
+    api.artifact["name"] = "formal-recovery-receipt-900-1-42-opencode"
+    verified = discover(api)
+    assert len(verified) == 1
+
+
+def test_historical_attestation_expiry_does_not_clear_expired_receipt():
+    api = DiscoveryAPI()
+    # Producer/attestation may age out historically; canonical receipt expiry
+    # still gates clearing and expired proof remains non-clearing.
+    late = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    assert discover(api, now=late) == []
+    # With receipt still valid but attestation past original TTL, historical
+    # origin verification can still clear through the receipt itself.
+    receipt = canonical_receipt()
+    receipt["expires_at"] = "2027-01-02T02:00:00Z"
+    api.archive = make_archive(
+        [
+            (
+                "producer-attestation.json",
+                json.dumps(attestation()),
+            ),
+            (
+                "opencode-recovery-receipt.json",
+                json.dumps(receipt),
+            ),
+        ]
+    )
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
+    # Original producer attestation has expired by `late`; history still
+    # validates against trusted metadata rather than current wall-clock TTL.
+    assert len(discover(api, now=late)) == 1
 
 
 class OrdinaryDiscoveryAPI(FakeAPI):
@@ -513,4 +563,65 @@ def test_ordinary_discovery_returns_verified_recovery_receipt():
             now=NOW,
         )
         == []
+    )
+
+
+def test_ordinary_historical_attestation_expiry_does_not_block_valid_receipt():
+    api = OrdinaryDiscoveryAPI()
+    ordinary_review = review()
+    ordinary_review["user"] = {
+        "login": "woofbot-randytarampi-ca[bot]",
+        "id": 353209076,
+    }
+    late = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    assert (
+        origin.discover_ordinary_verified_receipts(
+            api,
+            repository="randytarampi/dotfiles",
+            pr_number=42,
+            signer_login="woofbot-randytarampi-ca[bot]",
+            signer_id=353209076,
+            reviews=[ordinary_review],
+            now=late,
+        )
+        == []
+    )
+    receipt = canonical_receipt()
+    receipt["expires_at"] = "2027-01-02T02:00:00Z"
+    att = {
+        "schema_version": 1,
+        "repository": "randytarampi/dotfiles",
+        "repository_id": 123,
+        "pr_number": 42,
+        "head_sha": HEAD,
+        "base_sha": BASE,
+        "diff_sha256": DIFF,
+        "owner_login": OWNER["login"],
+        "owner_id": OWNER["id"],
+        "signer_login": "woofbot-randytarampi-ca[bot]",
+        "signer_id": 353209076,
+        "issued_at": "2026-12-30T02:00:00Z",
+        "expires_at": "2026-12-31T02:00:00Z",
+    }
+    api.archive = make_archive(
+        [
+            ("woofbot-recovery-attestation.json", json.dumps(att)),
+            ("woofbot-recovery-receipt.json", json.dumps(receipt)),
+        ]
+    )
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
+    assert (
+        len(
+            origin.discover_ordinary_verified_receipts(
+                api,
+                repository="randytarampi/dotfiles",
+                pr_number=42,
+                signer_login="woofbot-randytarampi-ca[bot]",
+                signer_id=353209076,
+                reviews=[ordinary_review],
+                now=late,
+            )
+        )
+        == 1
     )

@@ -79,7 +79,13 @@ def _timestamp(value: object, field: str) -> datetime:
         raise AttestationError(field + " has an invalid timestamp") from exc
 
 
-def validate_attestation(attestation: object, expected: dict, now: datetime) -> dict:
+def _validate_attestation(
+    attestation: object,
+    expected: dict,
+    now: datetime,
+    *,
+    require_current: bool,
+) -> dict:
     if not isinstance(now, datetime) or now.tzinfo is None:
         raise AttestationError("attestation validation requires an aware current time")
     if not isinstance(attestation, dict) or set(attestation) != ATTESTATION_KEYS:
@@ -122,9 +128,26 @@ def validate_attestation(attestation: object, expected: dict, now: datetime) -> 
         raise AttestationError("attestation expiry is not after issue time")
     if (expires - issued).total_seconds() > MAX_ATTESTATION_TTL_SECONDS:
         raise AttestationError("attestation expiry exceeds bounded lifetime")
-    if current >= expires:
+    if require_current and current >= expires:
         raise AttestationError("attestation is expired")
     for key in EXPECTED_CONTEXT_KEYS:
         if data[key] != expected[key]:
             raise AttestationError("attestation does not match trusted " + key)
     return data
+
+
+def validate_attestation(attestation: object, expected: dict, now: datetime) -> dict:
+    """Validate an attestation for a fresh publication authorization."""
+    return _validate_attestation(attestation, expected, now, require_current=True)
+
+
+def validate_historical_attestation(
+    attestation: object, expected: dict, now: datetime
+) -> dict:
+    """Validate an already-issued authorization as historical origin evidence.
+
+    Historical proof may outlive its original authorization TTL; the canonical
+    receipt still carries its own expiry and admission checks, while a proof
+    that fails structural or trusted-context checks must not clear blockers.
+    """
+    return _validate_attestation(attestation, expected, now, require_current=False)

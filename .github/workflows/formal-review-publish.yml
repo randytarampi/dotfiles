@@ -60,6 +60,9 @@ permissions:
 jobs:
   formal_publish:
     environment: woofbot
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == format('{0}/.github/workflows/formal-review-publish.yml@refs/heads/main', github.repository)
     runs-on: ubuntu-latest
     concurrency:
       group: review-publish-${{ github.repository }}-${{ inputs.pr_number }}
@@ -74,6 +77,9 @@ jobs:
           EVENT: ${{ github.event_name }}
           EVENT_SENDER_LOGIN: ${{ github.event.sender.login }}
           EVENT_SENDER_ID: ${{ github.event.sender.id }}
+          REF: ${{ github.ref }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
           POLICY_REF: ${{ inputs.trusted_ref }}
           PR_NUMBER: ${{ inputs.pr_number }}
           PRODUCER_RUN_ID: ${{ inputs.producer_run_id }}
@@ -96,8 +102,12 @@ jobs:
           [[ "${EVENT_SENDER_ID}" == "${owner_id}" ]]
           triggering_id="$(gh api "/users/${TRIGGERING_ACTOR}" --jq '.id')"
           [[ "${triggering_id}" == "${owner_id}" ]]
+          [[ "${REF}" == "refs/heads/main" ]]
+          [[ "${WORKFLOW_REF}" == "${GITHUB_REPOSITORY}/.github/workflows/formal-review-publish.yml@refs/heads/main" ]]
+          [[ "${WORKFLOW_SHA}" =~ ^[0-9a-f]{40}$ ]]
           main_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
           [[ "${POLICY_REF}" == "${main_sha}" ]]
+          [[ "${WORKFLOW_SHA}" == "${main_sha}" ]]
       - name: Checkout trusted review policy code
         uses: actions/checkout@v7
         with:
@@ -287,5 +297,13 @@ jobs:
         with:
           name: formal-review-receipts-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}
           path: formal-receipts
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload formal recovery receipt
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-recovery-receipt-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}
+          path: formal-receipts/${{ inputs.lane }}-recovery-receipt.json
           if-no-files-found: ignore
           retention-days: 14
