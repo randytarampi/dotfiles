@@ -304,6 +304,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: formal-recovery-receipt-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}
-          path: formal-receipts/${{ inputs.lane }}-recovery-receipt.json
+          path: |
+            formal-receipts/${{ inputs.lane }}-recovery-receipt.json
+            formal-reviews/producer-attestation.json
           if-no-files-found: ignore
           retention-days: 14

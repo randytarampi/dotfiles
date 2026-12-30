@@ -425,9 +425,17 @@ def test_discovery_ignores_normal_diagnostic_archive_and_missing_receipt():
     assert discover(api) == []
 
 
-def test_discovery_accepts_recovery_named_archive_with_valid_receipt():
+def test_discovery_accepts_recovery_named_archive_with_valid_receipt(tmp_path):
     api = DiscoveryAPI()
     api.artifact["name"] = "formal-recovery-receipt-900-1-42-opencode"
+    api.archive = make_archive(
+        [
+            ("producer-attestation.json", json.dumps(attestation())),
+            ("opencode-recovery-receipt.json", json.dumps(canonical_receipt())),
+        ]
+    )
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
     verified = discover(api)
     assert len(verified) == 1
 
@@ -459,6 +467,95 @@ def test_historical_attestation_expiry_does_not_clear_expired_receipt():
     # Original producer attestation has expired by `late`; history still
     # validates against trusted metadata rather than current wall-clock TTL.
     assert len(discover(api, now=late)) == 1
+
+
+def test_discovery_dedupes_identical_recovery_receipt_across_artifacts():
+    api = DiscoveryAPI()
+    second = dict(api.artifact)
+    second["id"] = 701
+    api.list_artifacts = lambda repository: [dict(api.artifact), second]
+    verified = discover(api)
+    assert len(verified) == 1
+    assert verified[0][0] == canonical_receipt()
+    conflicted = DiscoveryAPI()
+    second = dict(conflicted.artifact)
+    second["id"] = 701
+    bad = canonical_receipt()
+    bad["reason"] = "Different reconciliation reason for same review"
+    bad_archive = make_archive(
+        [
+            ("producer-attestation.json", json.dumps(attestation())),
+            ("opencode-recovery-receipt.json", json.dumps(bad)),
+        ]
+    )
+    second["digest"] = "sha256:" + hashlib.sha256(bad_archive).hexdigest()
+    second["size_in_bytes"] = len(bad_archive)
+    original_download = conflicted.download_artifact
+
+    def download(repository, artifact_id, *, max_bytes):
+        if artifact_id == 701:
+            return bad_archive
+        return original_download(repository, artifact_id, max_bytes=max_bytes)
+
+    conflicted.download_artifact = download
+    conflicted.list_artifacts = lambda repository: [
+        dict(conflicted.artifact),
+        second,
+    ]
+    original_get_artifact = conflicted.get_artifact
+
+    def get_artifact(repository, artifact_id):
+        if artifact_id == 701:
+            return dict(second)
+        return original_get_artifact(repository, artifact_id)
+
+    conflicted.get_artifact = get_artifact
+    with pytest.raises(origin.ReceiptOriginError, match="conflicting verified"):
+        discover(conflicted)
+
+
+def test_discovery_candidate_api_failures_and_malformed_ids_skip_without_clearing():
+    api = DiscoveryAPI()
+
+    def broken_get_artifact(repository, artifact_id):
+        if artifact_id == 699:
+            raise RuntimeError("HTTP 404 deleted producer artifact")
+        return FakeAPI.get_artifact(api, repository, artifact_id)
+
+    api.get_artifact = broken_get_artifact
+    assert discover(api) == []
+
+    malformed = DiscoveryAPI()
+    bad = canonical_receipt()
+    bad["review_id"] = [99]
+    malformed.archive = make_archive(
+        [
+            ("producer-attestation.json", json.dumps(attestation())),
+            ("opencode-recovery-receipt.json", json.dumps(bad)),
+        ]
+    )
+    malformed.artifact["digest"] = (
+        "sha256:" + hashlib.sha256(malformed.archive).hexdigest()
+    )
+    malformed.artifact["size_in_bytes"] = len(malformed.archive)
+    assert discover(malformed) == []
+
+
+def test_discovery_normal_and_expired_archives_do_not_trip_limit():
+    api = DiscoveryAPI()
+    api.archive = make_archive(
+        [("opencode-attestation.json", json.dumps({"normal": True}))]
+    )
+    api.artifact["digest"] = "sha256:" + hashlib.sha256(api.archive).hexdigest()
+    api.artifact["size_in_bytes"] = len(api.archive)
+    entries = []
+    for index in range(105):
+        item = dict(api.artifact)
+        item["id"] = 1000 + index
+        item["name"] = f"formal-review-receipts-{900 + index}-1-42-opencode"
+        entries.append(item)
+    api.list_artifacts = lambda repository: entries
+    assert discover(api) == []
 
 
 class OrdinaryDiscoveryAPI(FakeAPI):
@@ -624,4 +721,68 @@ def test_ordinary_historical_attestation_expiry_does_not_block_valid_receipt():
             )
         )
         == 1
+    )
+
+
+def test_ordinary_candidate_failures_and_malformed_ids_skip_without_clearing():
+    api = OrdinaryDiscoveryAPI()
+    api.download_artifact = lambda *args, **kwargs: (_ for _ in ()).throw(
+        RuntimeError("HTTP 410 artifact expired")
+    )
+    ordinary_review = review()
+    ordinary_review["user"] = {
+        "login": "woofbot-randytarampi-ca[bot]",
+        "id": 353209076,
+    }
+    assert (
+        origin.discover_ordinary_verified_receipts(
+            api,
+            repository="randytarampi/dotfiles",
+            pr_number=42,
+            signer_login="woofbot-randytarampi-ca[bot]",
+            signer_id=353209076,
+            reviews=[ordinary_review],
+            now=NOW,
+        )
+        == []
+    )
+    malformed = OrdinaryDiscoveryAPI()
+    bad = canonical_receipt()
+    bad["review_id"] = [99]
+    att = {
+        "schema_version": 1,
+        "repository": "randytarampi/dotfiles",
+        "repository_id": 123,
+        "pr_number": 42,
+        "head_sha": HEAD,
+        "base_sha": BASE,
+        "diff_sha256": DIFF,
+        "owner_login": OWNER["login"],
+        "owner_id": OWNER["id"],
+        "signer_login": "woofbot-randytarampi-ca[bot]",
+        "signer_id": 353209076,
+        "issued_at": "2026-12-30T02:00:00Z",
+        "expires_at": "2026-12-31T02:00:00Z",
+    }
+    malformed.archive = make_archive(
+        [
+            ("woofbot-recovery-attestation.json", json.dumps(att)),
+            ("woofbot-recovery-receipt.json", json.dumps(bad)),
+        ]
+    )
+    malformed.artifact["digest"] = (
+        "sha256:" + hashlib.sha256(malformed.archive).hexdigest()
+    )
+    malformed.artifact["size_in_bytes"] = len(malformed.archive)
+    assert (
+        origin.discover_ordinary_verified_receipts(
+            malformed,
+            repository="randytarampi/dotfiles",
+            pr_number=42,
+            signer_login="woofbot-randytarampi-ca[bot]",
+            signer_id=353209076,
+            reviews=[ordinary_review],
+            now=NOW,
+        )
+        == []
     )
