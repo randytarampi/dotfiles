@@ -404,6 +404,8 @@ def discover_verified_receipts(
     for artifact in artifacts:
         if not isinstance(artifact, dict):
             raise ReceiptOriginError("artifact inventory entry is invalid")
+        if artifact.get("expired") is not False:
+            continue
         name = artifact.get("name")
         if not isinstance(name, str):
             continue
@@ -415,15 +417,14 @@ def discover_verified_receipts(
         if int(match.group(1)) != pr_number or match.group(2) != lane_id:
             continue
         candidates.append(artifact)
-    if len(candidates) > max_artifacts:
-        raise ReceiptOriginError("receipt artifact inventory exceeded safe bound")
     review_by_id = {
         item.get("id"): item
         for item in reviews
         if isinstance(item, dict) and type(item.get("id")) is int
     }
     verified: list[tuple[dict, dict]] = []
-    seen_receipt_ids: dict[int, tuple[dict, dict]] = {}
+    seen_receipts: dict[int, dict] = {}
+    receipt_archive_count = 0
     for artifact in candidates:
         candidate_entries: list[tuple[dict, dict]] = []
         try:
@@ -450,6 +451,11 @@ def discover_verified_receipts(
                 # Normal publication/diagnostic archives are not recovery
                 # evidence; legacy archives remain readable and never clear.
                 continue
+            receipt_archive_count += 1
+            if receipt_archive_count > max_artifacts:
+                raise ReceiptOriginError(
+                    "receipt artifact inventory exceeded safe bound"
+                )
             if len(receipts) > MAX_RECEIPT_FILES:
                 raise ReceiptOriginError("artifact archive contains too many receipts")
             attestations = [
@@ -544,7 +550,10 @@ def discover_verified_receipts(
             workflow_revision = _sha40(run.get("head_sha"), "receipt workflow revision")
             attempt = _positive_int(run.get("run_attempt"), "run attempt")
             for receipt in receipts:
-                review = review_by_id.get(receipt.get("review_id"))
+                receipt_id = receipt.get("review_id")
+                if type(receipt_id) is not int or receipt_id <= 0:
+                    continue
+                review = review_by_id.get(receipt_id)
                 if not isinstance(review, dict):
                     continue
                 expected = {
@@ -579,17 +588,19 @@ def discover_verified_receipts(
                         now=now,
                     )
                 )
-        except ReceiptOriginError:
+        except Exception:
+            # Candidate-only unavailable/malformed/expired proof never clears;
+            # inventory/list failures above remain fail-closed.
             continue
         for candidate_entry in candidate_entries:
             receipt_id = candidate_entry[0].get("review_id")
-            if receipt_id in seen_receipt_ids:
-                if seen_receipt_ids[receipt_id] != candidate_entry:
+            if receipt_id in seen_receipts:
+                if seen_receipts[receipt_id] != candidate_entry[0]:
                     raise ReceiptOriginError(
                         "conflicting verified receipts for the same review"
                     )
                 continue
-            seen_receipt_ids[receipt_id] = candidate_entry
+            seen_receipts[receipt_id] = candidate_entry[0]
             verified.append(candidate_entry)
     return verified
 
@@ -647,19 +658,20 @@ def discover_ordinary_verified_receipts(
     for artifact in artifacts:
         if not isinstance(artifact, dict):
             raise ReceiptOriginError("artifact inventory entry is invalid")
+        if artifact.get("expired") is not False:
+            continue
         name = artifact.get("name")
         if isinstance(name, str) and ORDINARY_RECEIPT_ARTIFACT_NAME.fullmatch(name):
             if int(name.rsplit("-", 2)[1]) == pr_number:
                 candidates.append(artifact)
-    if len(candidates) > max_artifacts:
-        raise ReceiptOriginError("ordinary receipt inventory exceeded safe bound")
     review_by_id = {
         item.get("id"): item
         for item in reviews
         if isinstance(item, dict) and type(item.get("id")) is int
     }
     verified: list[tuple[dict, dict]] = []
-    seen: dict[int, tuple[dict, dict]] = {}
+    seen: dict[int, dict] = {}
+    receipt_archive_count = 0
     for artifact in candidates:
         candidate_entries: list[tuple[dict, dict]] = []
         try:
@@ -686,6 +698,11 @@ def discover_ordinary_verified_receipts(
             receipts = [item for item in objects if set(item) == guard.RECEIPT_KEYS]
             if not receipts:
                 continue
+            receipt_archive_count += 1
+            if receipt_archive_count > max_artifacts:
+                raise ReceiptOriginError(
+                    "ordinary receipt inventory exceeded safe bound"
+                )
             attestations = [
                 item for item in objects if set(item) == ORDINARY_ATTESTATION_KEYS
             ]
@@ -730,7 +747,10 @@ def discover_ordinary_verified_receipts(
             workflow_revision = _sha40(run.get("head_sha"), "workflow revision")
             attempt = _positive_int(run.get("run_attempt"), "run attempt")
             for receipt in receipts:
-                review = review_by_id.get(receipt.get("review_id"))
+                receipt_id = receipt.get("review_id")
+                if type(receipt_id) is not int or receipt_id <= 0:
+                    continue
+                review = review_by_id.get(receipt_id)
                 if not isinstance(review, dict):
                     continue
                 expected = {
@@ -765,14 +785,16 @@ def discover_ordinary_verified_receipts(
                         now=now,
                     )
                 )
-        except ReceiptOriginError:
+        except Exception:
+            # Candidate-only unavailable/malformed/expired proof never clears;
+            # inventory/list failures above remain fail-closed.
             continue
         for entry in candidate_entries:
             rid = entry[0].get("review_id")
             if rid in seen:
-                if seen[rid] != entry:
+                if seen[rid] != entry[0]:
                     raise ReceiptOriginError("conflicting ordinary receipts for review")
                 continue
-            seen[rid] = entry
+            seen[rid] = entry[0]
             verified.append(entry)
     return verified

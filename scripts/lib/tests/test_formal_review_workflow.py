@@ -55,6 +55,12 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
         "name: formal-recovery-receipt-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}"
         in raw_workflow
     )
+    assert "formal-reviews/producer-attestation.json" in raw_workflow
+    step_names = [step.get("name") for step in job["steps"]]
+    mint_names = [name for name in step_names if name and name.startswith("Mint ")]
+    assert step_names.index("Verify owner dispatch and trusted reference") < min(
+        step_names.index(name) for name in mint_names
+    )
     assert publish["permissions"] == {"actions": "read", "contents": "read"}
     inputs = triggers(publish)["workflow_dispatch"]["inputs"]
     for key in (
@@ -199,3 +205,77 @@ def test_canonical_formal_method_replaces_communication_section_and_binds_digest
     digest = method.woofdy_prompt_bytes(ROOT)
     assert b"Formal Review Envelope output contract" in digest
     assert b"## Woofdy formal output" in digest
+
+
+def test_formal_publish_gate_rejects_bad_ref_revision_policy_before_any_mint(
+    tmp_path,
+):
+    import os
+    import subprocess
+
+    publish = load(PUBLISH_PATH)
+    step = next(
+        item
+        for item in publish["jobs"]["formal_publish"]["steps"]
+        if item.get("name") == "Verify owner dispatch and trusted reference"
+    )
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    gh = bindir / "gh"
+    gh.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        '  *"/users/"*) printf "592216\\n" ;;\n'
+        '  *"/git/ref/heads/main"*) printf "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\n" ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac\n",
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    base = {
+        **os.environ,
+        "PATH": str(bindir) + os.pathsep + os.environ.get("PATH", ""),
+        "GH_TOKEN": "token",
+        "GITHUB_REPOSITORY": "randytarampi/dotfiles",
+        "ACTOR": "randytarampi",
+        "TRIGGERING_ACTOR": "randytarampi",
+        "OWNER": "randytarampi",
+        "EVENT": "workflow_dispatch",
+        "EVENT_SENDER_LOGIN": "randytarampi",
+        "EVENT_SENDER_ID": "592216",
+        "REF": "refs/heads/main",
+        "WORKFLOW_REF": "randytarampi/dotfiles/.github/workflows/formal-review-publish.yml@refs/heads/main",
+        "WORKFLOW_SHA": "a" * 40,
+        "POLICY_REF": "a" * 40,
+        "PR_NUMBER": "42",
+        "PRODUCER_RUN_ID": "900",
+        "PRODUCER_RUN_ATTEMPT": "1",
+        "ARTIFACT_ID": "700",
+        "ARTIFACT_DIGEST": "b" * 64,
+    }
+    ok = subprocess.run(
+        ["bash", "-c", step["run"]],
+        env=base,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert ok.returncode == 0, ok.stderr
+    for mutation in (
+        {"REF": "refs/heads/feature"},
+        {
+            "WORKFLOW_REF": "randytarampi/dotfiles/.github/workflows/app-review.yml@refs/heads/main"
+        },
+        {"WORKFLOW_SHA": "c" * 40},
+        {"POLICY_REF": "c" * 40},
+        {"TRIGGERING_ACTOR": "other"},
+    ):
+        env = {**base, **mutation}
+        result = subprocess.run(
+            ["bash", "-c", step["run"]],
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode != 0, mutation
