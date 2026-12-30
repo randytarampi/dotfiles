@@ -85,6 +85,7 @@ NON_TRACKED_SCRIPTS = {
     "scripts/app-review-payload.py",  # Workflow-only review payload builder; never a chezmoi deploy or config input
     "scripts/lib/review_envelope.py",  # Side-effect-free review admission library; not a chezmoi config input
     "scripts/lib/app_review_guard.py",  # Side-effect-free ordinary Woofbot guard helper; not a chezmoi config input
+    "scripts/lib/review_receipt_origin.py",  # Side-effect-free receipt-origin adapter; not a chezmoi config input
     "scripts/lib/woofbot_review_guard.py",  # Pure review blocker ledger/receipt validation; never a chezmoi config input
     "scripts/lib/review_publication.py",  # Pure review publication registry/adapter/request contract; never a chezmoi config input
     "scripts/lib/review_publisher.py",  # Pure trusted review publisher planner; never a chezmoi config input

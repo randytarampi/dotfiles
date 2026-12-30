@@ -1,0 +1,321 @@
+"""Trusted origin verification for Woofbot recovery receipt artifacts.
+
+The pure ledger in ``woofbot_review_guard`` validates receipt/review binding only
+after a trusted adapter has fetched GitHub run, job and artifact metadata and
+the archive bytes through the API. This module is that narrow adapter: it never
+trusts artifact names, URLs, caller-provided verification JSON or receipt body
+content for identity, and it fails closed on expired, ambiguous or malformed
+proof. No network client lives here; callers pass a bounded API object.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import re
+import stat
+import zipfile
+from datetime import datetime
+
+import woofbot_review_guard as guard
+
+MAX_ARCHIVE_BYTES = guard.MAX_ARTIFACT_BYTES
+MAX_RECEIPT_FILES = 64
+MAX_RECEIPT_FILE_BYTES = 64_000
+MAX_UNCOMPRESSED_BYTES = 1_000_000
+ARTIFACT_DIGEST = re.compile(r"^sha256:([0-9a-f]{64})$")
+EXPECTED_KEYS = frozenset(
+    {
+        "artifact_id",
+        "repository",
+        "repository_id",
+        "pr_number",
+        "base_sha",
+        "head_sha",
+        "merge_base_sha",
+        "diff_sha256",
+        "owner_login",
+        "owner_id",
+        "rerun_actor_login",
+        "rerun_actor_id",
+        "workflow_path",
+        "workflow_revision",
+        "run_attempt",
+        "run_ref",
+        "publisher_job",
+        "policy_version",
+        "signer_login",
+        "signer_id",
+    }
+)
+
+
+class ReceiptOriginError(ValueError):
+    """Receipt artifact origin or archive cannot be trusted."""
+
+
+def _positive_int(value: object, field: str) -> int:
+    if type(value) is not int or value <= 0:
+        raise ReceiptOriginError(field + " must be a positive integer")
+    return value
+
+
+def _sha40(value: object, field: str) -> str:
+    if not isinstance(value, str) or not guard.HEX40.fullmatch(value):
+        raise ReceiptOriginError(field + " must be a 40-hex revision")
+    return value
+
+
+def _sha64(value: object, field: str) -> str:
+    if not isinstance(value, str) or not guard.HEX64.fullmatch(value):
+        raise ReceiptOriginError(field + " must be a 64-hex digest")
+    return value
+
+
+def _text(value: object, field: str, *, limit: int = 300) -> str:
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value) > limit
+        or any(ord(char) < 32 and char not in "\r\n\t" for char in value)
+    ):
+        raise ReceiptOriginError(field + " is missing or invalid")
+    return value
+
+
+def validate_expected(expected: object) -> dict:
+    if not isinstance(expected, dict) or set(expected) != EXPECTED_KEYS:
+        raise ReceiptOriginError(
+            "trusted receipt context has missing or unknown fields"
+        )
+    data = dict(expected)
+    _positive_int(data["artifact_id"], "expected artifact ID")
+    _text(data["repository"], "expected repository")
+    for key in (
+        "repository_id",
+        "pr_number",
+        "run_attempt",
+        "owner_id",
+        "rerun_actor_id",
+        "signer_id",
+    ):
+        _positive_int(data[key], "expected " + key)
+    for key in ("base_sha", "head_sha", "merge_base_sha", "workflow_revision"):
+        _sha40(data[key], "expected " + key)
+    _sha64(data["diff_sha256"], "expected diff digest")
+    for key in (
+        "owner_login",
+        "rerun_actor_login",
+        "workflow_path",
+        "run_ref",
+        "publisher_job",
+        "policy_version",
+        "signer_login",
+    ):
+        _text(data[key], "expected " + key)
+    if (
+        data["owner_login"] != data["rerun_actor_login"]
+        or data["owner_id"] != data["rerun_actor_id"]
+    ):
+        raise ReceiptOriginError("trusted owner and rerun actor context diverged")
+    if data["run_ref"] != "refs/heads/main":
+        raise ReceiptOriginError("receipt origin run_ref must be refs/heads/main")
+    if data["workflow_path"] != ".github/workflows/formal-review-dispatch.yml":
+        raise ReceiptOriginError("receipt origin workflow path is not trusted")
+    return data
+
+
+def _safe_receipts(archive: bytes) -> list[dict]:
+    if not isinstance(archive, bytes) or not archive:
+        raise ReceiptOriginError("artifact archive is empty")
+    if len(archive) > MAX_ARCHIVE_BYTES:
+        raise ReceiptOriginError("artifact archive exceeds safe size bound")
+    try:
+        bundle = zipfile.ZipFile(io.BytesIO(archive))
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise ReceiptOriginError("artifact archive is not a valid zip") from exc
+    entries = bundle.infolist()
+    if len(entries) > MAX_RECEIPT_FILES:
+        raise ReceiptOriginError("artifact archive has too many entries")
+    total = 0
+    receipts: list[dict] = []
+    for entry in entries:
+        name = entry.filename
+        if (
+            entry.is_dir()
+            or name.startswith("/")
+            or "\\" in name
+            or any(part in ("", ".", "..") for part in name.split("/"))
+        ):
+            raise ReceiptOriginError("artifact archive contains an unsafe path")
+        mode = (entry.external_attr >> 16) & 0o170000
+        if mode not in (0, stat.S_IFREG):
+            raise ReceiptOriginError("artifact archive contains a special file")
+        if not name.endswith(".json"):
+            continue
+        if entry.file_size <= 0 or entry.file_size > MAX_RECEIPT_FILE_BYTES:
+            raise ReceiptOriginError("artifact receipt file size is invalid")
+        total += entry.file_size
+        if total > MAX_UNCOMPRESSED_BYTES:
+            raise ReceiptOriginError("artifact archive uncompressed size exceeded")
+        try:
+            raw = bundle.read(entry)
+        except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+            raise ReceiptOriginError("artifact receipt file cannot be read") from exc
+        if len(raw) != entry.file_size:
+            raise ReceiptOriginError("artifact receipt file length mismatch")
+        try:
+            value = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, json.JSONDecodeError) as exc:
+            raise ReceiptOriginError("artifact receipt JSON is invalid") from exc
+        if isinstance(value, dict) and set(value) == guard.RECEIPT_KEYS:
+            receipts.append(value)
+    if not receipts:
+        raise ReceiptOriginError("artifact archive contains no canonical receipt")
+    if len(receipts) > MAX_RECEIPT_FILES:
+        raise ReceiptOriginError("artifact archive contains too many receipts")
+    return receipts
+
+
+def verify_receipt_origin(
+    api: object,
+    artifact_id: int,
+    *,
+    review: dict,
+    blockers: list[int],
+    expected: dict,
+    now: datetime,
+) -> tuple[dict, dict]:
+    """Fetch trusted run/artifact metadata and archive, then return ledger tuple."""
+    if not isinstance(now, datetime) or now.tzinfo is None:
+        raise ReceiptOriginError("receipt origin verification requires aware time")
+    context = validate_expected(expected)
+    if context["artifact_id"] != artifact_id:
+        raise ReceiptOriginError("artifact ID does not match trusted context")
+    artifact = api.get_artifact(context["repository"], artifact_id)
+    if not isinstance(artifact, dict):
+        raise ReceiptOriginError("artifact metadata readback is invalid")
+    if _positive_int(artifact.get("id"), "artifact ID") != artifact_id:
+        raise ReceiptOriginError("artifact ID readback mismatch")
+    _text(artifact.get("name"), "artifact name")
+    size = _positive_int(artifact.get("size_in_bytes"), "artifact size")
+    if size > MAX_ARCHIVE_BYTES:
+        raise ReceiptOriginError("artifact exceeds safe size bound")
+    if artifact.get("expired") is not False:
+        raise ReceiptOriginError("artifact proof is expired")
+    match = ARTIFACT_DIGEST.fullmatch(str(artifact.get("digest", "")))
+    if not match:
+        raise ReceiptOriginError("artifact archive digest is missing or invalid")
+    expected_digest = match.group(1)
+    run_meta = artifact.get("workflow_run")
+    if not isinstance(run_meta, dict):
+        raise ReceiptOriginError("artifact workflow run metadata is missing")
+    run_id = _positive_int(run_meta.get("id"), "run ID")
+    run = api.get_workflow_run(context["repository"], run_id)
+    if not isinstance(run, dict):
+        raise ReceiptOriginError("workflow run readback is invalid")
+    attempt = _positive_int(run.get("run_attempt"), "run attempt")
+    if attempt != context["run_attempt"]:
+        raise ReceiptOriginError("workflow run attempt mismatch")
+    if _positive_int(run.get("id"), "run ID") != run_id:
+        raise ReceiptOriginError("workflow run ID readback mismatch")
+    if run.get("event") != "workflow_dispatch":
+        raise ReceiptOriginError("artifact run is not owner workflow_dispatch")
+    if run.get("path") != context["workflow_path"]:
+        raise ReceiptOriginError("artifact run workflow path mismatch")
+    if run.get("head_sha") != context["workflow_revision"]:
+        raise ReceiptOriginError("artifact run workflow revision mismatch")
+    run_ref = "refs/heads/" + str(run.get("head_branch", ""))
+    if run_ref != context["run_ref"]:
+        raise ReceiptOriginError("artifact run ref mismatch")
+    repository = run.get("repository")
+    if (
+        not isinstance(repository, dict)
+        or repository.get("full_name") != context["repository"]
+        or repository.get("id") != context["repository_id"]
+    ):
+        raise ReceiptOriginError("artifact run repository identity mismatch")
+    if run_meta.get("repository_id") != context["repository_id"]:
+        raise ReceiptOriginError("artifact workflow run repository ID mismatch")
+    if run_meta.get("head_sha") != context["workflow_revision"]:
+        raise ReceiptOriginError("artifact workflow run revision mismatch")
+    actor = run.get("actor") or {}
+    triggering = run.get("triggering_actor") or {}
+    if (
+        actor.get("login") != context["owner_login"]
+        or actor.get("id") != context["owner_id"]
+        or triggering.get("login") != context["rerun_actor_login"]
+        or triggering.get("id") != context["rerun_actor_id"]
+    ):
+        raise ReceiptOriginError("artifact run owner or rerun actor mismatch")
+    jobs = api.get_workflow_jobs(context["repository"], run_id, attempt)
+    if not isinstance(jobs, list):
+        raise ReceiptOriginError("workflow job inventory is invalid")
+    matching_jobs = [
+        job
+        for job in jobs
+        if isinstance(job, dict)
+        and job.get("name") == context["publisher_job"]
+        and job.get("conclusion") == "success"
+        and job.get("run_id") == run_id
+        and job.get("run_attempt") == attempt
+    ]
+    if len(matching_jobs) != 1:
+        raise ReceiptOriginError("publisher job identity or success is not unique")
+    archive = api.download_artifact(
+        context["repository"], artifact_id, max_bytes=MAX_ARCHIVE_BYTES
+    )
+    if not isinstance(archive, bytes) or not archive:
+        raise ReceiptOriginError("artifact archive download is empty")
+    if hashlib.sha256(archive).hexdigest() != expected_digest:
+        raise ReceiptOriginError("artifact archive digest mismatch")
+    if len(archive) != size:
+        raise ReceiptOriginError("artifact archive size mismatch")
+    receipts = _safe_receipts(archive)
+    verification = {
+        "artifact_id": artifact_id,
+        "artifact_name": artifact["name"],
+        "artifact_digest": expected_digest,
+        "artifact_size_in_bytes": size,
+        "artifact_expired": False,
+        "run_id": run_id,
+        "run_attempt": attempt,
+        "workflow_path": context["workflow_path"],
+        "workflow_revision": context["workflow_revision"],
+        "run_ref": context["run_ref"],
+        "event": "workflow_dispatch",
+        "repository": context["repository"],
+        "repository_id": context["repository_id"],
+        "pr_number": context["pr_number"],
+        "base_sha": context["base_sha"],
+        "head_sha": context["head_sha"],
+        "merge_base_sha": context["merge_base_sha"],
+        "diff_sha256": context["diff_sha256"],
+        "owner_login": context["owner_login"],
+        "owner_id": context["owner_id"],
+        "rerun_actor_login": context["rerun_actor_login"],
+        "rerun_actor_id": context["rerun_actor_id"],
+        "publisher_job": context["publisher_job"],
+        "policy_version": context["policy_version"],
+        "signer_login": context["signer_login"],
+        "signer_id": context["signer_id"],
+    }
+    matches: list[dict] = []
+    for candidate in receipts:
+        try:
+            guard.validate_receipt(
+                candidate,
+                review=review,
+                verification=verification,
+                blockers=blockers,
+                now=now,
+            )
+        except guard.ReviewGuardError:
+            continue
+        matches.append(candidate)
+    if len(matches) != 1:
+        raise ReceiptOriginError(
+            "archive receipt does not uniquely match trusted origin"
+        )
+    return matches[0], verification
