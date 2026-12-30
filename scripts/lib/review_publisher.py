@@ -122,6 +122,8 @@ def plan_publication(
     reviews: list[dict],
     history_complete: bool,
     now: datetime,
+    verified_receipts: tuple | list = (),
+    owner_reconciliation: dict | None = None,
 ) -> dict:
     """Plan one serialized publication step from complete trusted history."""
     review_list = _require_complete_history(reviews, history_complete)
@@ -156,22 +158,55 @@ def plan_publication(
     snapshot = publication.build_snapshot(registry, lane_id, context=context)
 
     if event == "APPROVE":
-        ledger = guard.build_ledger(
-            review_list,
-            expected_login=login,
-            expected_id=numeric,
-            verified_receipts=(),
-            now=current_time,
-        )
+        try:
+            ledger = guard.build_ledger(
+                review_list,
+                expected_login=login,
+                expected_id=numeric,
+                verified_receipts=tuple(verified_receipts),
+                now=current_time,
+            )
+        except guard.ReviewGuardError as exc:
+            raise PublisherError(str(exc)) from exc
         if ledger["active_blockers"]:
-            return {
-                **base,
-                "action": "none",
-                "reason": "same-signer active blockers require verified receipt or owner reconciliation",
-                "request": None,
-                "idempotency_key": None,
-                "review_id": None,
-            }
+            if owner_reconciliation is None:
+                return {
+                    **base,
+                    "action": "none",
+                    "reason": "same-signer active blockers require verified receipt or owner reconciliation",
+                    "request": None,
+                    "idempotency_key": None,
+                    "review_id": None,
+                }
+            try:
+                guard.evaluate_guard(
+                    review_list,
+                    event=event,
+                    payload=request,
+                    expected_login=login,
+                    expected_id=numeric,
+                    verified_receipts=tuple(verified_receipts),
+                    owner_reconciliation=owner_reconciliation,
+                    now=current_time,
+                )
+            except guard.ReviewGuardError as exc:
+                raise PublisherError(str(exc)) from exc
+        elif owner_reconciliation is not None:
+            try:
+                guard.evaluate_guard(
+                    review_list,
+                    event=event,
+                    payload=request,
+                    expected_login=login,
+                    expected_id=numeric,
+                    verified_receipts=tuple(verified_receipts),
+                    owner_reconciliation=owner_reconciliation,
+                    now=current_time,
+                )
+            except guard.ReviewGuardError as exc:
+                raise PublisherError(str(exc)) from exc
+    elif owner_reconciliation is not None:
+        raise PublisherError("only an APPROVE can reconcile prior blocking reviews")
 
     existing_same_head = [
         review
@@ -255,22 +290,52 @@ def _current_eligibility(
     current_head_sha: str,
     current_base_sha: str,
     now: datetime,
+    owner_reconciliation: dict | None = None,
+    verified_receipts: tuple | list = (),
+    confirmed_review_id: int | None = None,
 ) -> tuple[str, list[int]]:
     if current_head_sha != plan["head_sha"] or current_base_sha != plan["base_sha"]:
         return "stale", []
     if event != "APPROVE":
         return "unknown", []
-    ledger = guard.build_ledger(
-        reviews,
-        expected_login=login,
-        expected_id=numeric,
-        verified_receipts=(),
-        now=now,
-    )
+    try:
+        ledger = guard.build_ledger(
+            reviews,
+            expected_login=login,
+            expected_id=numeric,
+            verified_receipts=tuple(verified_receipts),
+            now=now,
+        )
+    except guard.ReviewGuardError as exc:
+        raise PublisherError(str(exc)) from exc
     blockers = ledger["active_blockers"]
-    if blockers:
-        return "blocked", blockers
-    return "eligible", []
+    if not blockers:
+        return "eligible", []
+    if owner_reconciliation is not None and type(confirmed_review_id) is int:
+        request = plan.get("request") or {}
+        prior = [
+            item
+            for item in reviews
+            if not isinstance(item, dict) or item.get("id") != confirmed_review_id
+        ]
+        try:
+            guard.evaluate_guard(
+                prior,
+                event="APPROVE",
+                payload=request,
+                expected_login=login,
+                expected_id=numeric,
+                verified_receipts=tuple(verified_receipts),
+                owner_reconciliation=owner_reconciliation,
+                now=now,
+            )
+        except guard.ReviewGuardError:
+            pass
+        else:
+            cleared = {item for item in owner_reconciliation["blocker_ids"]}
+            if set(blockers) <= cleared:
+                return "eligible", []
+    return "blocked", blockers
 
 
 def reconcile_lost_post(
@@ -281,6 +346,8 @@ def reconcile_lost_post(
     current_head_sha: str,
     current_base_sha: str,
     now: datetime,
+    owner_reconciliation: dict | None = None,
+    verified_receipts: tuple | list = (),
 ) -> dict:
     """Classify an ambiguous POST by fresh complete history and exact identity.
 
@@ -400,6 +467,9 @@ def reconcile_lost_post(
         current_head_sha=fresh_head,
         current_base_sha=fresh_base,
         now=current_time,
+        owner_reconciliation=owner_reconciliation,
+        verified_receipts=verified_receipts,
+        confirmed_review_id=confirmed_id,
     )
     return {
         "status": "already_published",

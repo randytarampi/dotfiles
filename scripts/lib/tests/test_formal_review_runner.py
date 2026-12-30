@@ -72,8 +72,17 @@ class FakeAPI:
         assert slug == "opencode-randytarampi-ca"
         return dict(SIGNER)
 
+    def get_user(self, login):
+        return {
+            "login": login,
+            "id": 592216 if login == "randytarampi" else 123,
+        }
+
     def get_repo(self, _repository):
-        return {"default_branch": "main"}
+        return {
+            "default_branch": "main",
+            "owner": {"login": "randytarampi", "id": 592216},
+        }
 
     def get_pull(self, _repository, _pr):
         return {
@@ -159,6 +168,7 @@ class FakeAPI:
 
 
 def run_lane(tmp_path, api=None, **overrides):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     artifact = tmp_path / "opencode-formal.json"
     head = tmp_path / "opencode-formal-head.txt"
     meta = tmp_path / "opencode-formal-meta.json"
@@ -196,6 +206,13 @@ def run_lane(tmp_path, api=None, **overrides):
         "now": NOW,
     }
     kwargs.update(overrides)
+    if "recovery" in kwargs and kwargs["recovery"] is not None:
+        recovery = dict(kwargs["recovery"])
+        if recovery.get("artifact_sha256") == "AUTO":
+            recovery["artifact_sha256"] = hashlib.sha256(
+                artifact.read_bytes()
+            ).hexdigest()
+        kwargs["recovery"] = recovery
     prior = kwargs.pop("prior_intent_dir", None)
     runner.publish_lane(formal_registry(), mode="plan", **kwargs)
     receipt = runner.publish_lane(
@@ -505,3 +522,104 @@ def test_foreign_intent_marker_author_fails_closed(tmp_path):
             run_id="run-one",
             **base_kwargs,
         )
+
+
+def _blocker_review():
+    return {
+        "id": 77,
+        "user": dict(SIGNER),
+        "state": "CHANGES_REQUESTED",
+        "body": "Needs validation before approval.",
+        "commit_id": HEAD,
+        "submitted_at": "2026-12-28T02:00:00Z",
+    }
+
+
+def _recovery(**overrides):
+    data = {
+        "owner_login": "randytarampi",
+        "blocker_ids": [77],
+        "reason": "Blocker repaired and verified in exact fixture head",
+        "evidence_sha256": "e" * 64,
+        "artifact_sha256": "AUTO",
+    }
+    data.update(overrides)
+    return data
+
+
+def test_owner_recovery_clears_exact_active_blocker_set(tmp_path):
+    plain_api = FakeAPI()
+    plain_api.reviews = [_blocker_review()]
+    blocked, _ = run_lane(tmp_path / "blocked", plain_api)
+    assert blocked["plan_action"] == "none"
+    assert plain_api.posted == []
+
+    api = FakeAPI()
+    api.reviews = [_blocker_review()]
+    receipt, receipt_dir = run_lane(tmp_path / "recovered", api, recovery=_recovery())
+    assert receipt["plan_action"] == "publish"
+    assert receipt["publication_confirmed"] is True
+    assert receipt["eligibility"] == "eligible"
+    assert receipt["review_id"] == 99
+    assert len(api.posted) == 1
+    assert api.posted[0]["event"] == "APPROVE"
+    recovery_receipt = json.loads(
+        (receipt_dir / "opencode-recovery-receipt.json").read_text()
+    )
+    assert set(recovery_receipt) == {
+        "schema_version",
+        "blocker_ids",
+        "reason",
+        "evidence_sha256",
+        "review_id",
+        "review_state",
+        "review_commit_id",
+        "review_submitted_at",
+        "review_body_sha256",
+        "issued_at",
+        "expires_at",
+    }
+    assert recovery_receipt["blocker_ids"] == [77]
+    assert recovery_receipt["review_id"] == 99
+    assert recovery_receipt["review_state"] == "APPROVED"
+
+
+def test_owner_recovery_lost_post_confirms_and_remains_eligible(tmp_path):
+    api = FakeAPI(fail_after_post=True)
+    api.reviews = [_blocker_review()]
+    receipt, _ = run_lane(tmp_path, api, recovery=_recovery())
+    assert receipt["publication_confirmed"] is True
+    assert receipt["review_id"] == 99
+    assert receipt["eligibility"] == "eligible"
+    assert len(api.posted) == 1
+    assert "connection lost" in receipt["post_error"]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"artifact_sha256": "f" * 64}, "artifact"),
+        ({"blocker_ids": [999]}, "must name every active Woofbot blocker"),
+        ({"owner_login": "someone-else"}, "repository owner"),
+        ({"reason": ""}, "safe, specific reason"),
+        ({"trigger_authorized": False}, "authorized trigger"),
+    ],
+)
+def test_owner_recovery_mismatches_fail_closed(tmp_path, overrides, expected):
+    api = FakeAPI()
+    api.reviews = [_blocker_review()]
+    kwargs = {"recovery": _recovery(**overrides)}
+    if "trigger_authorized" in overrides:
+        kwargs["trigger_authorized"] = overrides["trigger_authorized"]
+        kwargs["recovery"] = _recovery()
+    with pytest.raises((runner.GitHubAPIError, Exception)) as exc:
+        run_lane(tmp_path, api, **kwargs)
+    assert expected in str(exc.value)
+    assert api.posted == []
+
+
+def test_recovery_without_active_blocker_fails_closed(tmp_path):
+    api = FakeAPI()
+    with pytest.raises(Exception, match="without an active blocker"):
+        run_lane(tmp_path, api, recovery=_recovery(blocker_ids=[77]))
+    assert api.posted == []

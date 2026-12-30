@@ -68,6 +68,26 @@ on:
         required: false
         type: boolean
         default: false
+      recovery_blocker_ids:
+        description: "Owner recovery: complete active same-signer blocker review IDs"
+        required: false
+        type: string
+        default: ""
+      recovery_reason:
+        description: "Owner recovery: specific reconciliation reason"
+        required: false
+        type: string
+        default: ""
+      recovery_evidence_sha256:
+        description: "Owner recovery: SHA-256 digest of reconciliation evidence"
+        required: false
+        type: string
+        default: ""
+      recovery_artifact_sha256:
+        description: "Owner recovery: SHA-256 digest of the exact formal artifact"
+        required: false
+        type: string
+        default: ""
     secrets:
       OPENCODE_API_KEY:
         required: false
@@ -1218,6 +1238,11 @@ jobs:
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
           FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.recovery_artifact_sha256 }}
         run: |
           set -euo pipefail
           args=(
@@ -1236,6 +1261,15 @@ jobs:
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
             args+=(--completeness-adjudicated)
           fi
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}${RECOVERY_ARTIFACT_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
+          fi
           python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
       - name: Upload OpenCode formal intent
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',opencode,') }}
@@ -1253,6 +1287,11 @@ jobs:
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
           FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.recovery_artifact_sha256 }}
         run: |
           set -euo pipefail
           args=(
@@ -1272,6 +1311,15 @@ jobs:
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
             args+=(--completeness-adjudicated)
           fi
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}${RECOVERY_ARTIFACT_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
+          fi
           python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
       - name: Plan Junie formal intent
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',junie,') }}
@@ -1281,6 +1329,11 @@ jobs:
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
           FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.recovery_artifact_sha256 }}
         run: |
           set -euo pipefail
           args=(
@@ -1299,6 +1352,15 @@ jobs:
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
             args+=(--completeness-adjudicated)
           fi
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}${RECOVERY_ARTIFACT_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
+          fi
           python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
       - name: Upload Junie formal intent
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',junie,') }}
@@ -1316,6 +1378,11 @@ jobs:
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
           FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.recovery_artifact_sha256 }}
         run: |
           set -euo pipefail
           args=(
@@ -1335,6 +1402,15 @@ jobs:
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
             args+=(--completeness-adjudicated)
           fi
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}${RECOVERY_ARTIFACT_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
+          fi
           python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
       - name: Plan Gemini formal intent
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',gemini,') }}
@@ -1344,6 +1420,11 @@ jobs:
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
           FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.recovery_artifact_sha256 }}
         run: |
           set -euo pipefail
           args=(
@@ -1362,6 +1443,15 @@ jobs:
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
             args+=(--completeness-adjudicated)
           fi
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}${RECOVERY_ARTIFACT_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
+          fi
           python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
       - name: Upload Gemini formal intent
         if: ${{ contains(format(',{0},', needs.parse.outputs.agents), ',gemini,') }}
@@ -1379,6 +1469,11 @@ jobs:
           PR_NUMBER: ${{ needs.parse.outputs.pr_number }}
           POLICY_REF: ${{ inputs.trusted_ref }}
           FORMAL_COMPLETENESS_ADJUDICATED: ${{ inputs.formal_completeness_adjudicated }}
+          RECOVERY_OWNER_LOGIN: ${{ github.actor }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+          RECOVERY_ARTIFACT_SHA256: ${{ inputs.recovery_artifact_sha256 }}
         run: |
           set -euo pipefail
           args=(
@@ -1397,6 +1492,15 @@ jobs:
           )
           if [[ "${FORMAL_COMPLETENESS_ADJUDICATED}" == "true" ]]; then
             args+=(--completeness-adjudicated)
+          fi
+          if [[ -n "${RECOVERY_BLOCKER_IDS}${RECOVERY_REASON}${RECOVERY_EVIDENCE_SHA256}${RECOVERY_ARTIFACT_SHA256}" ]]; then
+            args+=(
+              --recovery-owner-login "${RECOVERY_OWNER_LOGIN}"
+              --recovery-blocker-ids "${RECOVERY_BLOCKER_IDS}"
+              --recovery-reason "${RECOVERY_REASON}"
+              --recovery-evidence-sha256 "${RECOVERY_EVIDENCE_SHA256}"
+              --recovery-artifact-sha256 "${RECOVERY_ARTIFACT_SHA256}"
+            )
           fi
           python3 trusted-dotfiles/scripts/lib/formal_review_runner.py "${args[@]}"
       - name: Upload formal review receipts
