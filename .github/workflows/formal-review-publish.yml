@@ -137,13 +137,13 @@ jobs:
           import os
           from pathlib import Path
           keys = (
-              "repository", "lane", "pr_number", "trusted_ref",
+              "repository", "lane", "pr_number", "policy_ref",
               "producer_run_id", "producer_run_attempt", "artifact_id",
               "artifact_digest",
           )
           env_map = {
               "repository": "GITHUB_REPOSITORY", "lane": "LANE",
-              "pr_number": "PR_NUMBER", "trusted_ref": "POLICY_REF",
+              "pr_number": "PR_NUMBER", "policy_ref": "POLICY_REF",
               "producer_run_id": "PRODUCER_RUN_ID",
               "producer_run_attempt": "PRODUCER_RUN_ATTEMPT",
               "artifact_id": "ARTIFACT_ID", "artifact_digest": "ARTIFACT_DIGEST",
