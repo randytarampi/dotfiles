@@ -59,22 +59,23 @@ The generated block below is the single exhaustive mapping of static registry as
 | Tier | Default council preset | Profile |
 |---|---|---|
 | `anthropic` | `anthropic` | — |
+| `chatgpt` | `chatgpt` | — |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | — |
 | `cohere` | `cohere` | — |
 | `free` | `free` | — |
 | `local` | `local` | `balanced` |
 | `local-loud` | `local-loud` | `loud` |
 | `local-quiet` | `local-quiet` | `quiet` |
 | `local-solo` | `local-solo` | — |
+| `ollama` | `ollama` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | — |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | — |
 | `omo-slim-openai` | `omo-slim-openai` | — |
 | `omo-slim-opencode-zen-free` | `omo-slim-opencode-zen-free` | — |
 | `omo-slim-thirty-dollars` | `omo-slim-thirty-dollars` | — |
-| `plus` | `plus` | — |
-| `chatgpt-anthropic` | `chatgpt-anthropic` | — |
 | `poolside` | `poolside` | — |
 | `pro` | `pro` | — |
-| `ollama-chatgpt` | `ollama-chatgpt` | — |
-| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | — |
 
 ### Generated role assignments
 
@@ -88,6 +89,22 @@ The generated block below is the single exhaustive mapping of static registry as
 | `anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
 | `anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
 | `anthropic` | `orchestrator` | `anthropic/claude-sonnet-5-6` | — | — |
+| `chatgpt` | `council` | `openai/gpt-6.2-sol` | `high` | — |
+| `chatgpt` | `designer` | `openai/gpt-6.1-terra` | `medium` | — |
+| `chatgpt` | `explorer` | `openai/gpt-6-luna` | `low` | — |
+| `chatgpt` | `fixer` | `openai/gpt-6-luna` | `medium` | — |
+| `chatgpt` | `librarian` | `openai/gpt-6-luna` | `low` | — |
+| `chatgpt` | `observer` | `openai/gpt-6.1-terra` | `low` | — |
+| `chatgpt` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
+| `chatgpt` | `orchestrator` | `openai/gpt-6.1-terra` | `high` | — |
+| `chatgpt-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` | — |
+| `chatgpt-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
+| `chatgpt-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `chatgpt-anthropic` | `fixer` | `anthropic/claude-haiku-5-5` | `high` | — |
+| `chatgpt-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
+| `chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
+| `chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.1-terra` | `high` | — |
 | `cohere` | `council` | `cohere/command-r-plus-08-2024` | — | — |
 | `cohere` | `designer` | `cohere/command-a-03-2025` | — | — |
 | `cohere` | `explorer` | `cohere/command-r-08-2024` | — | — |
@@ -136,6 +153,30 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `observer` | `_local:solo` | `low` | — |
 | `local-solo` | `oracle` | `_local:solo` | `max` | — |
 | `local-solo` | `orchestrator` | `_local:solo` | `medium` | — |
+| `ollama` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
+| `ollama` | `designer` | `ollama-cloud/glm-5.4` | `medium` | — |
+| `ollama` | `explorer` | `ollama-cloud/gemma4:31b` | `low` | — |
+| `ollama` | `fixer` | `ollama-cloud/kimi-k2.7-code` | `high` | — |
+| `ollama` | `librarian` | `ollama-cloud/gemma4:31b` | `low` | — |
+| `ollama` | `observer` | `ollama-cloud/gemma4:31b` | `low` | — |
+| `ollama` | `oracle` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
+| `ollama` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
+| `ollama-chatgpt` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
+| `ollama-chatgpt` | `designer` | `openai/gpt-6-luna` | `medium` | — |
+| `ollama-chatgpt` | `explorer` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt` | `fixer` | `openai/gpt-6-luna` | `medium` | — |
+| `ollama-chatgpt` | `librarian` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt` | `observer` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
+| `ollama-chatgpt` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
+| `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
+| `ollama-chatgpt-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
+| `ollama-chatgpt-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `ollama-chatgpt-anthropic` | `fixer` | `openai/gpt-6-luna` | `high` | — |
+| `ollama-chatgpt-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
+| `ollama-chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
+| `ollama-chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
+| `ollama-chatgpt-anthropic` | `orchestrator` | `anthropic/claude-sonnet-5-6` | — | — |
 | `omo-slim-forty-dollars` | `council` | `openai/gpt-6.2-sol` | `max` | — |
 | `omo-slim-forty-dollars` | `designer` | `anthropic/claude-opus-5-6` | `high` | — |
 | `omo-slim-forty-dollars` | `explorer` | `openai/gpt-6-luna` | `low` | — |
@@ -168,22 +209,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `omo-slim-thirty-dollars` | `observer` | `openai/gpt-6-luna` | `low` | — |
 | `omo-slim-thirty-dollars` | `oracle` | `openai/gpt-6.3-astra` | `high` | — |
 | `omo-slim-thirty-dollars` | `orchestrator` | `openai/gpt-6.2-sol` | `medium` | — |
-| `plus` | `council` | `openai/gpt-6.2-sol` | `high` | — |
-| `plus` | `designer` | `openai/gpt-6.1-terra` | `medium` | — |
-| `plus` | `explorer` | `openai/gpt-6-luna` | `low` | — |
-| `plus` | `fixer` | `openai/gpt-6-luna` | `medium` | — |
-| `plus` | `librarian` | `openai/gpt-6-luna` | `low` | — |
-| `plus` | `observer` | `openai/gpt-6.1-terra` | `low` | — |
-| `plus` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
-| `plus` | `orchestrator` | `openai/gpt-6.1-terra` | `high` | — |
-| `chatgpt-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` | — |
-| `chatgpt-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
-| `chatgpt-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `chatgpt-anthropic` | `fixer` | `anthropic/claude-haiku-5-5` | `high` | — |
-| `chatgpt-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
-| `chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
-| `chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.1-terra` | `high` | — |
 | `poolside` | `council` | `poolside/laguna-s-2.1` | — | — |
 | `poolside` | `designer` | `poolside/laguna-xs-2.1` | — | — |
 | `poolside` | `explorer` | `poolside/laguna-xs-2.1` | — | — |
@@ -200,22 +225,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `pro` | `observer` | `ollama-cloud/gemma4:31b` | `low` | — |
 | `pro` | `oracle` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
 | `pro` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
-| `ollama-chatgpt` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
-| `ollama-chatgpt` | `designer` | `openai/gpt-6-luna` | `medium` | — |
-| `ollama-chatgpt` | `explorer` | `openai/gpt-6-luna` | `low` | — |
-| `ollama-chatgpt` | `fixer` | `openai/gpt-6-luna` | `medium` | — |
-| `ollama-chatgpt` | `librarian` | `openai/gpt-6-luna` | `low` | — |
-| `ollama-chatgpt` | `observer` | `openai/gpt-6-luna` | `low` | — |
-| `ollama-chatgpt` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
-| `ollama-chatgpt` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
-| `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
-| `ollama-chatgpt-anthropic` | `designer` | `anthropic/claude-sonnet-5-6` | `medium` | — |
-| `ollama-chatgpt-anthropic` | `explorer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `ollama-chatgpt-anthropic` | `fixer` | `openai/gpt-6-luna` | `high` | — |
-| `ollama-chatgpt-anthropic` | `librarian` | `openai/gpt-6-luna` | `low` | — |
-| `ollama-chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
-| `ollama-chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
-| `ollama-chatgpt-anthropic` | `orchestrator` | `anthropic/claude-sonnet-5-6` | — | — |
 
 ### Generated council seats
 
@@ -225,6 +234,14 @@ The generated block below is the single exhaustive mapping of static registry as
 | `anthropic` | `anthropic` | `beta` | `anthropic/claude-sonnet-5-6` | — |
 | `anthropic` | `anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` |
 | `anthropic` | `anthropic` | `gamma` | `anthropic/claude-opus-5-6` | — |
+| `chatgpt` | `chatgpt` | `alpha` | `openai/gpt-6.1-terra` | `high` |
+| `chatgpt` | `chatgpt` | `beta` | `openai/gpt-6.2-sol` | — |
+| `chatgpt` | `chatgpt` | `council` | `openai/gpt-6.2-sol` | `high` |
+| `chatgpt` | `chatgpt` | `gamma` | `openai/gpt-6.3-astra` | — |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `alpha` | `anthropic/claude-fable-5-2` | — |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `beta` | `openai/gpt-6.1-terra` | `high` |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` |
+| `chatgpt-anthropic` | `chatgpt-anthropic` | `gamma` | `openai/gpt-6.2-sol` | — |
 | `cohere` | `cohere` | `alpha` | `cohere/command-a-03-2025` | — |
 | `cohere` | `cohere` | `beta` | `cohere/command-r-08-2024` | — |
 | `cohere` | `cohere` | `council` | `cohere/command-r-plus-08-2024` | — |
@@ -249,6 +266,18 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `local-solo` | `beta` | `_local:solo` | — |
 | `local-solo` | `local-solo` | `council` | `_local:solo` | `max` |
 | `local-solo` | `local-solo` | `gamma` | `_local:solo` | — |
+| `ollama` | `ollama` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
+| `ollama` | `ollama` | `beta` | `ollama-cloud/glm-5.4` | `high` |
+| `ollama` | `ollama` | `council` | `ollama-cloud/glm-5.4` | `high` |
+| `ollama` | `ollama` | `gamma` | `ollama-cloud/kimi-k3.1-pro` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | `beta` | `openai/gpt-6.2-sol` | — |
+| `ollama-chatgpt` | `ollama-chatgpt` | `council` | `ollama-cloud/glm-5.4` | `high` |
+| `ollama-chatgpt` | `ollama-chatgpt` | `gamma` | `openai/gpt-6-luna` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `beta` | `openai/gpt-6.2-sol` | — |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` |
+| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `gamma` | `anthropic/claude-sonnet-5-6` | — |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `alpha` | `openai/gpt-6.3-astra` | `max` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `beta` | `anthropic/claude-opus-5-6` | `max` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `council` | `openai/gpt-6.2-sol` | `max` |
@@ -265,14 +294,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `omo-slim-thirty-dollars` | `omo-slim-thirty-dollars` | `beta` | `openai/gpt-6.3-astra` | — |
 | `omo-slim-thirty-dollars` | `omo-slim-thirty-dollars` | `council` | `openai/gpt-6.2-sol` | `high` |
 | `omo-slim-thirty-dollars` | `omo-slim-thirty-dollars` | `gamma` | `openai/gpt-6-luna` | — |
-| `plus` | `plus` | `alpha` | `openai/gpt-6.1-terra` | `high` |
-| `plus` | `plus` | `beta` | `openai/gpt-6.2-sol` | — |
-| `plus` | `plus` | `council` | `openai/gpt-6.2-sol` | `high` |
-| `plus` | `plus` | `gamma` | `openai/gpt-6.3-astra` | — |
-| `chatgpt-anthropic` | `chatgpt-anthropic` | `alpha` | `anthropic/claude-fable-5-2` | — |
-| `chatgpt-anthropic` | `chatgpt-anthropic` | `beta` | `openai/gpt-6.1-terra` | `high` |
-| `chatgpt-anthropic` | `chatgpt-anthropic` | `council` | `anthropic/claude-opus-5-6` | `xhigh` |
-| `chatgpt-anthropic` | `chatgpt-anthropic` | `gamma` | `openai/gpt-6.2-sol` | — |
 | `poolside` | `poolside` | `alpha` | `poolside/laguna-xs-2.1` | — |
 | `poolside` | `poolside` | `beta` | `poolside/laguna-s-2.1` | — |
 | `poolside` | `poolside` | `council` | `poolside/laguna-s-2.1` | — |
@@ -280,14 +301,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `pro` | `pro` | `beta` | `ollama-cloud/glm-5.4` | `high` |
 | `pro` | `pro` | `council` | `ollama-cloud/glm-5.4` | `high` |
 | `pro` | `pro` | `gamma` | `ollama-cloud/kimi-k3.1-pro` | — |
-| `ollama-chatgpt` | `ollama-chatgpt` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
-| `ollama-chatgpt` | `ollama-chatgpt` | `beta` | `openai/gpt-6.2-sol` | — |
-| `ollama-chatgpt` | `ollama-chatgpt` | `council` | `ollama-cloud/glm-5.4` | `high` |
-| `ollama-chatgpt` | `ollama-chatgpt` | `gamma` | `openai/gpt-6-luna` | — |
-| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
-| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `beta` | `openai/gpt-6.2-sol` | — |
-| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` |
-| `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `gamma` | `anthropic/claude-sonnet-5-6` | — |
 
 ### Generated ordered fallbacks
 
@@ -295,6 +308,21 @@ The generated block below is the single exhaustive mapping of static registry as
 |---|---|---|
 | `anthropic` | `oracle` | `anthropic/claude-opus-5-5` |
 | `anthropic` | `orchestrator` | `anthropic/claude-opus-5-5` |
+| `chatgpt` | `designer` | `openai/gpt-6-luna` |
+| `chatgpt` | `explorer` | `openai/gpt-5.6-luna` |
+| `chatgpt` | `fixer` | `openai/gpt-5.6-sol` |
+| `chatgpt` | `librarian` | `openai/gpt-5.6-luna` |
+| `chatgpt` | `observer` | `openai/gpt-6-luna` |
+| `chatgpt` | `oracle` | `openai/gpt-6.3-astra` |
+| `chatgpt` | `orchestrator` | `openai/gpt-6.2-sol` |
+| `chatgpt-anthropic` | `council` | `anthropic/claude-sonnet-5-6` |
+| `chatgpt-anthropic` | `designer` | `openai/gpt-6-luna` |
+| `chatgpt-anthropic` | `explorer` | `openai/gpt-5.6-luna` |
+| `chatgpt-anthropic` | `fixer` | `anthropic/claude-sonnet-5` |
+| `chatgpt-anthropic` | `librarian` | `anthropic/claude-haiku-5-5` |
+| `chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna` |
+| `chatgpt-anthropic` | `oracle` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
+| `chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
 | `cohere` | `designer` | `cohere/command-r-plus-08-2024` |
 | `cohere` | `explorer` | `cohere/command-a-03-2025` |
 | `cohere` | `fixer` | `cohere/command-r-plus-08-2024` |
@@ -308,6 +336,27 @@ The generated block below is the single exhaustive mapping of static registry as
 | `free` | `librarian` | `google/gemini-3.8-flash` |
 | `free` | `oracle` | `google/gemini-3.8-flash` |
 | `free` | `orchestrator` | `google/gemini-3.8-flash` |
+| `ollama` | `designer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama` | `fixer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama` | `observer` | `ollama-cloud/glm-5.4` |
+| `ollama` | `oracle` | `ollama-cloud/glm-5.4` |
+| `ollama` | `orchestrator` | `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `designer` | `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt` | `fixer` | `ollama-cloud/kimi-k2.7-code` |
+| `ollama-chatgpt` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt` | `observer` | `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `oracle` | `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt` | `orchestrator` | `openai/gpt-6.2-sol` |
+| `ollama-chatgpt-anthropic` | `designer` | `openai/gpt-6-luna`, `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt-anthropic` | `explorer` | `openai/gpt-5.6-luna`, `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt-anthropic` | `fixer` | `anthropic/claude-haiku-5-5`, `ollama-cloud/kimi-k2.7-code` |
+| `ollama-chatgpt-anthropic` | `librarian` | `anthropic/claude-haiku-5-5`, `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna`, `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt-anthropic` | `oracle` | `openai/gpt-5.6-sol`, `ollama-cloud/glm-5.4` |
+| `ollama-chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.2-sol`, `ollama-cloud/glm-5.4` |
 | `omo-slim-forty-dollars` | `designer` | `openai/gpt-6.1-terra` |
 | `omo-slim-forty-dollars` | `explorer` | `anthropic/claude-haiku-5-5` |
 | `omo-slim-forty-dollars` | `fixer` | `anthropic/claude-sonnet-5-5` |
@@ -329,21 +378,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `omo-slim-thirty-dollars` | `observer` | `openai/gpt-5.6-luna` |
 | `omo-slim-thirty-dollars` | `oracle` | `opencode/big-pickle` |
 | `omo-slim-thirty-dollars` | `orchestrator` | `opencode/big-pickle` |
-| `plus` | `designer` | `openai/gpt-6-luna` |
-| `plus` | `explorer` | `openai/gpt-5.6-luna` |
-| `plus` | `fixer` | `openai/gpt-5.6-sol` |
-| `plus` | `librarian` | `openai/gpt-5.6-luna` |
-| `plus` | `observer` | `openai/gpt-6-luna` |
-| `plus` | `oracle` | `openai/gpt-6.3-astra` |
-| `plus` | `orchestrator` | `openai/gpt-6.2-sol` |
-| `chatgpt-anthropic` | `council` | `anthropic/claude-sonnet-5-6` |
-| `chatgpt-anthropic` | `designer` | `openai/gpt-6-luna` |
-| `chatgpt-anthropic` | `explorer` | `openai/gpt-5.6-luna` |
-| `chatgpt-anthropic` | `fixer` | `anthropic/claude-sonnet-5` |
-| `chatgpt-anthropic` | `librarian` | `anthropic/claude-haiku-5-5` |
-| `chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna` |
-| `chatgpt-anthropic` | `oracle` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
-| `chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.3-astra`, `anthropic/claude-sonnet-5` |
 | `poolside` | `designer` | `poolside/laguna-s-2.1` |
 | `poolside` | `explorer` | `poolside/laguna-s-2.1` |
 | `poolside` | `fixer` | `poolside/laguna-xs-2.1` |
@@ -358,20 +392,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `pro` | `observer` | `ollama-cloud/glm-5.4` |
 | `pro` | `oracle` | `ollama-cloud/glm-5.4` |
 | `pro` | `orchestrator` | `ollama-cloud/glm-5.4` |
-| `ollama-chatgpt` | `designer` | `ollama-cloud/glm-5.4` |
-| `ollama-chatgpt` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `ollama-chatgpt` | `fixer` | `ollama-cloud/kimi-k2.7-code` |
-| `ollama-chatgpt` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` |
-| `ollama-chatgpt` | `observer` | `ollama-cloud/glm-5.4` |
-| `ollama-chatgpt` | `oracle` | `ollama-cloud/glm-5.4` |
-| `ollama-chatgpt` | `orchestrator` | `openai/gpt-6.2-sol` |
-| `ollama-chatgpt-anthropic` | `designer` | `openai/gpt-6-luna`, `ollama-cloud/glm-5.4` |
-| `ollama-chatgpt-anthropic` | `explorer` | `openai/gpt-5.6-luna`, `ollama-cloud/deepseek-v4.1-flash` |
-| `ollama-chatgpt-anthropic` | `fixer` | `anthropic/claude-haiku-5-5`, `ollama-cloud/kimi-k2.7-code` |
-| `ollama-chatgpt-anthropic` | `librarian` | `anthropic/claude-haiku-5-5`, `ollama-cloud/deepseek-v4.1-flash` |
-| `ollama-chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna`, `ollama-cloud/glm-5.4` |
-| `ollama-chatgpt-anthropic` | `oracle` | `openai/gpt-5.6-sol`, `ollama-cloud/glm-5.4` |
-| `ollama-chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.2-sol`, `ollama-cloud/glm-5.4` |
 
 Role or council entries absent from this table have an empty configured fallback chain (`[]`).
 
