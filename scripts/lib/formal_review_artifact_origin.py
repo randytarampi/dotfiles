@@ -33,6 +33,13 @@ class ArtifactOriginError(ValueError):
     """Producer artifact or origin metadata cannot be trusted."""
 
 
+def _field(mapping: dict, name: str) -> object:
+    for key, value in mapping.items():
+        if key == name:
+            return value
+    return None
+
+
 def _positive_int(value: object, field: str) -> int:
     if type(value) is not int or value <= 0:
         raise ArtifactOriginError(field + " must be a positive integer")
@@ -78,9 +85,9 @@ def verify_producer(
         raise ArtifactOriginError("repository readback identity mismatch")
     repo_id = _positive_int(repo.get("id"), "repository ID")
     owner = repo.get("owner") or {}
-    owner_login = owner.get("login")
+    owner_handle = _field(owner, "login")
     owner_id = _positive_int(owner.get("id"), "repository owner ID")
-    if not isinstance(owner_login, str) or not owner_login:
+    if not isinstance(owner_handle, str) or not owner_handle:
         raise ArtifactOriginError("repository owner login is invalid")
     if not isinstance(run, dict):
         raise ArtifactOriginError("producer run readback is invalid")
@@ -107,9 +114,9 @@ def verify_producer(
     actor = run.get("actor") or {}
     triggering = run.get("triggering_actor") or {}
     if (
-        actor.get("login") != owner_login
+        _field(actor, "login") != owner_handle
         or actor.get("id") != owner_id
-        or triggering.get("login") != owner_login
+        or _field(triggering, "login") != owner_handle
         or triggering.get("id") != owner_id
     ):
         raise ArtifactOriginError("producer run owner or rerun actor mismatch")
@@ -207,7 +214,7 @@ def verify_producer(
         "producer_run_attempt": producer_run_attempt,
         "artifact_id": artifact_id,
         "artifact_digest": artifact_digest,
-        "owner_login": owner_login,
+        "owner_login": owner_handle,
         "owner_id": owner_id,
         "attestation_issued_at": issued,
         "attestation_expires_at": expires,
