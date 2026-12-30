@@ -114,3 +114,151 @@ def test_workflow_has_bounded_execution():
     assert job["timeout-minutes"] == 15
     assert workflow["concurrency"]["group"] == "app-review-${{ inputs.pr_number }}"
     assert workflow["concurrency"]["cancel-in-progress"] is False
+
+
+def _guard_fixture():
+    import json
+    import sys
+    from datetime import datetime, timezone
+
+    if str(ROOT / "scripts" / "lib") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+    import app_review_guard as app_guard
+    import woofbot_review_guard as guard
+
+    signer = {"login": "woofbot-randytarampi-ca[bot]", "id": 353209076}
+    payload = {
+        "commit_id": "a" * 40,
+        "event": "APPROVE",
+        "body": "## Scope and head\n\nReviewed.\n\n## Verified\n\nOk.\n\n## Limits\n\nNone.\n",
+        "comments": [],
+    }
+    review = {
+        "id": 44,
+        "user": signer,
+        "state": "CHANGES_REQUESTED",
+        "body": "Needs a fix",
+        "commit_id": "9" * 40,
+        "submitted_at": "2026-12-29T02:00:00Z",
+    }
+    return app_guard, guard, signer, payload, json.dumps([review])
+
+
+def test_ordinary_woofbot_guard_requires_exact_owner_reconciliation():
+    import json
+    from datetime import datetime, timezone
+
+    app_guard, guard, signer, payload, raw = _guard_fixture()
+    try:
+        app_guard.evaluate_payload(
+            payload,
+            raw,
+            expected_login=signer["login"],
+            expected_id=signer["id"],
+            now=datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc),
+        )
+    except guard.ReviewGuardError as exc:
+        assert "uncleared Woofbot blockers" in str(exc)
+    else:
+        raise AssertionError("active blocker must refuse ordinary approval")
+
+    reconciliation = {
+        "blocker_ids": [44],
+        "reason": "Blocker repaired and verified in exact fixture head",
+        "evidence_sha256": "e" * 64,
+    }
+    count = app_guard.evaluate_payload(
+        payload,
+        raw,
+        expected_login=signer["login"],
+        expected_id=signer["id"],
+        reconciliation=reconciliation,
+        now=datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc),
+    )
+    assert count == 1
+    try:
+        app_guard.evaluate_payload(
+            payload,
+            raw,
+            expected_login=signer["login"],
+            expected_id=signer["id"],
+            reconciliation={**reconciliation, "blocker_ids": [999]},
+            now=datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc),
+        )
+    except guard.ReviewGuardError as exc:
+        assert "name every active Woofbot blocker" in str(exc)
+    else:
+        raise AssertionError("partial blocker set must fail closed")
+
+
+def test_ordinary_woofbot_guard_duplicate_key_and_input_validation():
+    import json
+
+    app_guard, _guard, signer, payload, raw = _guard_fixture()
+    payload = dict(payload)
+    payload["body"] = (
+        "## Scope and head\n\nReviewed.\n\n## Verified\n\nOk.\n\n## Limits\n\nNone.\n"
+        "<!-- woofbot-review:v1 key=fixture-key reviewer=oracle -->\n"
+    )
+    reviews = json.loads(raw)
+    reviews.append(
+        {
+            "id": 55,
+            "user": signer,
+            "state": "APPROVED",
+            "body": "<!-- woofbot-review:v1 key=fixture-key reviewer=oracle -->",
+            "commit_id": payload["commit_id"],
+            "submitted_at": "2026-12-29T02:01:00Z",
+        }
+    )
+    assert (
+        app_guard.duplicate_review_id(
+            payload,
+            reviews,
+            expected_login=signer["login"],
+            expected_id=signer["id"],
+        )
+        == 55
+    )
+    assert app_guard.owner_reconciliation("", "", "") is None
+    try:
+        app_guard.owner_reconciliation("44", "", "")
+    except app_guard.AppReviewGuardError as exc:
+        assert "together" in str(exc)
+    else:
+        raise AssertionError("partial recovery inputs must fail")
+    assert app_guard.parse_blocker_ids("50,44,44") == [44, 50]
+    try:
+        app_guard.parse_blocker_ids("0")
+    except app_guard.AppReviewGuardError:
+        pass
+    else:
+        raise AssertionError("invalid blocker ID must fail")
+
+
+def test_app_review_workflow_wires_guard_recovery_and_receipt():
+    workflow = load()
+    inputs = triggers(workflow)["workflow_dispatch"]["inputs"]
+    for key in (
+        "recovery_blocker_ids",
+        "recovery_reason",
+        "recovery_evidence_sha256",
+    ):
+        assert key in inputs
+    steps = workflow_steps()
+    names = [step.get("name") for step in steps]
+    assert "Guard same-signer blockers and refuse duplicate review" in names
+    assert "Write Woofbot recovery receipt" in names
+    guard_step = next(
+        step
+        for step in steps
+        if step.get("name") == "Guard same-signer blockers and refuse duplicate review"
+    )
+    assert "woofbot_review_guard" in guard_step["run"]
+    assert "app_review_guard" in guard_step["run"]
+    assert "RECOVERY_BLOCKER_IDS" in guard_step["env"]
+    receipt_step = next(
+        step for step in steps if step.get("name") == "Write Woofbot recovery receipt"
+    )
+    assert "woofbot-recovery-receipt.json" in receipt_step["run"]
+    assert "guard.RECEIPT_KEYS" in receipt_step["run"]

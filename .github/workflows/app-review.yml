@@ -69,6 +69,21 @@ on:
         description: Optional key; defaults to <pr>:<head>:<reviewer>:<event>
         required: false
         type: string
+      recovery_blocker_ids:
+        description: "Owner recovery: comma-separated complete active Woofbot blocker review IDs"
+        required: false
+        type: string
+        default: ""
+      recovery_reason:
+        description: "Owner recovery: specific reason for authoritative blocker reconciliation"
+        required: false
+        type: string
+        default: ""
+      recovery_evidence_sha256:
+        description: "Owner recovery: SHA-256 digest of the owner evidence"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -121,6 +136,7 @@ jobs:
           pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
           state="$(jq -r '.state' <<< "$pr")"
           base="$(jq -r '.base.ref' <<< "$pr")"
+          base_sha="$(jq -r '.base.sha' <<< "$pr")"
           head="$(jq -r '.head.sha' <<< "$pr")"
           default_branch="$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.default_branch')"
           if [[ "$state" != "open" ]]; then
@@ -135,6 +151,11 @@ jobs:
             echo "::error::stale review: requested ${HEAD_SHA}, current head is ${head}"
             exit 1
           fi
+          if [[ ! "$base_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::invalid base commit SHA"
+            exit 1
+          fi
+          echo "BASE_SHA=${base_sha}" >> "$GITHUB_ENV"
 
       - name: Prepare changed files
         env:
@@ -258,32 +279,57 @@ jobs:
           fi
           python3 scripts/app-review-payload.py "${args[@]}"
 
-      - name: Refuse duplicate review
+      - name: Guard same-signer blockers and refuse duplicate review
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_NUMBER: ${{ inputs.pr_number }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
         run: |
           set -euo pipefail
-          key="$(python3 - <<'PY'
-          import json, re
-          body = json.load(open("review-payload.json", encoding="utf-8"))["body"]
-          match = re.search(r"woofbot-review:v1 key=(\S+)", body)
-          print(match.group(1) if match else "")
-          PY
-          )"
-          if [[ -z "$key" ]]; then
-            echo "::error::review payload is missing the Woofbot marker key"
-            exit 1
-          fi
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews?per_page=100" > reviews-pages.json
-          existing="$(jq -s --arg actor "${APP_SLUG}[bot]" --arg key "$key" \
-            '[.[][] | select(.user.login == $actor and (.body | contains("woofbot-review:v1 key=" + $key + " "))) | .id] | first // empty' \
-            reviews-pages.json)"
-          if [[ -n "$existing" ]]; then
-            echo "::error::a Woofbot review with key ${key} already exists (${existing}); use a new idempotency key"
-            exit 1
-          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts/lib")
+          import app_review_guard as app_guard
+          import woofbot_review_guard as guard
+
+          payload = json.loads(Path("review-payload.json").read_text(encoding="utf-8"))
+          raw_reviews = Path("reviews-pages.json").read_text(encoding="utf-8")
+          reviews = guard.parse_pages(raw_reviews)
+          login = f"{os.environ['APP_SLUG']}[bot]"
+          numeric = int(os.environ.get("WOOFBOT_BOT_ID", "353209076"))
+          existing = app_guard.duplicate_review_id(
+              payload, reviews, expected_login=login, expected_id=numeric
+          )
+          if existing is not None:
+              raise SystemExit(
+                  f"a Woofbot review with this key already exists ({existing}); "
+                  "do not mint a new key to bypass a blocker: supply complete owner "
+                  "recovery inputs or reconcile the exact existing review"
+              )
+          reconciliation = app_guard.owner_reconciliation(
+              os.environ.get("RECOVERY_BLOCKER_IDS", ""),
+              os.environ.get("RECOVERY_REASON", ""),
+              os.environ.get("RECOVERY_EVIDENCE_SHA256", ""),
+          )
+          try:
+              count = app_guard.evaluate_payload(
+                  payload,
+                  raw_reviews,
+                  expected_login=login,
+                  expected_id=numeric,
+                  reconciliation=reconciliation,
+              )
+          except (app_guard.AppReviewGuardError, guard.ReviewGuardError) as exc:
+              raise SystemExit(f"Woofbot review guard refused: {exc}") from exc
+          print(f"Woofbot review guard accepted {count} historical reviews")
+          PY
 
       - name: Submit review
         id: submit
@@ -325,6 +371,8 @@ jobs:
           review="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews/${REVIEW_ID}")"
           state="$(jq -r '.state' <<< "$review")"
           commit="$(jq -r '.commit_id' <<< "$review")"
+          actor_login="$(jq -r '.user.login' <<< "$review")"
+          actor_id="$(jq -r '.user.id' <<< "$review")"
           if [[ "$state" != "$expected" ]]; then
             echo "::error::review ${REVIEW_ID} reports ${state}, expected ${expected}"
             exit 1
@@ -333,13 +381,92 @@ jobs:
             echo "::error::review ${REVIEW_ID} is attached to ${commit}, expected ${HEAD_SHA}"
             exit 1
           fi
-          current="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          if [[ "$actor_login" != "woofbot-randytarampi-ca[bot]" || "$actor_id" != "353209076" ]]; then
+            echo "::error::review ${REVIEW_ID} actor identity mismatch: ${actor_login} (${actor_id})"
+            exit 1
+          fi
+          pr_now="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          current="$(jq -r '.head.sha' <<< "$pr_now")"
+          current_base="$(jq -r '.base.sha' <<< "$pr_now")"
           if [[ "$current" != "$HEAD_SHA" ]]; then
             echo "::error::PR head changed during submission to ${current}; re-dispatch on the new head"
             exit 1
           fi
+          if [[ "$current_base" != "$BASE_SHA" ]]; then
+            echo "::error::PR base changed during submission to ${current_base}; re-dispatch"
+            exit 1
+          fi
           echo "Verified ${state} review ${REVIEW_ID} on ${HEAD_SHA}" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Write Woofbot recovery receipt
+        if: ${{ inputs.event == 'APPROVE' && (inputs.recovery_blocker_ids != '' || inputs.recovery_reason != '' || inputs.recovery_evidence_sha256 != '') }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          REVIEW_ID: ${{ env.REVIEW_ID }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          RECOVERY_BLOCKER_IDS: ${{ inputs.recovery_blocker_ids }}
+          RECOVERY_REASON: ${{ inputs.recovery_reason }}
+          RECOVERY_EVIDENCE_SHA256: ${{ inputs.recovery_evidence_sha256 }}
+        run: |
+          set -euo pipefail
+          review="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/reviews/${REVIEW_ID}")"
+          printf '%s\n' "$review" > woofbot-recovery-review.json
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          sys.path.insert(0, "scripts/lib")
+          import app_review_guard as app_guard
+          import woofbot_review_guard as guard
+
+          review = json.loads(Path("woofbot-recovery-review.json").read_text(encoding="utf-8"))
+          reconciliation = app_guard.owner_reconciliation(
+              os.environ.get("RECOVERY_BLOCKER_IDS", ""),
+              os.environ.get("RECOVERY_REASON", ""),
+              os.environ.get("RECOVERY_EVIDENCE_SHA256", ""),
+          )
+          if reconciliation is None:
+              raise SystemExit("recovery receipt requires owner reconciliation inputs")
+          if review.get("state") != "APPROVED" or review.get("commit_id") != os.environ["HEAD_SHA"]:
+              raise SystemExit("recovery receipt requires approved exact-head review readback")
+          body = review.get("body")
+          submitted = review.get("submitted_at")
+          if not isinstance(body, str) or not isinstance(submitted, str):
+              raise SystemExit("recovery review body/timestamp unavailable")
+          now = datetime.now(timezone.utc)
+          issued = now.isoformat().replace("+00:00", "Z")
+          expires = (now + timedelta(hours=24)).isoformat().replace("+00:00", "Z")
+          receipt = {
+              "schema_version": 1,
+              "blocker_ids": reconciliation["blocker_ids"],
+              "reason": reconciliation["reason"],
+              "evidence_sha256": reconciliation["evidence_sha256"],
+              "review_id": int(os.environ["REVIEW_ID"]),
+              "review_state": "APPROVED",
+              "review_commit_id": os.environ["HEAD_SHA"],
+              "review_submitted_at": submitted,
+              "review_body_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+              "issued_at": issued,
+              "expires_at": expires,
+          }
+          if set(receipt) != guard.RECEIPT_KEYS:
+              raise SystemExit("recovery receipt shape is invalid")
+          Path("woofbot-recovery-receipt.json").write_text(
+              json.dumps(receipt, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+      - name: Upload Woofbot recovery receipt
+        if: ${{ always() && inputs.event == 'APPROVE' && (inputs.recovery_blocker_ids != '' || inputs.recovery_reason != '' || inputs.recovery_evidence_sha256 != '') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: woofbot-recovery-receipt-${{ github.run_id }}
+          path: woofbot-recovery-receipt.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Summarize
         env:
           REVIEWER_NAME: ${{ inputs.reviewer_name }}

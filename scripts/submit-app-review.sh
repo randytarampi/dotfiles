@@ -11,13 +11,18 @@ usage() {
 Usage: scripts/submit-app-review.sh --pr NUMBER --event EVENT \
   --reviewer-name NAME --reviewer-model MODEL --head-sha SHA \
   --body-file PATH [--comments-file PATH] [--reviewer-model-source TEXT] \
-  [--changed-files-file PATH] [--idempotency-key KEY] [--dry-run]
+  [--changed-files-file PATH] [--idempotency-key KEY] \
+  [--recovery-blocker-ids IDS] [--recovery-reason TEXT] \
+  [--recovery-evidence-sha256 HEX64] [--dry-run]
 
 Events: COMMENT, REQUEST_CHANGES, APPROVE.
 
 The body file must use configs/review/app-review-template.md. Changed-line
 comments are a JSON array in --comments-file. For APPROVE, changed files are
-fetched from the PR when --changed-files-file is omitted.
+fetched from the PR when --changed-files-file is omitted. Owner reconciliation
+requires the complete comma-separated active blocker review IDs, a specific
+reason and the SHA-256 digest of the owner evidence; supplying a new
+idempotency key does not bypass an active same-signer blocker.
 USAGE
 }
 
@@ -47,6 +52,9 @@ body_file=""
 comments_file=""
 changed_files_file=""
 idempotency_key=""
+recovery_blocker_ids=""
+recovery_reason=""
+recovery_evidence_sha256=""
 dry_run=0
 
 while [[ $# -gt 0 ]]; do
@@ -105,6 +113,21 @@ while [[ $# -gt 0 ]]; do
     idempotency_key="$2"
     shift 2
     ;;
+  --recovery-blocker-ids)
+    need_value "$@"
+    recovery_blocker_ids="$2"
+    shift 2
+    ;;
+  --recovery-reason)
+    need_value "$@"
+    recovery_reason="$2"
+    shift 2
+    ;;
+  --recovery-evidence-sha256)
+    need_value "$@"
+    recovery_evidence_sha256="$2"
+    shift 2
+    ;;
   --dry-run)
     dry_run=1
     shift
@@ -126,6 +149,10 @@ esac
 [[ -f "$body_file" ]] || die "--body-file must exist"
 [[ -z "$comments_file" || -f "$comments_file" ]] || die "--comments-file must exist"
 [[ -z "$changed_files_file" || -f "$changed_files_file" ]] || die "--changed-files-file must exist"
+if [[ -n "$recovery_blocker_ids$recovery_reason$recovery_evidence_sha256" ]]; then
+  [[ -n "$recovery_blocker_ids" && -n "$recovery_reason" && -n "$recovery_evidence_sha256" ]] || die "owner recovery requires --recovery-blocker-ids, --recovery-reason and --recovery-evidence-sha256 together"
+  [[ "$recovery_evidence_sha256" =~ ^[0-9a-f]{64}$ ]] || die "--recovery-evidence-sha256 must be 64 lowercase hex characters"
+fi
 
 repo="$(gh repo view --json nameWithOwner --jq '.nameWithOwner')"
 current_head="$(gh api "repos/${repo}/pulls/${pr}" --jq '.head.sha')"
@@ -192,6 +219,7 @@ dispatch=(
 )
 [[ -z "$reviewer_model_source" ]] || dispatch+=(-f "reviewer_model_source=${reviewer_model_source}")
 [[ -z "$idempotency_key" ]] || dispatch+=(-f "idempotency_key=${idempotency_key}")
+[[ -z "$recovery_blocker_ids" ]] || dispatch+=(-f "recovery_blocker_ids=${recovery_blocker_ids}" -f "recovery_reason=${recovery_reason}" -f "recovery_evidence_sha256=${recovery_evidence_sha256}")
 
 gh "${dispatch[@]}"
 echo "dispatched Woofbot review for #${pr} at ${head_sha} (${event})"
