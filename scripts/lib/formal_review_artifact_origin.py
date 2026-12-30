@@ -64,7 +64,7 @@ def verify_producer(
     artifact: dict,
     archive: bytes,
     repository: str,
-    trusted_ref: str,
+    policy_ref: str,
     lane: str,
     pr_number: int,
     producer_run_id: int,
@@ -75,7 +75,7 @@ def verify_producer(
 ) -> tuple[dict, bytes]:
     if lane not in LANES:
         raise ArtifactOriginError("unsupported formal lane")
-    if not HEX40.fullmatch(trusted_ref):
+    if not HEX40.fullmatch(policy_ref):
         raise ArtifactOriginError("trusted policy revision is invalid")
     if not HEX64.fullmatch(artifact_digest):
         raise ArtifactOriginError("artifact digest is invalid")
@@ -106,7 +106,7 @@ def verify_producer(
         raise ArtifactOriginError("producer run workflow path mismatch")
     if run.get("status") != "completed" or run.get("conclusion") != "success":
         raise ArtifactOriginError("producer run did not complete successfully")
-    if run.get("head_sha") != trusted_ref:
+    if run.get("head_sha") != policy_ref:
         raise ArtifactOriginError("producer run revision does not match trusted policy")
     if run.get("head_branch") != "main":
         raise ArtifactOriginError("producer run ref is not main")
@@ -157,7 +157,7 @@ def verify_producer(
     if (
         workflow_run.get("id") != producer_run_id
         or workflow_run.get("repository_id") != repo_id
-        or workflow_run.get("head_sha") != trusted_ref
+        or workflow_run.get("head_sha") != policy_ref
         or workflow_run.get("head_branch") != "main"
     ):
         raise ArtifactOriginError("artifact workflow run metadata mismatch")
@@ -211,7 +211,7 @@ def verify_producer(
         "repository_id": repo_id,
         "pr_number": pr_number,
         "lane_id": lane,
-        "policy_sha": trusted_ref,
+        "policy_sha": policy_ref,
         "producer_run_id": producer_run_id,
         "producer_run_attempt": producer_run_attempt,
         "artifact_id": artifact_id,
@@ -258,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
             "repository",
             "lane",
             "pr_number",
-            "trusted_ref",
+            "policy_ref",
             "producer_run_id",
             "producer_run_attempt",
             "artifact_id",
@@ -283,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
             artifact=artifact,
             archive=archive,
             repository=inputs["repository"],
-            trusted_ref=inputs["trusted_ref"],
+            policy_ref=inputs["policy_ref"],
             lane=inputs["lane"],
             pr_number=inputs["pr_number"],
             producer_run_id=inputs["producer_run_id"],

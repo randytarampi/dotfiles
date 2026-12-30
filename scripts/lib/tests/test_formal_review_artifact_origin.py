@@ -100,7 +100,7 @@ def verify(**overrides):
         "artifact": artifact,
         "archive": archive,
         "repository": REPO,
-        "trusted_ref": REF,
+        "policy_ref": REF,
         "lane": LANE,
         "pr_number": PR,
         "producer_run_id": RUN,
