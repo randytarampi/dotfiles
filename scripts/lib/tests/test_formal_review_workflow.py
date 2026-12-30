@@ -63,7 +63,8 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
     assert "formal_review_artifact_origin.py" in raw
     assert "--producer-context-file" in rendered
     assert "--attestation-file" in rendered
-    assert "RULES_READBACK_TOKEN" in rendered
+    assert "RULES_READBACK_TOKEN" not in rendered
+    assert "permission-administration: read" in rendered
     assert "--input-file" in rendered
     assert "--metadata-dir" in rendered
     assert "artifact_digest" in raw
