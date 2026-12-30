@@ -20,6 +20,8 @@ BASE = "b" * 40
 POLICY = "c" * 40
 DIFF = "d" * 64
 ARTIFACT = "e" * 64
+ARTIFACT_FILE = "1" * 64
+ARTIFACT_ID = 700
 PROMPT = "f" * 64
 
 
@@ -32,6 +34,8 @@ def attestation_expected():
         "base_sha": BASE,
         "diff_sha256": DIFF,
         "artifact_sha256": ARTIFACT,
+        "artifact_file_sha256": ARTIFACT_FILE,
+        "artifact_id": ARTIFACT_ID,
         "policy_sha": POLICY,
         "method_id": "native-code-review",
         "method_revision": 1,
@@ -163,22 +167,40 @@ def branch_rules():
         {
             "type": "pull_request",
             "ruleset_id": 30713643,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
             "parameters": {
                 "required_approving_review_count": 1,
                 "dismiss_stale_reviews_on_push": True,
                 "allowed_merge_methods": ["merge", "squash", "rebase"],
             },
         },
-        {"type": "deletion", "ruleset_id": 30713641, "parameters": None},
-        {"type": "non_fast_forward", "ruleset_id": 30713641, "parameters": None},
+        {
+            "type": "deletion",
+            "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
+            "parameters": None,
+        },
+        {
+            "type": "non_fast_forward",
+            "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
+            "parameters": None,
+        },
         {
             "type": "pull_request",
             "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
             "parameters": {"required_approving_review_count": 0},
         },
         {
             "type": "required_status_checks",
             "ruleset_id": 30713641,
+            "ruleset_source_type": "Repository",
+            "ruleset_source": "randytarampi/dotfiles",
             "parameters": {
                 "required_status_checks": [
                     {"context": "ci/required", "integration_id": 15368},
@@ -267,7 +289,7 @@ def test_rule_readback_weakness_or_bypass_fails_closed(mutation, message):
     effective = branch_rules()
     mutation(tech, gov, effective)
     with pytest.raises(rules.RulesReadbackError, match=message):
-        rules.verify_rules_readback(effective, tech, gov)
+        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
 
 
 def test_rule_readback_missing_or_duplicate_rulesets_fail_closed():
@@ -300,3 +322,20 @@ def test_attestation_expected_context_and_bounded_lifetime_are_strict():
     long_lived["expires_at"] = "2027-01-02T02:55:00Z"
     with pytest.raises(attestation.AttestationError, match="bounded lifetime"):
         attestation.validate_attestation(long_lived, attestation_expected(), NOW)
+
+
+def test_effective_rule_source_must_match_required_rulesets():
+    tech = technical_ruleset()
+    gov = governance_ruleset()
+    effective = branch_rules()
+    effective[0]["ruleset_id"] = 999999
+    with pytest.raises(rules.RulesReadbackError, match="required rulesets"):
+        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
+    effective = branch_rules()
+    effective[0]["ruleset_source"] = "other/repo"
+    with pytest.raises(rules.RulesReadbackError, match="required rulesets"):
+        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")
+    effective = branch_rules()
+    effective[0]["ruleset_id"] = 30713641
+    with pytest.raises(rules.RulesReadbackError, match="governance approval"):
+        rules.verify_rules_readback(effective, tech, gov, "randytarampi/dotfiles")

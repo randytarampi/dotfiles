@@ -77,7 +77,7 @@ def fixture(archive=None):
     ]
     artifact = {
         "id": ARTIFACT,
-        "name": f"{LANE}-formal-{RUN}",
+        "name": f"{LANE}-formal-{RUN}-{ATTEMPT}",
         "expired": False,
         "size_in_bytes": len(archive),
         "digest": "sha256:" + digest,
@@ -116,6 +116,10 @@ def verify(**overrides):
 def test_valid_producer_artifact_returns_bound_context_and_safely_extracts(tmp_path):
     context, archive = verify()
     assert context["artifact_digest"] == hashlib.sha256(archive).hexdigest()
+    assert (
+        context["artifact_file_sha256"]
+        == hashlib.sha256(b'{"schema_version":1}').hexdigest()
+    )
     assert context["lane_id"] == LANE
     assert context["owner_id"] == PRODUCER
     assert context["producer_run_attempt"] == ATTEMPT
@@ -226,3 +230,83 @@ def test_archive_safety_and_digest_mismatches_fail_closed():
                 archive=archive_bytes,
                 artifact_digest=bad_digest,
             )
+
+
+def test_helper_cli_writes_verified_context_and_attestation(tmp_path):
+    import json
+
+    lane = "woofdy"
+    meta = {
+        "head_sha": "a" * 40,
+        "base_sha": "b" * 40,
+        "diff_sha256": "d" * 64,
+        "policy_sha": REF,
+        "producer": lane,
+        "method_id": "randy-review",
+        "method_revision": 1,
+        "prompt_sha256": "f" * 64,
+    }
+    archive = make_archive(
+        lane=lane,
+        extra={f"{lane}-formal-meta.json": json.dumps(meta).encode("utf-8")},
+    )
+    repo, run, jobs, artifact, archive, digest = fixture(archive=archive)
+    metadata = tmp_path / "metadata"
+    metadata.mkdir()
+    for name, value in (
+        ("repo.json", repo),
+        ("run.json", run),
+        ("jobs.json", jobs),
+        ("artifact.json", artifact),
+    ):
+        (metadata / name).write_text(json.dumps(value), encoding="utf-8")
+    (metadata / "archive.zip").write_bytes(archive)
+    input_file = tmp_path / "input.json"
+    input_file.write_text(
+        json.dumps(
+            {
+                "repository": REPO,
+                "lane": lane,
+                "pr_number": PR,
+                "policy_ref": REF,
+                "producer_run_id": RUN,
+                "producer_run_attempt": ATTEMPT,
+                "artifact_id": ARTIFACT,
+                "artifact_digest": digest,
+            }
+        ),
+        encoding="utf-8",
+    )
+    context_file = tmp_path / "out" / "context.json"
+    attestation_file = tmp_path / "out" / "attestation.json"
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    assert (
+        origin.main(
+            [
+                "--input-file",
+                str(input_file),
+                "--metadata-dir",
+                str(metadata),
+                "--output-dir",
+                str(out_dir),
+                "--context-file",
+                str(context_file),
+                "--attestation-file",
+                str(attestation_file),
+            ]
+        )
+        == 0
+    )
+    context = json.loads(context_file.read_text())
+    attestation = json.loads(attestation_file.read_text())
+    assert context["artifact_digest"] == digest
+    assert (
+        context["artifact_file_sha256"]
+        == hashlib.sha256(b'{"schema_version":1}').hexdigest()
+    )
+    assert attestation["artifact_id"] == ARTIFACT
+    assert attestation["artifact_sha256"] == digest
+    assert attestation["artifact_file_sha256"] == context["artifact_file_sha256"]
+    assert attestation["head_sha"] == meta["head_sha"]
+    assert attestation["policy_sha"] == REF

@@ -62,6 +62,8 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
     raw = PUBLISH_PATH.read_text(encoding="utf-8")
     assert "formal_review_artifact_origin.py" in raw
     assert "--producer-context-file" in rendered
+    assert "--attestation-file" in rendered
+    assert "RULES_READBACK_TOKEN" in rendered
     assert "--input-file" in rendered
     assert "--metadata-dir" in rendered
     assert "artifact_digest" in raw
@@ -131,12 +133,14 @@ def test_formal_junie_typed_requests_fail_closed_as_unsupported():
     step = next(
         item
         for item in parse_steps
-        if item.get("name") == "Reject unsupported formal Junie typed requests"
+        if item.get("name") == "Reject unsupported formal reviewer lanes"
     )
     assert step["if"] == "${{ inputs.formal_review }}"
     assert "AGENTS" in step["env"]
     assert "UNSUPPORTED" in step["run"]
     assert "prose summary" in step["run"]
+    assert "opencode|gemini|woofdy" in step["run"]
+    assert "copilot)" in step["run"]
     dispatch = load(DISPATCH_PATH)
     description = triggers(dispatch)["workflow_dispatch"]["inputs"]["agents"][
         "description"

@@ -316,16 +316,31 @@ jobs:
             printf 'prompt<<%s\n%s\n%s\n' "${delim}" "${prompt}" "${delim}"
           } >> "${GITHUB_OUTPUT}"
 
-      - name: Reject unsupported formal Junie typed requests
+      - name: Reject unsupported formal reviewer lanes
         if: ${{ inputs.formal_review }}
         env:
           AGENTS: ${{ steps.parse.outputs.agents }}
         run: |
           set -euo pipefail
-          if [[ ",${AGENTS}," == *,junie,* ]]; then
-            echo "Junie formal typed review is UNSUPPORTED with the current upstream action (it returns a prose summary, not the strict Review Envelope JSON). Keep the ordinary comment/label Junie path or remove junie from the formal agents input." >&2
-            exit 1
-          fi
+          [[ -n "${AGENTS}" ]]
+          IFS=',' read -ra requested_agents <<<"${AGENTS}"
+          for agent in "${requested_agents[@]}"; do
+            case "${agent}" in
+              opencode|gemini|woofdy) ;;
+              junie)
+                echo "Junie formal typed review is UNSUPPORTED with the current upstream action (it returns a prose summary, not the strict Review Envelope JSON). Keep the ordinary comment/label Junie path or remove junie from the formal agents input." >&2
+                exit 1
+                ;;
+              copilot)
+                echo "Copilot is not a formal voting/analysis lane; remove copilot from the formal agents input." >&2
+                exit 1
+                ;;
+              *)
+                echo "Unsupported formal reviewer lane: ${agent}" >&2
+                exit 1
+                ;;
+            esac
+          done
 
   # Native OpenCode GitHub integration: v2 CLI reviews both authenticated
   # label requests and comments. The OpenCode App publishes from an isolated job.
@@ -676,7 +691,7 @@ jobs:
         if: ${{ inputs.formal_review }}
         uses: actions/upload-artifact@v7
         with:
-          name: woofdy-formal-${{ github.run_id }}
+          name: woofdy-formal-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/woofdy-formal.json
             ${{ runner.temp }}/woofdy-formal-head.txt
@@ -1016,7 +1031,7 @@ jobs:
         if: ${{ inputs.formal_review }}
         uses: actions/upload-artifact@v7
         with:
-          name: opencode-formal-${{ github.run_id }}
+          name: opencode-formal-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/opencode-formal.json
             ${{ runner.temp }}/opencode-formal-head.txt
@@ -1284,7 +1299,7 @@ jobs:
         if: ${{ always() && inputs.formal_review }}
         uses: actions/upload-artifact@v7
         with:
-          name: junie-formal-${{ github.run_id }}
+          name: junie-formal-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/junie-formal.json
             ${{ runner.temp }}/junie-formal-head.txt
@@ -1498,7 +1513,7 @@ jobs:
         if: ${{ always() && inputs.formal_review }}
         uses: actions/upload-artifact@v7
         with:
-          name: gemini-formal-${{ github.run_id }}
+          name: gemini-formal-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/gemini-formal.json
             ${{ runner.temp }}/gemini-formal-head.txt

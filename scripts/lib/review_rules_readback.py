@@ -49,6 +49,7 @@ def verify_rules_readback(
     branch_rules: list[dict],
     technical_ruleset: dict,
     governance_ruleset: dict,
+    repository: str,
 ) -> dict:
     """Validate exact layered rulesets and effective branch rules."""
     tech = _check_scope(technical_ruleset, name="main-technical-integrity")
@@ -110,7 +111,22 @@ def verify_rules_readback(
         "rebase",
     }:
         raise RulesReadbackError("governance merge methods changed")
+    tech_id = tech.get("id")
+    gov_id = gov.get("id")
+    if type(tech_id) is not int or type(gov_id) is not int:
+        raise RulesReadbackError("ruleset IDs are missing")
     effective = _rules_by_type(branch_rules)
+    for rule in branch_rules:
+        if not isinstance(rule, dict):
+            raise RulesReadbackError("effective branch rule is malformed")
+        if (
+            rule.get("ruleset_source_type") != "Repository"
+            or rule.get("ruleset_source") != repository
+            or rule.get("ruleset_id") not in (tech_id, gov_id)
+        ):
+            raise RulesReadbackError(
+                "effective branch rule does not originate from the required rulesets"
+            )
     for required in (
         "deletion",
         "non_fast_forward",
@@ -119,6 +135,11 @@ def verify_rules_readback(
     ):
         if not effective.get(required):
             raise RulesReadbackError("effective branch rules missing " + required)
+    for required in ("deletion", "non_fast_forward", "required_status_checks"):
+        if not all(rule.get("ruleset_id") == tech_id for rule in effective[required]):
+            raise RulesReadbackError(
+                "effective technical rule does not originate from technical ruleset"
+            )
     effective_checks = {}
     for rule in effective["required_status_checks"]:
         for item in (rule.get("parameters") or {}).get("required_status_checks") or []:
@@ -128,11 +149,18 @@ def verify_rules_readback(
         if effective_checks.get(context) != EXPECTED_INTEGRATION_ID:
             raise RulesReadbackError("effective branch rules missing check " + context)
     effective_pr_counts = [
-        (rule.get("parameters") or {}).get("required_approving_review_count")
+        (
+            (rule.get("parameters") or {}).get("required_approving_review_count"),
+            rule.get("ruleset_id"),
+        )
         for rule in effective["pull_request"]
     ]
-    if not any(count == 1 for count in effective_pr_counts):
-        raise RulesReadbackError("effective branch rules do not enforce one approval")
+    if not any(
+        count == 1 and source == gov_id for count, source in effective_pr_counts
+    ):
+        raise RulesReadbackError(
+            "effective branch rules do not enforce one governance approval"
+        )
     snapshot = {
         "technical_ruleset_id": tech.get("id"),
         "governance_ruleset_id": gov.get("id"),
@@ -163,4 +191,4 @@ def read_and_verify_rules(api: object, repository: str, branch: str) -> dict:
     tech = api.get_ruleset(repository, tech_summary.get("id"))
     gov = api.get_ruleset(repository, gov_summary.get("id"))
     branch_rules = api.get_branch_rules(repository, branch)
-    return verify_rules_readback(branch_rules, tech, gov)
+    return verify_rules_readback(branch_rules, tech, gov, repository)
