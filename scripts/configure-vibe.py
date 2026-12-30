@@ -42,6 +42,7 @@ if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
 
 import logger  # noqa: E402
+from cli_helpers import add_common_args  # noqa: E402
 from file_utils import backup_file, write_text_file  # noqa: E402
 
 HOME = Path.home()
@@ -50,8 +51,8 @@ CONFIG_D_DIR = VIBE_HOME / "config.d"
 AGENTS_MD = VIBE_HOME / "AGENTS.md"
 
 # Marker for AGENTS.md managed block
-AGENTS_MARKER_START = "<!-- DOTFILES_VIBE_GUIDANCE_START -->"
-AGENTS_MARKER_END = "<!-- DOTFILES_VIBE_GUIDANCE_END -->"
+AGENTS_MARKER_START = "<!-- VIBE_GUIDANCE_START -->"
+AGENTS_MARKER_END = "<!-- VIBE_GUIDANCE_END -->"
 
 # Fragment definitions: filename -> content generator
 FRAGMENTS = {
@@ -160,7 +161,9 @@ def save_manifest(manifest: dict) -> None:
     os.chmod(manifest_path, 0o600)
 
 
-def check_fragment(filename: str, content: str, dry_run: bool) -> bool:
+def check_fragment(
+    filename: str, content: str, dry_run: bool, no_backup: bool = False
+) -> bool:
     """Check if a fragment needs to be written. Returns True if OK to write."""
     path = CONFIG_D_DIR / filename
 
@@ -188,13 +191,13 @@ def check_fragment(filename: str, content: str, dry_run: bool) -> bool:
     CONFIG_D_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(CONFIG_D_DIR, 0o700)
 
-    write_text_file(path, content)
+    write_text_file(path, content, backup=not no_backup)
     os.chmod(path, 0o600)
     logger.info(f"Wrote: {path}")
     return True
 
 
-def manage_agents_md(dry_run: bool) -> bool:
+def manage_agents_md(dry_run: bool, no_backup: bool = False) -> bool:
     """Manage the AGENTS.md marker block. Returns True if OK."""
     if is_symlink(AGENTS_MD):
         logger.error(f"Refusing to write through symlink: {AGENTS_MD}")
@@ -222,7 +225,7 @@ def manage_agents_md(dry_run: bool) -> bool:
         return True
 
     VIBE_HOME.mkdir(parents=True, exist_ok=True)
-    write_text_file(AGENTS_MD, new_text)
+    write_text_file(AGENTS_MD, new_text, backup=not no_backup)
     logger.info(f"Updated: {AGENTS_MD}")
     return True
 
@@ -292,10 +295,8 @@ def retire(dry_run: bool, force: bool) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Show what would change without writing"
-    )
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    add_common_args(parser, no_backup=True)
     parser.add_argument(
         "--check",
         action="store_true",
@@ -318,7 +319,9 @@ def main(argv=None) -> int:
 
     for filename, spec in FRAGMENTS.items():
         content = spec["content"]
-        if not check_fragment(filename, content, args.dry_run or args.check):
+        if not check_fragment(
+            filename, content, args.dry_run or args.check, args.no_backup
+        ):
             errors += 1
             continue
 
@@ -329,7 +332,7 @@ def main(argv=None) -> int:
             }
 
     if not (args.dry_run or args.check):
-        if not manage_agents_md(False):
+        if not manage_agents_md(False, args.no_backup):
             errors += 1
         save_manifest(manifest)
     elif args.check:

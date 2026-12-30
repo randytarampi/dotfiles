@@ -9,6 +9,7 @@ source "${LIB_DIR}/env.sh"
 # Hash triggers:
 # Brewfile.dev: {{ include "Brewfile.dev" | sha256sum }}
 # Brewfile.desktop.dev: {{ include "Brewfile.desktop.dev" | sha256sum }}
+# scripts/configure-vibe.py: {{ include "scripts/configure-vibe.py" | sha256sum }}
 
 # Load env before gate (DOTFILES_RUN_VIBE_SETUP is in ~/.env)
 load_env || warn "\$HOME/.env not found, skipping env load"

@@ -1899,6 +1899,25 @@
       "child_scripts": [
         "scripts/app-review-payload.py"
       ]
+    },
+    {
+      "path": "scripts/configure-vibe.py",
+      "capabilities": [
+        "public",
+        "mutates",
+        "backups"
+      ],
+      "enforcement": "strict",
+      "accepted_flags": [
+        "--help",
+        "--dry-run",
+        "--no-backup",
+        "--check",
+        "--retire",
+        "--force"
+      ],
+      "positional_operand": null,
+      "child_scripts": []
     }
   ]
 }

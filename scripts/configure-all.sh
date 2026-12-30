@@ -521,6 +521,13 @@ if ! step_skipped cortex && [[ "${DOTFILES_RUN_CORTEX_SETUP:-0}" == "1" ]]; then
 else
   info "DOTFILES_RUN_CORTEX_SETUP not set — skipping Cortex configuration"
 fi
+# 3.3. Mistral Vibe configuration (config.d fragments and MCP projection)
+if ! step_skipped vibe && [[ "${DOTFILES_RUN_VIBE_SETUP:-0}" == "1" ]]; then
+  info "Configuring Mistral Vibe..."
+  run_step "Vibe configuration" python3 "$SCRIPT_DIR/configure-vibe.py" ${COMMON_FORWARD_ARGS[@]+"${COMMON_FORWARD_ARGS[@]}"}
+else
+  info "DOTFILES_RUN_VIBE_SETUP=${DOTFILES_RUN_VIBE_SETUP:-0} — skipping Mistral Vibe configuration"
+fi
 
 # 3.5. Configure Meridian proxy plugin (must run after OpenCode; injects plugin into opencode.json)
 if [[ "$COMMON_DRY_RUN" == "1" ]]; then
