@@ -156,3 +156,21 @@ def test_woofdy_prompt_reconciles_canonical_method_with_trusted_adapter_gates():
     assert "do not declare check state or trusted adapter metadata UNKNOWN" in run
     assert "exact JSON schema and exact body headings" in run
     assert "Your entire final response must be the single strict JSON object" in run
+    assert "review_method_prompt" in run
+
+
+def test_canonical_formal_method_replaces_communication_section_and_binds_digest():
+    import sys
+
+    if str(ROOT / "scripts" / "lib") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+    import review_method_prompt as method
+
+    text = method.canonical_formal_method(ROOT)
+    assert "## Communication and output" not in text
+    assert "## Woofdy formal output" in text
+    assert "## References and portable bundles" in text
+    assert "exact body headings" in text
+    digest = method.woofdy_prompt_bytes(ROOT)
+    assert b"Formal Review Envelope output contract" in digest
+    assert b"## Woofdy formal output" in digest

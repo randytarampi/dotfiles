@@ -88,6 +88,7 @@ NON_TRACKED_SCRIPTS = {
     "scripts/lib/review_receipt_origin.py",  # Side-effect-free receipt-origin adapter; not a chezmoi config input
     "scripts/lib/review_attestation.py",  # Side-effect-free review attestation verifier; not a chezmoi config input
     "scripts/lib/review_rules_readback.py",  # Side-effect-free rules readback verifier; not a chezmoi config input
+    "scripts/lib/review_method_prompt.py",  # Side-effect-free canonical method prompt assembler; not a chezmoi config input
     "scripts/lib/woofdy_setup.py",  # Side-effect-free Woofdy setup/scaffold validator; not a chezmoi config input
     "scripts/lib/woofbot_review_guard.py",  # Pure review blocker ledger/receipt validation; never a chezmoi config input
     "scripts/lib/review_publication.py",  # Pure review publication registry/adapter/request contract; never a chezmoi config input

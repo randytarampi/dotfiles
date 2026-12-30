@@ -543,7 +543,17 @@ jobs:
           }
           if [[ "${FORMAL_REVIEW}" == "true" ]]; then
             cp "${TRUSTED_DOTFILES}/configs/review/formal-review-prompt.md" review-rubric.md
-            cp "${TRUSTED_DOTFILES}/configs/review/code-review-prompt.md" woofdy-method.md
+            python3 - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+          root = Path(os.environ["TRUSTED_DOTFILES"])
+          sys.path.insert(0, str(root / "scripts" / "lib"))
+          from review_method_prompt import canonical_formal_method
+          Path("woofdy-method.md").write_text(
+              canonical_formal_method(root) + "\n", encoding="utf-8"
+          )
+          PY
           else
             cp "${TRUSTED_DOTFILES}/configs/review/code-review-prompt.md" review-rubric.md
           fi
@@ -643,9 +653,11 @@ jobs:
               (tmp / "woofdy-formal.json").write_text(serialize_formal_result(parsed))
               (tmp / "woofdy-formal-head.txt").write_text(os.environ["REVIEWED_HEAD"] + "\n")
               import hashlib
-              prompt_path = Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/formal-review-prompt.md"
-              method_path = Path("woofdy-method.md")
-              registry = json.loads((Path(os.environ["TRUSTED_DOTFILES"]) / "configs/review/review-signers.json").read_text(encoding="utf-8"))
+              import sys as _sys
+              root = Path(os.environ["TRUSTED_DOTFILES"])
+              _sys.path.insert(0, str(root / "scripts" / "lib"))
+              from review_method_prompt import woofdy_prompt_bytes
+              registry = json.loads((root / "configs/review/review-signers.json").read_text(encoding="utf-8"))
               lane = next(item for item in registry["lanes"] if item["lane_id"] == "woofdy")
               meta = {
                   "head_sha": os.environ["REVIEWED_HEAD"],
@@ -655,7 +667,7 @@ jobs:
                   "producer": "woofdy",
                   "method_id": lane["method"]["id"],
                   "method_revision": lane["method"]["revision"],
-                  "prompt_sha256": hashlib.sha256(method_path.read_bytes() + b"\n\n" + prompt_path.read_bytes()).hexdigest(),
+                  "prompt_sha256": hashlib.sha256(woofdy_prompt_bytes(root)).hexdigest(),
               }
               (tmp / "woofdy-formal-meta.json").write_text(json.dumps(meta, sort_keys=True) + "\n")
           else:
