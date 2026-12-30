@@ -16,8 +16,10 @@ import json
 import os
 import re
 import stat
-import subprocess  # nosec B404 - fixed gh API argv only, no shell.
+import subprocess  # nosec B404 - bounded artifact archive download only, no shell.
 import sys
+import urllib.error
+import urllib.request
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -243,18 +245,28 @@ def _gh_environment() -> dict[str, str]:
 
 
 def _gh_api_json(path: str) -> object:
-    result = subprocess.run(  # nosec B603 B607 - fixed gh CLI argv only.
-        ["gh", "api", path],
-        capture_output=True,
-        text=True,
-        check=False,
-        env=_gh_environment(),
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise ArtifactOriginError("GH_TOKEN is required for artifact verification")
+    request = urllib.request.Request(
+        "https://api.github.com" + path,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": "Bearer " + token,
+            "User-Agent": "dotfiles-formal-artifact-origin",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
     )
-    if result.returncode != 0:
-        raise ArtifactOriginError("GitHub API readback failed for " + path)
     try:
-        return json.loads(result.stdout)
-    except ValueError as exc:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            if response.status != 200:
+                raise ArtifactOriginError("GitHub API readback failed for " + path)
+            payload = response.read(2_000_000)
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        raise ArtifactOriginError("GitHub API readback failed for " + path) from exc
+    try:
+        return json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
         raise ArtifactOriginError("GitHub API returned invalid JSON") from exc
 
 
@@ -317,10 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         extract_verified_archive(archive, args.lane, Path(args.output_dir))
         # Context contains only public repository/run/artifact identifiers.
         context_json = json.dumps(context, sort_keys=True, indent=2) + "\n"
-        Path(args.context_file).write_text(
-            context_json,  # codeql[py/clear-text-storage-sensitive-data]
-            encoding="utf-8",
-        )
+        Path(args.context_file).write_text(context_json, encoding="utf-8")
         print("Verified producer artifact origin and wrote context")
         return 0
     except ArtifactOriginError as exc:
