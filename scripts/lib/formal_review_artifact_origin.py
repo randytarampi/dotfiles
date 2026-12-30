@@ -15,7 +15,6 @@ import io
 import json
 import re
 import stat
-import subprocess  # nosec B404 - bounded artifact archive download only, no shell.
 import sys
 import zipfile
 from datetime import datetime, timedelta, timezone
@@ -228,30 +227,13 @@ def extract_verified_archive(archive: bytes, lane: str, output_dir: Path) -> Non
             target.write_bytes(raw)
 
 
-def _gh_api_json(path: str) -> object:
-    result = subprocess.run(  # nosec B603 B607 - fixed gh CLI argv only.
-        ["gh", "api", path],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise ArtifactOriginError("GitHub API readback failed for " + path)
+def _read_metadata(path: Path) -> object:
     try:
-        return json.loads(result.stdout)
-    except ValueError as exc:
-        raise ArtifactOriginError("GitHub API returned invalid JSON") from exc
-
-
-def _gh_api_bytes(path: str) -> bytes:
-    result = subprocess.run(  # nosec B603 B607 - fixed gh CLI argv only.
-        ["gh", "api", path],
-        capture_output=True,
-        check=False,
-    )
-    if result.returncode != 0 or not result.stdout:
-        raise ArtifactOriginError("GitHub artifact download failed")
-    return result.stdout
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise ArtifactOriginError(
+            "producer metadata readback is missing or invalid"
+        ) from exc
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -264,30 +246,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--producer-run-attempt", required=True, type=int)
     parser.add_argument("--artifact-id", required=True, type=int)
     parser.add_argument("--artifact-digest", required=True)
+    parser.add_argument("--metadata-dir", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--context-file", required=True)
     args = parser.parse_args(argv)
     try:
-        repo = _gh_api_json(f"/repos/{args.repository}")
-        run = _gh_api_json(
-            f"/repos/{args.repository}/actions/runs/{args.producer_run_id}"
-        )
-        jobs = _gh_api_json(
-            f"/repos/{args.repository}/actions/runs/{args.producer_run_id}/attempts/{args.producer_run_attempt}/jobs"
-        )
+        metadata_dir = Path(args.metadata_dir)
+        repo = _read_metadata(metadata_dir / "repo.json")
+        run = _read_metadata(metadata_dir / "run.json")
+        jobs = _read_metadata(metadata_dir / "jobs.json")
         if isinstance(jobs, dict):
             jobs = jobs.get("jobs")
-        artifact = _gh_api_json(
-            f"/repos/{args.repository}/actions/artifacts/{args.artifact_id}"
-        )
+        artifact = _read_metadata(metadata_dir / "artifact.json")
+        try:
+            archive = (metadata_dir / "archive.zip").read_bytes()
+        except OSError as exc:
+            raise ArtifactOriginError("artifact archive download is missing") from exc
         context, archive = verify_producer(
             repo=repo,
             run=run,
             jobs=jobs,
             artifact=artifact,
-            archive=_gh_api_bytes(
-                f"/repos/{args.repository}/actions/artifacts/{args.artifact_id}/zip"
-            ),
+            archive=archive,
             repository=args.repository,
             trusted_ref=args.trusted_ref,
             lane=args.lane,

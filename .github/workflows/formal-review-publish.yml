@@ -125,6 +125,13 @@ jobs:
           ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
         run: |
           set -euo pipefail
+          umask 077
+          mkdir -p producer-metadata
+          gh api "/repos/${GITHUB_REPOSITORY}" > producer-metadata/repo.json
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${PRODUCER_RUN_ID}" > producer-metadata/run.json
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${PRODUCER_RUN_ID}/attempts/${PRODUCER_RUN_ATTEMPT}/jobs" > producer-metadata/jobs.json
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}" > producer-metadata/artifact.json
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" > producer-metadata/archive.zip
           python3 trusted-dotfiles/scripts/lib/formal_review_artifact_origin.py \
             --repository "${GITHUB_REPOSITORY}" \
             --lane "${LANE}" \
@@ -134,6 +141,7 @@ jobs:
             --producer-run-attempt "${PRODUCER_RUN_ATTEMPT}" \
             --artifact-id "${ARTIFACT_ID}" \
             --artifact-digest "${ARTIFACT_DIGEST}" \
+            --metadata-dir producer-metadata \
             --output-dir formal-reviews \
             --context-file formal-reviews/producer-context.json
       - name: Mint OpenCode formal publisher token
