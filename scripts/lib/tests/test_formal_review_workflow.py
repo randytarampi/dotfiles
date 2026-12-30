@@ -117,3 +117,22 @@ def test_formal_prompt_requires_empty_comments_until_anchors_qualified():
     )
     assert "must be `[]`" in prompt
     assert "put any line-specific observations in `findings`/`body`" in prompt
+
+
+def test_formal_junie_typed_requests_fail_closed_as_unsupported():
+    workflow = load()
+    parse_steps = workflow["jobs"]["parse"]["steps"]
+    step = next(
+        item
+        for item in parse_steps
+        if item.get("name") == "Reject unsupported formal Junie typed requests"
+    )
+    assert step["if"] == "${{ inputs.formal_review }}"
+    assert "AGENTS" in step["env"]
+    assert "UNSUPPORTED" in step["run"]
+    assert "prose summary" in step["run"]
+    dispatch = load(DISPATCH_PATH)
+    description = triggers(dispatch)["workflow_dispatch"]["inputs"]["agents"][
+        "description"
+    ]
+    assert "junie formal typed is UNSUPPORTED" in description

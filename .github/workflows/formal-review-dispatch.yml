@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       agents:
-        description: "Comma-separated subset of opencode,junie,gemini"
+        description: "Comma-separated subset of opencode,gemini (junie formal typed is UNSUPPORTED)"
         required: false
         type: string
         default: "opencode"
