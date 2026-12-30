@@ -46,7 +46,7 @@ def check_api_key(provider: str, environ: Optional[dict] = None) -> str:
 
     Returns CONFIGURED, QUALIFIED, or UNAVAILABLE.
     """
-    env = environ or os.environ
+    env = os.environ if environ is None else environ
     if provider not in PROVIDER_CREDENTIALS:
         return ReadinessState.UNKNOWN
 
@@ -69,7 +69,7 @@ def check_oauth(provider: str, environ: Optional[dict] = None) -> str:
     OAuth providers don't use API keys — they use device-flow tokens
     stored in cache directories. We check for cache existence.
     """
-    env = environ or os.environ
+    env = os.environ if environ is None else environ
     home = Path(env.get("HOME", str(Path.home())))
 
     cache_dirs = {
@@ -128,7 +128,7 @@ def is_preset_ready(preset: str, environ: Optional[dict] = None) -> bool:
     - pro: needs ollama + mistral + (chatgpt or openai)
     - max: needs all providers
     """
-    env = environ or os.environ
+    env = os.environ if environ is None else environ
     ready = set(get_ready_providers(env))
 
     requirements = {
@@ -188,16 +188,3 @@ def get_tier_recommendation(environ: Optional[dict] = None) -> str:
         return "ollama"
 
     return "local"
-
-
-if __name__ == "__main__":
-    # CLI for testing
-    import sys
-
-    if len(sys.argv) > 1:
-        provider = sys.argv[1]
-        state = check_provider(provider)
-        print(f"{provider}: {state}")
-    else:
-        print("Ready providers:", get_ready_providers())
-        print("Recommended tier:", get_tier_recommendation())
