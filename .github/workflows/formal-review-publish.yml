@@ -132,15 +132,33 @@ jobs:
           gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${PRODUCER_RUN_ID}/attempts/${PRODUCER_RUN_ATTEMPT}/jobs" > producer-metadata/jobs.json
           gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}" > producer-metadata/artifact.json
           gh api "/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" > producer-metadata/archive.zip
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          keys = (
+              "repository", "lane", "pr_number", "trusted_ref",
+              "producer_run_id", "producer_run_attempt", "artifact_id",
+              "artifact_digest",
+          )
+          env_map = {
+              "repository": "GITHUB_REPOSITORY", "lane": "LANE",
+              "pr_number": "PR_NUMBER", "trusted_ref": "POLICY_REF",
+              "producer_run_id": "PRODUCER_RUN_ID",
+              "producer_run_attempt": "PRODUCER_RUN_ATTEMPT",
+              "artifact_id": "ARTIFACT_ID", "artifact_digest": "ARTIFACT_DIGEST",
+          }
+          data = {key: os.environ[env_map[key]] for key in keys}
+          data["pr_number"] = int(data["pr_number"])
+          data["producer_run_id"] = int(data["producer_run_id"])
+          data["producer_run_attempt"] = int(data["producer_run_attempt"])
+          data["artifact_id"] = int(data["artifact_id"])
+          Path("producer-metadata/input.json").write_text(
+              json.dumps(data, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          PY
           python3 trusted-dotfiles/scripts/lib/formal_review_artifact_origin.py \
-            --repository "${GITHUB_REPOSITORY}" \
-            --lane "${LANE}" \
-            --pr-number "${PR_NUMBER}" \
-            --trusted-ref "${POLICY_REF}" \
-            --producer-run-id "${PRODUCER_RUN_ID}" \
-            --producer-run-attempt "${PRODUCER_RUN_ATTEMPT}" \
-            --artifact-id "${ARTIFACT_ID}" \
-            --artifact-digest "${ARTIFACT_DIGEST}" \
+            --input-file producer-metadata/input.json \
             --metadata-dir producer-metadata \
             --output-dir formal-reviews \
             --context-file formal-reviews/producer-context.json
