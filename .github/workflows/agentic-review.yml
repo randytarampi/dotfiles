@@ -331,6 +331,17 @@ jobs:
             printf 'prompt<<%s\n%s\n%s\n' "${delim}" "${prompt}" "${delim}"
           } >> "${GITHUB_OUTPUT}"
 
+      - name: Reject unsupported formal Junie typed requests
+        if: ${{ inputs.formal_review }}
+        env:
+          AGENTS: ${{ steps.parse.outputs.agents }}
+        run: |
+          set -euo pipefail
+          if [[ ",${AGENTS}," == *,junie,* ]]; then
+            echo "Junie formal typed review is UNSUPPORTED with the current upstream action (it returns a prose summary, not the strict Review Envelope JSON). Keep the ordinary comment/label Junie path or remove junie from the formal agents input." >&2
+            exit 1
+          fi
+
   # Native OpenCode GitHub integration: v2 CLI reviews both authenticated
   # label requests and comments. The OpenCode App publishes from an isolated job.
   # The reviewer never receives a GitHub write token or App private key.
