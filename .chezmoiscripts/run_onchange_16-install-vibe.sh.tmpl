@@ -8,6 +8,7 @@ source "${LIB_DIR}/env.sh"
 
 # Hash triggers:
 # Brewfile.dev: {{ include "Brewfile.dev" | sha256sum }}
+# Brewfile.desktop.dev: {{ include "Brewfile.desktop.dev" | sha256sum }}
 
 # Load env before gate (DOTFILES_RUN_VIBE_SETUP is in ~/.env)
 load_env || warn "\$HOME/.env not found, skipping env load"
@@ -25,7 +26,7 @@ if [[ "$OS" == "Darwin" ]]; then
   if command -v vibe >/dev/null 2>&1; then
     ok "vibe already installed via Homebrew at $(command -v vibe)"
   else
-    warn "vibe not found — ensure Brewfile.dev includes brew \"mistral-vibe\" and run brew bundle"
+    warn "vibe not found — ensure Brewfile.dev includes brew \"mistral-vibe\" and run brew bundle (desktop app cask lives in Brewfile.desktop.dev)"
   fi
   exit 0
 fi
