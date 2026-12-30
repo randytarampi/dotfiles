@@ -106,18 +106,44 @@ def test_registry_loads_expected_independent_lanes_dormant():
         "opencode",
         "junie",
         "gemini",
+        "woofdy",
     ]
     expected = {
-        "opencode": ("opencode-randytarampi-ca", 5458161, 347518997),
-        "junie": ("junie-randytarampi-ca", 5458114, 347516930),
-        "gemini": ("gemini-randytarampi-ca", 5458181, 347520104),
+        "opencode": (
+            "opencode-randytarampi-ca",
+            5458161,
+            347518997,
+            "native-code-review",
+            "native",
+        ),
+        "junie": (
+            "junie-randytarampi-ca",
+            5458114,
+            347516930,
+            "native-code-review",
+            "native",
+        ),
+        "gemini": (
+            "gemini-randytarampi-ca",
+            5458181,
+            347520104,
+            "native-code-review",
+            "native",
+        ),
+        "woofdy": (
+            "woofdy-randytarampi-ca",
+            6465733,
+            375585827,
+            "randy-review",
+            "canonical",
+        ),
     }
     for lane in registry["lanes"]:
-        slug, app_id, bot_id = expected[lane["lane_id"]]
+        slug, app_id, bot_id, method_id, method_kind = expected[lane["lane_id"]]
         assert lane["method"] == {
-            "id": "native-code-review",
+            "id": method_id,
             "revision": 1,
-            "kind": "native",
+            "kind": method_kind,
         }
         assert lane["role"] == "independent"
         assert lane["app"]["slug"] == slug

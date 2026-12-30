@@ -41,14 +41,11 @@ SETUP_KEYS = frozenset(
         "credential_references",
     }
 )
-CREDENTIAL_KEYS = frozenset(
-    {
-        "token_action",
-        "client_id_var",
-        "app_id_var",
-        "private_key_secret",
-    }
+CREDENTIAL_REQUIRED_KEYS = frozenset(
+    {"token_action", "client_id_var", "private_key_secret"}
 )
+CREDENTIAL_OPTIONAL_KEYS = frozenset({"app_id_var"})
+CREDENTIAL_KEYS = CREDENTIAL_REQUIRED_KEYS | CREDENTIAL_OPTIONAL_KEYS
 
 
 class WoofdySetupError(ValueError):
@@ -122,12 +119,17 @@ def validate_setup_receipt(
     _permissions(data["registration_permissions"], "registration_permissions")
     _permissions(data["installation_permissions"], "installation_permissions")
     refs = data["credential_references"]
-    if not isinstance(refs, dict) or set(refs) != CREDENTIAL_KEYS:
+    if (
+        not isinstance(refs, dict)
+        or not CREDENTIAL_REQUIRED_KEYS <= set(refs) <= CREDENTIAL_KEYS
+    ):
         raise WoofdySetupError("credential references have missing or unknown fields")
     token_action = _text(refs["token_action"], "token_action")
     if not token_action.startswith("actions/create-github-app-token@"):
         raise WoofdySetupError("unsupported token action reference")
-    for key in ("client_id_var", "app_id_var", "private_key_secret"):
+    for key in sorted(set(refs)):
+        if key == "token_action":
+            continue
         value = _text(refs[key], "credential reference " + key)
         if not ENV_NAME.fullmatch(value):
             raise WoofdySetupError("credential reference must be an env-style name")
@@ -186,10 +188,9 @@ def build_dormant_row(
         "mode": "off",
         "qualified": False,
         "credentials": {
-            "token_action": data["credential_references"]["token_action"],
-            "client_id_var": data["credential_references"]["client_id_var"],
-            "app_id_var": data["credential_references"]["app_id_var"],
-            "private_key_secret": data["credential_references"]["private_key_secret"],
+            key: value
+            for key, value in data["credential_references"].items()
+            if key in CREDENTIAL_KEYS
         },
     }
     review_publication._validate_lane(row)

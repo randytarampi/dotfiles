@@ -15,6 +15,14 @@ setup_mod = importlib.import_module("woofdy_setup")
 pub = importlib.import_module("review_publication")
 
 
+def base_registry():
+    registry = copy.deepcopy(pub.load_registry())
+    registry["lanes"] = [
+        lane for lane in registry["lanes"] if lane["lane_id"] != "woofdy"
+    ]
+    return registry
+
+
 def setup():
     return {
         "app_id": 7777771,
@@ -46,9 +54,9 @@ def setup():
 
 
 def test_valid_setup_builds_dormant_canonical_registry_row():
-    receipt = setup_mod.validate_setup_receipt(setup(), pub.load_registry())
+    receipt = setup_mod.validate_setup_receipt(setup(), base_registry())
     assert receipt["app_id"] == 7777771
-    row = setup_mod.build_dormant_row(setup(), existing_registry=pub.load_registry())
+    row = setup_mod.build_dormant_row(setup(), existing_registry=base_registry())
     assert row["lane_id"] == "woofdy"
     assert row["method"] == {"id": "randy-review", "revision": 1, "kind": "canonical"}
     assert row["role"] == "independent"
@@ -60,10 +68,10 @@ def test_valid_setup_builds_dormant_canonical_registry_row():
         "early_code_approval": False,
     }
     registry = setup_mod.build_dormant_registry(
-        setup(), existing_registry=pub.load_registry()
+        setup(), existing_registry=base_registry()
     )
     assert registry["lanes"][-1]["lane_id"] == "woofdy"
-    assert len(registry["lanes"]) == len(pub.load_registry()["lanes"]) + 1
+    assert len(registry["lanes"]) == len(base_registry()["lanes"]) + 1
 
 
 @pytest.mark.parametrize(
@@ -103,7 +111,7 @@ def test_setup_rejects_alias_broad_permissions_and_collisions(field, value, mess
     data = setup()
     data[field] = value
     with pytest.raises(setup_mod.WoofdySetupError, match=message):
-        setup_mod.validate_setup_receipt(data, pub.load_registry())
+        setup_mod.validate_setup_receipt(data, base_registry())
 
 
 def test_setup_rejects_secret_material_unknown_fields_and_woofbot_names():
@@ -125,3 +133,16 @@ def test_setup_rejects_secret_material_unknown_fields_and_woofbot_names():
     del missing["installation_id"]
     with pytest.raises(setup_mod.WoofdySetupError, match="missing or unknown"):
         setup_mod.validate_setup_receipt(missing)
+
+
+def test_client_id_only_credential_references_are_supported():
+    data = setup()
+    data["credential_references"].pop("app_id_var")
+    row = setup_mod.build_dormant_row(data, existing_registry=base_registry())
+    assert row["credentials"] == {
+        "token_action": "actions/create-github-app-token@v3",
+        "client_id_var": "WOOFDY_REVIEW_CLIENT_ID",
+        "private_key_secret": "WOOFDY_REVIEW_APP_PRIVATE_KEY",
+    }
+    registry = setup_mod.build_dormant_registry(data, existing_registry=base_registry())
+    assert registry["lanes"][-1]["lane_id"] == "woofdy"
