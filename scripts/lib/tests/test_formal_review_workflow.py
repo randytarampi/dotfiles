@@ -64,6 +64,7 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
     assert "--producer-context-file" in rendered
     assert "--attestation-file" in rendered
     assert "RULES_READBACK_TOKEN" not in rendered
+    assert "ACTIONS_READ_TOKEN" in rendered
     assert "permission-administration: read" not in rendered
     assert "--input-file" in rendered
     assert "--metadata-dir" in rendered

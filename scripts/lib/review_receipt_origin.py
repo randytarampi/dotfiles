@@ -18,6 +18,7 @@ import stat
 import zipfile
 from datetime import datetime
 
+import review_attestation
 import woofbot_review_guard as guard
 
 MAX_ARCHIVE_BYTES = guard.MAX_ARTIFACT_BYTES
@@ -25,6 +26,15 @@ MAX_RECEIPT_FILES = 64
 MAX_RECEIPT_FILE_BYTES = 64_000
 MAX_UNCOMPRESSED_BYTES = 1_000_000
 ARTIFACT_DIGEST = re.compile(r"^sha256:([0-9a-f]{64})$")
+ALLOWED_WORKFLOW_PATHS = frozenset(
+    {
+        ".github/workflows/formal-review-dispatch.yml",
+        ".github/workflows/formal-review-publish.yml",
+    }
+)
+RECEIPT_ARTIFACT_NAME = re.compile(
+    r"^formal-review-receipts-[0-9]+-[0-9]+-([0-9]+)-([a-z0-9-]+)$"
+)
 EXPECTED_KEYS = frozenset(
     {
         "artifact_id",
@@ -121,12 +131,12 @@ def validate_expected(expected: object) -> dict:
         raise ReceiptOriginError("trusted owner and rerun actor context diverged")
     if data["run_ref"] != "refs/heads/main":
         raise ReceiptOriginError("receipt origin run_ref must be refs/heads/main")
-    if data["workflow_path"] != ".github/workflows/formal-review-dispatch.yml":
+    if data["workflow_path"] not in ALLOWED_WORKFLOW_PATHS:
         raise ReceiptOriginError("receipt origin workflow path is not trusted")
     return data
 
 
-def _safe_receipts(archive: bytes) -> list[dict]:
+def _safe_json_objects(archive: bytes) -> list[dict]:
     if not isinstance(archive, bytes) or not archive:
         raise ReceiptOriginError("artifact archive is empty")
     if len(archive) > MAX_ARCHIVE_BYTES:
@@ -139,7 +149,7 @@ def _safe_receipts(archive: bytes) -> list[dict]:
     if len(entries) > MAX_RECEIPT_FILES:
         raise ReceiptOriginError("artifact archive has too many entries")
     total = 0
-    receipts: list[dict] = []
+    objects: list[dict] = []
     for entry in entries:
         name = entry.filename
         if (
@@ -169,8 +179,17 @@ def _safe_receipts(archive: bytes) -> list[dict]:
             value = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError, json.JSONDecodeError) as exc:
             raise ReceiptOriginError("artifact receipt JSON is invalid") from exc
-        if isinstance(value, dict) and set(value) == guard.RECEIPT_KEYS:
-            receipts.append(value)
+        if isinstance(value, dict):
+            objects.append(value)
+    return objects
+
+
+def _safe_receipts(archive: bytes) -> list[dict]:
+    receipts = [
+        value
+        for value in _safe_json_objects(archive)
+        if set(value) == guard.RECEIPT_KEYS
+    ]
     if not receipts:
         raise ReceiptOriginError("artifact archive contains no canonical receipt")
     if len(receipts) > MAX_RECEIPT_FILES:
@@ -319,3 +338,213 @@ def verify_receipt_origin(
             "archive receipt does not uniquely match trusted origin"
         )
     return matches[0], verification
+
+
+def discover_verified_receipts(
+    api: object,
+    *,
+    repository: str,
+    repository_id: int,
+    pr_number: int,
+    lane_id: str,
+    signer_login: str,
+    signer_id: int,
+    method_id: str,
+    method_revision: int,
+    prompt_sha256: str,
+    policy_sha: str,
+    policy_version: str,
+    owner_login: str,
+    owner_id: int,
+    reviews: list[dict],
+    now: datetime,
+    max_artifacts: int = 100,
+) -> list[tuple[dict, dict]]:
+    """Discover and verify historical recovery receipts for a PR/lane.
+
+    Only artifacts matching the exact receipt artifact naming for this PR and
+    lane are considered. Each candidate must verify its archive digest, safe
+    JSON contents, producer attestation and canonical receipt via the trusted
+    adapter; invalid/expired/foreign candidates never clear blockers.
+    """
+    if not isinstance(now, datetime) or now.tzinfo is None:
+        raise ReceiptOriginError("receipt discovery requires aware time")
+    if not isinstance(reviews, list):
+        raise ReceiptOriginError("review history is invalid")
+    artifacts = api.list_artifacts(repository)
+    if not isinstance(artifacts, list):
+        raise ReceiptOriginError("artifact inventory is invalid")
+    candidates = []
+    for artifact in artifacts:
+        if not isinstance(artifact, dict):
+            raise ReceiptOriginError("artifact inventory entry is invalid")
+        name = artifact.get("name")
+        if not isinstance(name, str):
+            continue
+        match = RECEIPT_ARTIFACT_NAME.fullmatch(name)
+        if not match:
+            continue
+        if int(match.group(1)) != pr_number or match.group(2) != lane_id:
+            continue
+        candidates.append(artifact)
+    if len(candidates) > max_artifacts:
+        raise ReceiptOriginError("receipt artifact inventory exceeded safe bound")
+    review_by_id = {
+        item.get("id"): item
+        for item in reviews
+        if isinstance(item, dict) and type(item.get("id")) is int
+    }
+    verified: list[tuple[dict, dict]] = []
+    seen_receipt_ids: dict[int, tuple[dict, dict]] = {}
+    for artifact in candidates:
+        artifact_id = _positive_int(artifact.get("id"), "artifact ID")
+        if artifact.get("expired") is not False:
+            continue
+        digest_match = ARTIFACT_DIGEST.fullmatch(str(artifact.get("digest", "")))
+        if not digest_match:
+            raise ReceiptOriginError("receipt artifact digest is missing or invalid")
+        archive = api.download_artifact(
+            repository, artifact_id, max_bytes=MAX_ARCHIVE_BYTES
+        )
+        if (
+            not isinstance(archive, bytes)
+            or hashlib.sha256(archive).hexdigest() != digest_match.group(1)
+            or len(archive) != artifact.get("size_in_bytes")
+        ):
+            raise ReceiptOriginError("receipt artifact digest or size mismatch")
+        objects = _safe_json_objects(archive)
+        attestations = [
+            item for item in objects if set(item) == review_attestation.ATTESTATION_KEYS
+        ]
+        if len(attestations) != 1:
+            raise ReceiptOriginError(
+                "receipt artifact does not contain exactly one producer attestation"
+            )
+        attestation = attestations[0]
+        if not isinstance(attestation, dict):
+            raise ReceiptOriginError("producer attestation is invalid")
+        producer_id = _positive_int(
+            attestation.get("artifact_id"), "producer artifact ID"
+        )
+        producer_run_id = _positive_int(
+            attestation.get("producer_run_id"), "producer run ID"
+        )
+        producer_attempt = _positive_int(
+            attestation.get("producer_run_attempt"), "producer run attempt"
+        )
+        producer_artifact = api.get_artifact(repository, producer_id)
+        if (
+            not isinstance(producer_artifact, dict)
+            or producer_artifact.get("id") != producer_id
+            or producer_artifact.get("expired") is not False
+            or producer_artifact.get("name")
+            != f"{lane_id}-formal-{producer_run_id}-{producer_attempt}"
+        ):
+            raise ReceiptOriginError("producer artifact metadata is invalid")
+        producer_digest_match = ARTIFACT_DIGEST.fullmatch(
+            str(producer_artifact.get("digest", ""))
+        )
+        if not producer_digest_match:
+            raise ReceiptOriginError("producer artifact digest is missing or invalid")
+        producer_run_meta = producer_artifact.get("workflow_run")
+        if (
+            not isinstance(producer_run_meta, dict)
+            or producer_run_meta.get("id") != producer_run_id
+        ):
+            raise ReceiptOriginError("producer artifact workflow run mismatch")
+        producer_run = api.get_workflow_run(repository, producer_run_id)
+        if (
+            not isinstance(producer_run, dict)
+            or producer_run.get("run_attempt") != producer_attempt
+            or producer_run.get("event") != "workflow_dispatch"
+            or producer_run.get("path")
+            != ".github/workflows/formal-review-dispatch.yml"
+        ):
+            raise ReceiptOriginError("producer workflow run metadata mismatch")
+        expected_attestation = {
+            "repository": repository,
+            "repository_id": repository_id,
+            "pr_number": pr_number,
+            "head_sha": attestation.get("head_sha"),
+            "base_sha": attestation.get("base_sha"),
+            "diff_sha256": attestation.get("diff_sha256"),
+            "artifact_sha256": producer_digest_match.group(1),
+            "artifact_file_sha256": attestation.get("artifact_file_sha256"),
+            "artifact_id": producer_id,
+            "policy_sha": policy_sha,
+            "method_id": method_id,
+            "method_revision": method_revision,
+            "prompt_sha256": prompt_sha256,
+            "producer_run_id": producer_run_id,
+            "producer_run_attempt": producer_attempt,
+            "owner_login": owner_login,
+            "owner_id": owner_id,
+        }
+        try:
+            review_attestation.validate_attestation(
+                attestation, expected_attestation, now
+            )
+        except review_attestation.AttestationError as exc:
+            raise ReceiptOriginError(
+                "historical producer attestation does not match trusted context: "
+                + str(exc)
+            ) from exc
+        receipts = _safe_receipts(archive)
+        for receipt in receipts:
+            review = review_by_id.get(receipt.get("review_id"))
+            if not isinstance(review, dict):
+                continue
+            run_meta = artifact.get("workflow_run")
+            if not isinstance(run_meta, dict):
+                raise ReceiptOriginError(
+                    "receipt artifact workflow run metadata is missing"
+                )
+            run_id = _positive_int(run_meta.get("id"), "run ID")
+            run = api.get_workflow_run(repository, run_id)
+            if not isinstance(run, dict):
+                raise ReceiptOriginError("receipt workflow run readback is invalid")
+            workflow_revision = _sha40(run.get("head_sha"), "receipt workflow revision")
+            attempt = _positive_int(run.get("run_attempt"), "run attempt")
+            expected = {
+                "artifact_id": artifact_id,
+                "repository": repository,
+                "repository_id": repository_id,
+                "pr_number": pr_number,
+                "base_sha": attestation["base_sha"],
+                "head_sha": attestation["head_sha"],
+                "merge_base_sha": attestation["base_sha"],
+                "diff_sha256": attestation["diff_sha256"],
+                "owner_login": owner_login,
+                "owner_id": owner_id,
+                "rerun_actor_login": owner_login,
+                "rerun_actor_id": owner_id,
+                "workflow_path": ".github/workflows/formal-review-publish.yml",
+                "workflow_revision": workflow_revision,
+                "run_attempt": attempt,
+                "run_ref": "refs/heads/main",
+                "publisher_job": "formal_publish",
+                "policy_version": policy_version,
+                "signer_login": signer_login,
+                "signer_id": signer_id,
+            }
+            try:
+                verified_entry = verify_receipt_origin(
+                    api,
+                    artifact_id,
+                    review=review,
+                    blockers=receipt["blocker_ids"],
+                    expected=expected,
+                    now=now,
+                )
+            except ReceiptOriginError:
+                continue
+            receipt_id = receipt.get("review_id")
+            if receipt_id in seen_receipt_ids:
+                if seen_receipt_ids[receipt_id] != verified_entry:
+                    raise ReceiptOriginError(
+                        "conflicting verified receipts for the same review"
+                    )
+                continue
+            seen_receipt_ids[receipt_id] = verified_entry
+            verified.append(verified_entry)
+    return verified

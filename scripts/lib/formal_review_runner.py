@@ -25,6 +25,7 @@ from urllib.parse import quote, urlsplit
 
 import review_attestation
 import review_publication as publication
+import review_receipt_origin
 import review_rules_readback
 import woofbot_review_guard as guard
 import review_publisher as publisher
@@ -236,6 +237,84 @@ class GitHubClient:
             f"/repos/{repository}/rules/branches/{quote(branch, safe='')}?per_page=100"
         )
 
+    def list_artifacts(self, repository: str) -> list[dict]:
+        return self._paginated(
+            f"/repos/{repository}/actions/artifacts?per_page=100",
+            wrapper="artifacts",
+        )
+
+    def get_artifact(self, repository: str, artifact_id: int) -> dict:
+        return self._json("GET", f"/repos/{repository}/actions/artifacts/{artifact_id}")
+
+    def get_workflow_run(self, repository: str, run_id: int) -> dict:
+        return self._json("GET", f"/repos/{repository}/actions/runs/{run_id}")
+
+    def get_workflow_jobs(
+        self, repository: str, run_id: int, attempt: int
+    ) -> list[dict]:
+        return self._paginated(
+            f"/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
+            wrapper="jobs",
+        )
+
+    def download_artifact(
+        self, repository: str, artifact_id: int, *, max_bytes: int
+    ) -> bytes:
+        target = self._validated_url(
+            f"/repos/{repository}/actions/artifacts/{artifact_id}/zip"
+        )
+        request = urllib.request.Request(
+            target,
+            headers={
+                "Authorization": "Bearer " + self._token,
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "dotfiles-formal-review-publisher",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            method="GET",
+        )
+        try:
+            with self._opener.open(request, timeout=self._timeout) as response:
+                raw = response.read(max_bytes + 1)
+                status = response.status
+        except urllib.error.HTTPError as exc:
+            if exc.code != 302:
+                raise GitHubAPIError(
+                    f"GitHub API artifact download returned HTTP {exc.code}"
+                ) from exc
+            location = exc.headers.get("Location", "")
+            parts = urlsplit(location)
+            if not (
+                parts.scheme == "https"
+                and re.fullmatch(
+                    r"productionresultssa[0-9]+\.blob\.core\.windows\.net",
+                    parts.netloc or "",
+                )
+            ):
+                raise GitHubAPIError(
+                    "artifact download redirect destination is untrusted"
+                ) from exc
+            redirect_request = urllib.request.Request(
+                location,
+                headers={"User-Agent": "dotfiles-formal-review-publisher"},
+                method="GET",
+            )
+            try:
+                with self._opener.open(
+                    redirect_request, timeout=self._timeout
+                ) as response:
+                    raw = response.read(max_bytes + 1)
+                    status = response.status
+            except (urllib.error.URLError, TimeoutError, OSError) as exc2:
+                raise GitHubAPIError("GitHub artifact download failed") from exc2
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise GitHubAPIError("GitHub artifact download failed") from exc
+        if status != 200:
+            raise GitHubAPIError(f"unexpected artifact download status {status}")
+        if len(raw) > max_bytes:
+            raise GitHubAPIError("artifact archive exceeds safe size bound")
+        return raw
+
     def get_diff(self, repository: str, pr_number: int) -> bytes:
         status, _headers, raw = self._request(
             "GET",
@@ -401,6 +480,7 @@ def publish_lane(
     recovery: dict | None = None,
     attestation: dict | None = None,
     rules_api: Any | None = None,
+    receipt_api: Any | None = None,
 ) -> dict:
     if not HEX40.fullmatch(policy_sha):
         raise GitHubAPIError("trusted policy SHA is invalid")
@@ -663,6 +743,31 @@ def publish_lane(
         )
     checks, ci_enforced = _check_map(api.get_check_runs(repository, head_sha))
     reviews = api.get_reviews(repository, pr_number)
+    verified_receipts: list[tuple[dict, dict]] = []
+    if receipt_api is not None:
+        try:
+            verified_receipts = review_receipt_origin.discover_verified_receipts(
+                receipt_api,
+                repository=repository,
+                repository_id=producer_context["repository_id"],
+                pr_number=pr_number,
+                lane_id=lane_id,
+                signer_login=user["login"],
+                signer_id=user["id"],
+                method_id=lane["method"]["id"],
+                method_revision=lane["method"]["revision"],
+                prompt_sha256=hashlib.sha256(prompt_bytes).hexdigest(),
+                policy_sha=policy_sha,
+                policy_version=registry["policy_revision"],
+                owner_login=producer_context["owner_login"],
+                owner_id=producer_context["owner_id"],
+                reviews=reviews,
+                now=now,
+            )
+        except review_receipt_origin.ReceiptOriginError as exc:
+            raise GitHubAPIError(
+                "verified receipt discovery failed: " + str(exc)
+            ) from exc
     coverage_complete = bool(
         result["coverage"]["complete"] and not result["coverage"]["limits"]
     )
@@ -729,6 +834,7 @@ def publish_lane(
         history_complete=True,
         now=now,
         owner_reconciliation=owner_reconciliation,
+        verified_receipts=verified_receipts,
     )
     receipt_dir.mkdir(parents=True, exist_ok=True)
     (receipt_dir / (lane_id + "-attestation.json")).write_text(
@@ -934,6 +1040,7 @@ def publish_lane(
         current_base_sha=fresh_base,
         now=now,
         owner_reconciliation=owner_reconciliation,
+        verified_receipts=verified_receipts,
     )
     receipt["reconciliation"] = reconciled
     receipt["publication_confirmed"] = reconciled.get("publication_confirmed", False)
@@ -1056,6 +1163,7 @@ def main(argv: list[str] | None = None) -> int:
             "artifact_sha256": args.recovery_artifact_sha256,
         }
     token = os.environ.get("FORMAL_PUBLISH_TOKEN", "")
+    actions_token = os.environ.get("ACTIONS_READ_TOKEN", "")
     registry = publication.load_registry()
     receipt = publish_lane(
         registry,
@@ -1082,6 +1190,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         run_id=args.run_id,
         recovery=recovery,
+        receipt_api=GitHubClient(actions_token) if actions_token else None,
     )
     if args.mode == "publish":
         _write_receipt(Path(args.receipt_dir), args.lane, receipt)

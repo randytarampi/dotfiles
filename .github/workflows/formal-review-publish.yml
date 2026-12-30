@@ -196,6 +196,7 @@ jobs:
       - name: Plan formal intent
         env:
           FORMAL_PUBLISH_TOKEN: ${{ steps.opencode_token.outputs.token || steps.gemini_token.outputs.token || steps.woofdy_token.outputs.token }}
+          ACTIONS_READ_TOKEN: ${{ github.token }}
           OBSERVED_SLUG: ${{ steps.opencode_token.outputs.app-slug || steps.gemini_token.outputs.app-slug || steps.woofdy_token.outputs.app-slug }}
           LANE: ${{ inputs.lane }}
           PR_NUMBER: ${{ inputs.pr_number }}
@@ -242,6 +243,7 @@ jobs:
       - name: Publish formal review
         env:
           FORMAL_PUBLISH_TOKEN: ${{ steps.opencode_token.outputs.token || steps.gemini_token.outputs.token || steps.woofdy_token.outputs.token }}
+          ACTIONS_READ_TOKEN: ${{ github.token }}
           OBSERVED_SLUG: ${{ steps.opencode_token.outputs.app-slug || steps.gemini_token.outputs.app-slug || steps.woofdy_token.outputs.app-slug }}
           LANE: ${{ inputs.lane }}
           PR_NUMBER: ${{ inputs.pr_number }}
