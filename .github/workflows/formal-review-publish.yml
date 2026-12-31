@@ -88,26 +88,26 @@ jobs:
           ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
         run: |
           set -euo pipefail
-          [[ "${ACTOR}" == "${OWNER}" && "${TRIGGERING_ACTOR}" == "${OWNER}" ]]
-          [[ "${EVENT}" == "workflow_dispatch" ]]
-          [[ "${POLICY_REF}" =~ ^[0-9a-f]{40}$ ]]
-          [[ "${PR_NUMBER}" =~ ^[1-9][0-9]*$ ]]
-          [[ "${PRODUCER_RUN_ID}" =~ ^[1-9][0-9]*$ ]]
-          [[ "${PRODUCER_RUN_ATTEMPT}" =~ ^[1-9][0-9]*$ ]]
-          [[ "${ARTIFACT_ID}" =~ ^[1-9][0-9]*$ ]]
-          [[ "${ARTIFACT_DIGEST}" =~ ^[0-9a-f]{64}$ ]]
-          [[ "${EVENT_SENDER_LOGIN}" == "${OWNER}" ]]
+          [[ "${ACTOR}" == "${OWNER}" && "${TRIGGERING_ACTOR}" == "${OWNER}" ]] || exit 1
+          [[ "${EVENT}" == "workflow_dispatch" ]] || exit 1
+          [[ "${POLICY_REF}" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          [[ "${PR_NUMBER}" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "${PRODUCER_RUN_ID}" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "${PRODUCER_RUN_ATTEMPT}" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "${ARTIFACT_ID}" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "${ARTIFACT_DIGEST}" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          [[ "${EVENT_SENDER_LOGIN}" == "${OWNER}" ]] || exit 1
           owner_id="$(gh api "/users/${OWNER}" --jq '.id')"
-          [[ "${owner_id}" =~ ^[1-9][0-9]*$ ]]
-          [[ "${EVENT_SENDER_ID}" == "${owner_id}" ]]
+          [[ "${owner_id}" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "${EVENT_SENDER_ID}" == "${owner_id}" ]] || exit 1
           triggering_id="$(gh api "/users/${TRIGGERING_ACTOR}" --jq '.id')"
-          [[ "${triggering_id}" == "${owner_id}" ]]
-          [[ "${REF}" == "refs/heads/main" ]]
-          [[ "${WORKFLOW_REF}" == "${GITHUB_REPOSITORY}/.github/workflows/formal-review-publish.yml@refs/heads/main" ]]
-          [[ "${WORKFLOW_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          [[ "${triggering_id}" == "${owner_id}" ]] || exit 1
+          [[ "${REF}" == "refs/heads/main" ]] || exit 1
+          [[ "${WORKFLOW_REF}" == "${GITHUB_REPOSITORY}/.github/workflows/formal-review-publish.yml@refs/heads/main" ]] || exit 1
+          [[ "${WORKFLOW_SHA}" =~ ^[0-9a-f]{40}$ ]] || exit 1
           main_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
-          [[ "${POLICY_REF}" == "${main_sha}" ]]
-          [[ "${WORKFLOW_SHA}" == "${main_sha}" ]]
+          [[ "${POLICY_REF}" == "${main_sha}" ]] || exit 1
+          [[ "${WORKFLOW_SHA}" == "${main_sha}" ]] || exit 1
       - name: Checkout trusted review policy code
         uses: actions/checkout@v7
         with:
