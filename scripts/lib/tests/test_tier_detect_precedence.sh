@@ -52,42 +52,44 @@ check() {
   passed=$((passed + 1))
 }
 
-check 'cloud all' ollama-chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=x
-check 'cloud openai' ollama-chatgpt CLI_CODEX=1 OLLAMA_API_KEY=x
-check 'cloud anthropic' ollama-chatgpt-anthropic CLI_CLAUDE=1 OLLAMA_API_KEY=x
+check 'cloud all' ollama-chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
+check 'cloud openai' ollama-chatgpt OPENAI_API_KEY=x OLLAMA_API_KEY=x
+check 'cloud anthropic' anthropic ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
 check 'cloud alone' pro OLLAMA_API_KEY=x
-check 'openai anthropic' chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1
-check 'openai alone' chatgpt CLI_CODEX=1
-check 'anthropic alone' anthropic CLI_CLAUDE=1
+check 'openai anthropic' chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x
+check 'openai alone' chatgpt OPENAI_API_KEY=x
+check 'anthropic alone' anthropic ANTHROPIC_API_KEY=x
+check 'CLI only is not auth' local CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=
+check 'mistral key is not a preset' local MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 check 'local ollama' local
-check 'default' pro DOTFILES_USE_LOCAL_OLLAMA=0
+check 'default' local DOTFILES_USE_LOCAL_OLLAMA=0
 check 'explicit override' custom TEST_OVERRIDE=custom OPENAI_API_KEY=x
-check 'missing CLI' pro DOTFILES_USE_LOCAL_OLLAMA=0
-check 'ollama unavailable' pro OLLAMA_OK=0
-check 'omlx setup off' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=0
-check 'omlx health fails' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 OMLX_OK=0
+check 'missing CLI' local DOTFILES_USE_LOCAL_OLLAMA=0
+check 'ollama unavailable' local OLLAMA_OK=0
+check 'omlx setup off' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=0
+check 'omlx health fails' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 OMLX_OK=0
 check 'ollama probe literal 1' local DOTFILES_USE_LOCAL_OLLAMA=1
-check 'ollama true disables probe' pro DOTFILES_USE_LOCAL_OLLAMA=true
-check 'ollama 0 disables probe' pro DOTFILES_USE_LOCAL_OLLAMA=0
+check 'ollama true disables probe' local DOTFILES_USE_LOCAL_OLLAMA=true
+check 'ollama 0 disables probe' local DOTFILES_USE_LOCAL_OLLAMA=0
 check 'ollama selection true' local DOTFILES_USE_LOCAL_OLLAMA=1 DOTFILES_USE_LOCAL_OMLX=true
 check 'omlx probe setup 1' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1
-check 'omlx setup 0' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=0
-check 'omlx setup true disables probe' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=true
+check 'omlx setup 0' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=0
+check 'omlx setup true disables probe' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=true
 check 'omlx selection 1' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=1
 check 'omlx selection true' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=true
-check 'omlx selection 0' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=0
-check 'cloud beats local' chatgpt CLI_CODEX=1 DOTFILES_USE_LOCAL_OLLAMA=1
-check 'contradictory cloud signals' ollama-chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=x
+check 'omlx selection 0' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=0
+check 'cloud beats local' chatgpt OPENAI_API_KEY=x DOTFILES_USE_LOCAL_OLLAMA=1
+check 'contradictory cloud signals' ollama-chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
 
 # Pin the branch distinction that would regress if these two rules swapped.
-check 'ollama-chatgpt negative regression' ollama-chatgpt CLI_CODEX=1 OLLAMA_API_KEY=x
+check 'ollama-chatgpt negative regression' ollama-chatgpt OPENAI_API_KEY=x OLLAMA_API_KEY=x
 
 check_table() {
   table="$1"
   awk -F '|' '/Available signals \(first matching rule wins\)/ { in_table=1; next } in_table && /^\|---/ { next } in_table && /^\|/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 != "") { print $2 "\t" $3; count++; if (count == 9) exit } }' "$table" >"$TMP/rows"
   expected_labels='Ollama Cloud + OpenAI + Anthropic
 Ollama Cloud + OpenAI
-Ollama Cloud + Anthropic
+Ollama Cloud + Anthropic, without OpenAI
 Ollama Cloud alone
 OpenAI + Anthropic, without Ollama Cloud
 OpenAI alone
@@ -96,13 +98,13 @@ Eligible Ollama or gated oMLX local engine
 No qualifying signals'
   expected_tiers='ollama-chatgpt-anthropic
 ollama-chatgpt
-ollama-chatgpt-anthropic
+anthropic
 pro
 chatgpt-anthropic
 chatgpt
 anthropic
 local
-pro'
+local'
   index=0
   while IFS="$(printf '\t')" read -r label tier; do
     index=$((index + 1))

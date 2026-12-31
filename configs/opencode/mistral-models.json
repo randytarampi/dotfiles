@@ -2,9 +2,6 @@
   "models": {
     "mistral-small-latest": {
       "name": "Mistral Small (current alias)"
-    },
-    "mistral-large-4-0": {
-      "name": "Mistral Large 4"
     }
   }
 }

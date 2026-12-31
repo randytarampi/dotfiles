@@ -1,161 +1,153 @@
-"""Tests for provider_readiness.py — non-networking readiness evaluator."""
+"""Conservative selector tests for provider_readiness.py and tier_detect.sh."""
 
 import importlib.util
+import json
 import os
-import unittest
-from unittest.mock import patch
+import subprocess
+from pathlib import Path
 
-TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.abspath(os.path.join(TESTS_DIR, "..", "..", ".."))
+import pytest
 
-
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
-    "provider_readiness",
-    os.path.join(REPO_ROOT, "scripts", "lib", "provider_readiness.py"),
+    "provider_readiness", ROOT / "scripts/lib/provider_readiness.py"
 )
-provider_readiness = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(provider_readiness)
+assert SPEC and SPEC.loader
+READINESS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(READINESS)
 
 
-class TestProviderReadiness(unittest.TestCase):
-    def setUp(self):
-        """Use a temporary HOME to avoid picking up real OAuth cache."""
-        import tempfile
-
-        self.tmpdir = tempfile.mkdtemp()
-        self.env_patcher = patch.dict(os.environ, {"HOME": self.tmpdir})
-        self.env_patcher.start()
-
-    def tearDown(self):
-        self.env_patcher.stop()
-        import shutil
-
-        shutil.rmtree(self.tmpdir, ignore_errors=True)
-
-    def test_readiness_states_defined(self):
-        """All readiness states are defined."""
-        states = provider_readiness.ReadinessState
-        self.assertEqual(states.CONFIGURED, "CONFIGURED")
-        self.assertEqual(states.QUALIFIED, "QUALIFIED")
-        self.assertEqual(states.UNAVAILABLE, "UNAVAILABLE")
-        self.assertEqual(states.UNKNOWN, "UNKNOWN")
-
-    def test_api_key_absent(self):
-        """Absent API key should be UNAVAILABLE."""
-        env = {}
-        state = provider_readiness.check_api_key("mistral", env)
-        self.assertEqual(state, provider_readiness.ReadinessState.UNAVAILABLE)
-
-    def test_api_key_empty(self):
-        """Empty API key should be UNAVAILABLE."""
-        env = {"MISTRAL_API_KEY": ""}
-        state = provider_readiness.check_api_key("mistral", env)
-        self.assertEqual(state, provider_readiness.ReadinessState.UNAVAILABLE)
-
-    def test_api_key_present(self):
-        """Present API key should be CONFIGURED or QUALIFIED."""
-        env = {"MISTRAL_API_KEY": "a" * 32}  # 32 chars meets format check
-        state = provider_readiness.check_api_key("mistral", env)
-        self.assertIn(
-            state,
-            [
-                provider_readiness.ReadinessState.CONFIGURED,
-                provider_readiness.ReadinessState.QUALIFIED,
-            ],
-        )
-
-    def test_openai_format_check(self):
-        """OpenAI keys should start with 'sk-'."""
-        env = {"OPENAI_API_KEY": "sk-test123"}
-        state = provider_readiness.check_api_key("openai", env)
-        self.assertEqual(state, provider_readiness.ReadinessState.QUALIFIED)
-
-        env_bad = {"OPENAI_API_KEY": "not-sk-format"}
-        state_bad = provider_readiness.check_api_key("openai", env_bad)
-        self.assertEqual(state_bad, provider_readiness.ReadinessState.CONFIGURED)
-
-    def test_unknown_provider(self):
-        """Unknown provider should return UNKNOWN."""
-        state = provider_readiness.check_api_key("unknown-provider", {})
-        self.assertEqual(state, provider_readiness.ReadinessState.UNKNOWN)
-
-    def test_get_ready_providers_empty(self):
-        """No credentials means no ready providers."""
-        env = {"HOME": self.tmpdir}
-        ready = provider_readiness.get_ready_providers(env)
-        self.assertEqual(ready, [])
-
-    def test_get_ready_providers_with_key(self):
-        """Provider with key should be in ready list."""
-        env = {"HOME": self.tmpdir, "MISTRAL_API_KEY": "a" * 32}
-        ready = provider_readiness.get_ready_providers(env)
-        self.assertIn("mistral", ready)
-
-    def test_is_preset_ready_ollama(self):
-        """ollama preset should require ollama provider."""
-        env = {"HOME": self.tmpdir, "OLLAMA_API_KEY": "test-key"}
-        self.assertTrue(provider_readiness.is_preset_ready("ollama", env))
-
-        env_empty = {"HOME": self.tmpdir}
-        self.assertFalse(provider_readiness.is_preset_ready("ollama", env_empty))
-
-    def test_is_preset_ready_mistral(self):
-        """mistral preset should require mistral provider."""
-        env = {"HOME": self.tmpdir, "MISTRAL_API_KEY": "a" * 32}
-        self.assertTrue(provider_readiness.is_preset_ready("mistral", env))
-
-        env_empty = {"HOME": self.tmpdir}
-        self.assertFalse(provider_readiness.is_preset_ready("mistral", env_empty))
-
-    def test_get_tier_recommendation_local(self):
-        """No providers ready should recommend 'local'."""
-        env = {"HOME": self.tmpdir}
-        recommendation = provider_readiness.get_tier_recommendation(env)
-        self.assertEqual(recommendation, "local")
-
-    def test_get_tier_recommendation_mistral(self):
-        """Mistral only should recommend 'mistral'."""
-        env = {"HOME": self.tmpdir, "MISTRAL_API_KEY": "a" * 32}
-        recommendation = provider_readiness.get_tier_recommendation(env)
-        self.assertEqual(recommendation, "mistral")
-
-    def test_get_tier_recommendation_never_max(self):
-        """Recommendation should never be 'max'."""
-        # Even with all providers, should not recommend max
-        env = {
-            "HOME": self.tmpdir,
-            "OLLAMA_API_KEY": "test",
-            "OPENAI_API_KEY": "sk-test",
-            "ANTHROPIC_API_KEY": "sk-ant-test",
-            "MISTRAL_API_KEY": "a" * 32,
-        }
-        recommendation = provider_readiness.get_tier_recommendation(env)
-        self.assertNotEqual(recommendation, "max")
-
-    def test_provider_credentials_defined(self):
-        """Expected providers have credential definitions."""
-        expected = {
-            "ollama",
-            "openai",
-            "anthropic",
-            "mistral",
-            "groq",
-            "cloudflare",
-            "nvidia-nim",
-        }
-        self.assertEqual(
-            set(provider_readiness.PROVIDER_CREDENTIALS.keys()),
-            expected,
-        )
-
-    def test_oauth_providers_defined(self):
-        """Expected OAuth providers are defined."""
-        expected = {"chatgpt", "github_copilot"}
-        self.assertEqual(
-            set(provider_readiness.OAUTH_PROVIDERS.keys()),
-            expected,
-        )
+def test_states_exist():
+    assert READINESS.ReadinessState.CONFIGURED == "CONFIGURED"
+    assert READINESS.ReadinessState.UNAVAILABLE == "UNAVAILABLE"
+    assert READINESS.ReadinessState.UNKNOWN == "UNKNOWN"
+    assert READINESS.ReadinessState.QUALIFIED == "QUALIFIED"
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize(
+    "provider,var",
+    [
+        ("ollama", "OLLAMA_API_KEY"),
+        ("openai", "OPENAI_API_KEY"),
+        ("anthropic", "ANTHROPIC_API_KEY"),
+        ("mistral", "MISTRAL_API_KEY"),
+        ("groq", "GROQ_API_KEY"),
+        ("cloudflare", "CLOUDFLARE_API_TOKEN"),
+        ("nvidia-nim", "NVIDIA_NIM_API_KEY"),
+    ],
+)
+def test_direct_key_is_configured_never_qualified(provider, var):
+    assert READINESS.check_api_key(provider, {}) == "UNAVAILABLE"
+    assert READINESS.check_api_key(provider, {var: ""}) == "UNAVAILABLE"
+    # A dummy 32-char key is still only CONFIGURED, not authentication proof.
+    state = READINESS.check_api_key(provider, {var: "a" * 32})
+    assert state == "CONFIGURED"
+    assert state != "QUALIFIED"
+
+
+def test_oauth_cache_and_cli_are_unknown_not_qualified(tmp_path):
+    (tmp_path / ".config/litellm/chatgpt").mkdir(parents=True)
+    (tmp_path / ".config/litellm/chatgpt/auth.json").write_text("")
+    (tmp_path / ".config/litellm/github_copilot").mkdir(parents=True)
+    (tmp_path / ".config/litellm/github_copilot/api-key.json").write_text("")
+    env = {"HOME": str(tmp_path)}
+    assert READINESS.check_oauth("chatgpt", env) == "UNKNOWN"
+    assert READINESS.check_oauth("github_copilot", env) == "UNKNOWN"
+    assert READINESS.get_ready_providers(env) == []
+    assert READINESS.check_api_key("unknown-provider", {}) == "UNKNOWN"
+
+
+def test_unknown_preset_is_not_ready_and_max_is_not_supported():
+    env = {
+        "OLLAMA_API_KEY": "x",
+        "OPENAI_API_KEY": "x",
+        "ANTHROPIC_API_KEY": "x",
+    }
+    assert READINESS.is_preset_ready("totally-unknown", env) is False
+    assert READINESS.is_preset_ready("max", env) is False
+    assert READINESS.is_preset_ready("mistral", {"MISTRAL_API_KEY": "a" * 32}) is False
+
+
+@pytest.mark.parametrize(
+    "env,expected",
+    [
+        ({}, "local"),
+        ({"MISTRAL_API_KEY": "a" * 32}, "local"),
+        ({"OLLAMA_API_KEY": "x"}, "pro"),
+        ({"OPENAI_API_KEY": "x"}, "chatgpt"),
+        ({"ANTHROPIC_API_KEY": "x"}, "anthropic"),
+        ({"OPENAI_API_KEY": "x", "ANTHROPIC_API_KEY": "x"}, "chatgpt-anthropic"),
+        ({"OLLAMA_API_KEY": "x", "OPENAI_API_KEY": "x"}, "ollama-chatgpt"),
+        ({"OLLAMA_API_KEY": "x", "ANTHROPIC_API_KEY": "x"}, "anthropic"),
+        (
+            {
+                "OLLAMA_API_KEY": "x",
+                "OPENAI_API_KEY": "x",
+                "ANTHROPIC_API_KEY": "x",
+            },
+            "ollama-chatgpt-anthropic",
+        ),
+    ],
+)
+def test_tier_recommendation_table_is_conservative(env, expected):
+    assert READINESS.get_tier_recommendation(env) == expected
+    assert READINESS.get_tier_recommendation(env) != "max"
+
+
+def test_local_only_requires_local_engine_signal():
+    assert READINESS.is_preset_ready("local", {}) is False
+    assert READINESS.is_preset_ready("local", {}, has_local_ollama=True) is True
+    assert READINESS.is_preset_ready("local", {}, has_omlx=True) is True
+
+
+def test_tier_detect_shell_delegates_to_selector_and_ignores_cli_path(tmp_path):
+    detector = ROOT / "scripts/lib/tier_detect.sh"
+    case_path = "/usr/bin:/bin"
+    env = {"PATH": case_path, "HOME": str(tmp_path)}
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "{detector}"; info() {{ :; }}; detect_tier X; printf "%s" "$TIER"',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "local"
+
+    cli_bin = tmp_path / "bin"
+    cli_bin.mkdir()
+    for name in ("codex", "claude"):
+        path = cli_bin / name
+        path.write_text("#!/bin/sh\nexit 0\n")
+        path.chmod(0o755)
+    env["PATH"] = f"{cli_bin}:{case_path}"
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "{detector}"; info() {{ :; }}; detect_tier X; printf "%s" "$TIER"',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.stdout == "local"
+
+    env["OPENAI_API_KEY"] = "configured-only"
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "{detector}"; info() {{ :; }}; detect_tier X; printf "%s" "$TIER"',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.stdout == "chatgpt"

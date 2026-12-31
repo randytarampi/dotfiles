@@ -24,9 +24,6 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 |------|-----------|----------|
 | **pro** | Ollama Cloud only (`glm-5.4` synthesizer) | Daily coding, budget mode |
 | **ollama** | Ollama Cloud only (same as `pro`) | Explicit Ollama-only preset |
-| **mistral** | Mistral API only (opt-in; regional endpoints via `DOTFILES_MISTRAL_REGION`) | Mistral-first workflow |
-| **ollama-mistral** | Ollama Cloud + Mistral (zero-OpenAI closure) | Ollama and Mistral workflow without OpenAI |
-| **max** | Anthropic + OpenAI + Mistral + Ollama Cloud (explicit opt-in preview) | Maximum-lineage high-tier workflow |
 | **ollama-chatgpt** | Ollama Cloud + OpenAI (`gpt-6.2-sol`, `gpt-6-luna`) | General development |
 | **ollama-chatgpt-anthropic** | Ollama Cloud + OpenAI + Anthropic | Heavy orchestration |
 | **chatgpt** | OpenAI only (`gpt-6.2-sol`, `gpt-6-luna`) | OpenAI-first workflow |
@@ -70,12 +67,9 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-loud` | `local-loud` | `loud` |
 | `local-quiet` | `local-quiet` | `quiet` |
 | `local-solo` | `local-solo` | — |
-| `max` | `max` | — |
-| `mistral` | `mistral` | — |
 | `ollama` | `ollama` | — |
 | `ollama-chatgpt` | `ollama-chatgpt` | — |
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | — |
-| `ollama-mistral` | `ollama-mistral` | — |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | — |
 | `omo-slim-openai` | `omo-slim-openai` | — |
 | `omo-slim-opencode-zen-free` | `omo-slim-opencode-zen-free` | — |
@@ -159,22 +153,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `observer` | `_local:solo` | `low` | — |
 | `local-solo` | `oracle` | `_local:solo` | `max` | — |
 | `local-solo` | `orchestrator` | `_local:solo` | `medium` | — |
-| `max` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
-| `max` | `designer` | `anthropic/claude-sonnet-5-5` | `high` | — |
-| `max` | `explorer` | `mistral/mistral-large-4-0` | `medium` | — |
-| `max` | `fixer` | `openai/gpt-6.2-sol` | `high` | — |
-| `max` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` | `low` | — |
-| `max` | `observer` | `mistral/mistral-small-latest` | `low` | — |
-| `max` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
-| `max` | `orchestrator` | `anthropic/claude-sonnet-5-5` | `max` | — |
-| `mistral` | `council` | `mistral/mistral-large-4-0` | `high` | — |
-| `mistral` | `designer` | `mistral/mistral-small-latest` | `medium` | — |
-| `mistral` | `explorer` | `mistral/mistral-small-latest` | `low` | — |
-| `mistral` | `fixer` | `mistral/mistral-large-4-0` | `high` | — |
-| `mistral` | `librarian` | `mistral/mistral-small-latest` | `low` | — |
-| `mistral` | `observer` | `mistral/mistral-small-latest` | `low` | — |
-| `mistral` | `oracle` | `mistral/mistral-large-4-0` | `high` | — |
-| `mistral` | `orchestrator` | `mistral/mistral-large-4-0` | `high` | — |
 | `ollama` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
 | `ollama` | `designer` | `ollama-cloud/glm-5.4` | `medium` | — |
 | `ollama` | `explorer` | `ollama-cloud/gemma4:31b` | `low` | — |
@@ -199,14 +177,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
 | `ollama-chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
 | `ollama-chatgpt-anthropic` | `orchestrator` | `anthropic/claude-sonnet-5-6` | — | — |
-| `ollama-mistral` | `council` | `mistral/mistral-large-4-0` | `high` | — |
-| `ollama-mistral` | `designer` | `mistral/mistral-small-latest` | `medium` | — |
-| `ollama-mistral` | `explorer` | `ollama-cloud/gemma4:31b` | `low` | — |
-| `ollama-mistral` | `fixer` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
-| `ollama-mistral` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` | `low` | — |
-| `ollama-mistral` | `observer` | `mistral/mistral-small-latest` | `low` | — |
-| `ollama-mistral` | `oracle` | `mistral/mistral-large-4-0` | `high` | — |
-| `ollama-mistral` | `orchestrator` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
 | `omo-slim-forty-dollars` | `council` | `openai/gpt-6.2-sol` | `max` | — |
 | `omo-slim-forty-dollars` | `designer` | `anthropic/claude-opus-5-6` | `high` | — |
 | `omo-slim-forty-dollars` | `explorer` | `openai/gpt-6-luna` | `low` | — |
@@ -296,14 +266,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `local-solo` | `beta` | `_local:solo` | — |
 | `local-solo` | `local-solo` | `council` | `_local:solo` | `max` |
 | `local-solo` | `local-solo` | `gamma` | `_local:solo` | — |
-| `max` | `max` | `alpha` | `anthropic/claude-sonnet-5-5` | `max` |
-| `max` | `max` | `beta` | `openai/gpt-6.2-sol` | `high` |
-| `max` | `max` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` |
-| `max` | `max` | `gamma` | `mistral/mistral-large-4-0` | `high` |
-| `mistral` | `mistral` | `alpha` | `mistral/mistral-large-4-0` | `high` |
-| `mistral` | `mistral` | `beta` | `mistral/mistral-small-latest` | `medium` |
-| `mistral` | `mistral` | `council` | `mistral/mistral-large-4-0` | `high` |
-| `mistral` | `mistral` | `gamma` | `mistral/mistral-small-latest` | `low` |
 | `ollama` | `ollama` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
 | `ollama` | `ollama` | `beta` | `ollama-cloud/glm-5.4` | `high` |
 | `ollama` | `ollama` | `council` | `ollama-cloud/glm-5.4` | `high` |
@@ -316,10 +278,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `beta` | `openai/gpt-6.2-sol` | — |
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` |
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `gamma` | `anthropic/claude-sonnet-5-6` | — |
-| `ollama-mistral` | `ollama-mistral` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | `max` |
-| `ollama-mistral` | `ollama-mistral` | `beta` | `ollama-cloud/kimi-k3.1-pro` | `max` |
-| `ollama-mistral` | `ollama-mistral` | `council` | `mistral/mistral-large-4-0` | `high` |
-| `ollama-mistral` | `ollama-mistral` | `gamma` | `mistral/mistral-large-4-0` | `high` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `alpha` | `openai/gpt-6.3-astra` | `max` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `beta` | `anthropic/claude-opus-5-6` | `max` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `council` | `openai/gpt-6.2-sol` | `max` |
@@ -378,20 +336,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `free` | `librarian` | `google/gemini-3.8-flash` |
 | `free` | `oracle` | `google/gemini-3.8-flash` |
 | `free` | `orchestrator` | `google/gemini-3.8-flash` |
-| `max` | `designer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `max` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `max` | `fixer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `max` | `librarian` | `mistral/mistral-small-latest` |
-| `max` | `observer` | `ollama-cloud/glm-5.4` |
-| `max` | `oracle` | `ollama-cloud/glm-5.4` |
-| `max` | `orchestrator` | `ollama-cloud/glm-5.4` |
-| `mistral` | `designer` | `mistral/mistral-large-4-0` |
-| `mistral` | `explorer` | `mistral/mistral-large-4-0` |
-| `mistral` | `fixer` | `mistral/mistral-small-latest` |
-| `mistral` | `librarian` | `mistral/mistral-large-4-0` |
-| `mistral` | `observer` | `mistral/mistral-large-4-0` |
-| `mistral` | `oracle` | `mistral/mistral-small-latest` |
-| `mistral` | `orchestrator` | `mistral/mistral-small-latest` |
 | `ollama` | `designer` | `ollama-cloud/deepseek-v4.1-flash` |
 | `ollama` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
 | `ollama` | `fixer` | `ollama-cloud/deepseek-v4.1-flash` |
@@ -413,13 +357,6 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna`, `ollama-cloud/glm-5.4` |
 | `ollama-chatgpt-anthropic` | `oracle` | `openai/gpt-5.6-sol`, `ollama-cloud/glm-5.4` |
 | `ollama-chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.2-sol`, `ollama-cloud/glm-5.4` |
-| `ollama-mistral` | `designer` | `ollama-cloud/glm-5.4` |
-| `ollama-mistral` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `ollama-mistral` | `fixer` | `ollama-cloud/kimi-k2.7-code` |
-| `ollama-mistral` | `librarian` | `mistral/mistral-small-latest` |
-| `ollama-mistral` | `observer` | `ollama-cloud/glm-5.4` |
-| `ollama-mistral` | `oracle` | `ollama-cloud/glm-5.4` |
-| `ollama-mistral` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` |
 | `omo-slim-forty-dollars` | `designer` | `openai/gpt-6.1-terra` |
 | `omo-slim-forty-dollars` | `explorer` | `anthropic/claude-haiku-5-5` |
 | `omo-slim-forty-dollars` | `fixer` | `anthropic/claude-sonnet-5-5` |
@@ -629,21 +566,21 @@ Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, ollama-c
 
 Local Ollama and, when enabled, oMLX models form the multi-provider local pool; oMLX wins engine-equivalent collisions by normalized identity, comparing the served alias **and** its canonical checkpoint id so an aliased oMLX model replaces the Ollama copy. oMLX metadata supplies context from `max_model_len`, and unknown model types fail closed rather than entering chat roles. Provider-prefixed assignments use `ollama/<model>` or `omlx/<model>`.
 
-Default preset: auto-detected by `scripts/lib/tier_detect.sh` from provider access hints and healthy, opted-in local engines. An explicit `DOTFILES_OPENCODE_TIER` overrides detection. A CLI executable on `PATH` counts as a provider access *hint*, not proof of an authenticated session or usable API entitlement. The order below is authoritative for the shared shell detector:
+Default preset: conservatively auto-detected by `scripts/lib/tier_detect.sh` using the shared `scripts/lib/provider_readiness.py` selector and healthy, opted-in local engines. An explicit `DOTFILES_OPENCODE_TIER` overrides detection. Only explicit environment credentials count as configured direct-provider signals; a CLI executable on `PATH`, an OAuth cache filename or a key-format heuristic is not authentication, entitlement or model-acceptance evidence. Unknown or newly proposed candidate presets are not assumed ready. Mistral is an opt-in optional-provider route (see [optional-inference.md](optional-inference.md)) and is not auto-selected as a preset. The order below is authoritative:
 
 | Available signals (first matching rule wins) | Selected preset |
 |---|---|
 | Ollama Cloud + OpenAI + Anthropic | `ollama-chatgpt-anthropic` |
 | Ollama Cloud + OpenAI | `ollama-chatgpt` |
-| Ollama Cloud + Anthropic | `ollama-chatgpt-anthropic` |
+| Ollama Cloud + Anthropic, without OpenAI | `anthropic` |
 | Ollama Cloud alone | `pro` |
 | OpenAI + Anthropic, without Ollama Cloud | `chatgpt-anthropic` |
 | OpenAI alone | `chatgpt` |
 | Anthropic alone | `anthropic` |
 | Eligible Ollama or gated oMLX local engine | `local` |
-| No qualifying signals | `pro` |
+| No qualifying signals | `local` |
 
-**Probe versus selection:** `scripts/lib/tier_detect.sh` sets `_has_ollama=true` only when `DOTFILES_USE_LOCAL_OLLAMA` is exactly `1` (default), the `ollama` executable is on PATH and `ollama list` succeeds. The later `local` selection condition accepts `1` or `true`, but `true` alone cannot pass the earlier Ollama probe. The detector sets `_has_omlx=true` when `DOTFILES_RUN_OMLX_SETUP=1`, `curl` is available and the configured oMLX `/health` request succeeds; this health signal does **not** depend on `DOTFILES_USE_LOCAL_OMLX`. Only the later `local` selection condition additionally requires `DOTFILES_USE_LOCAL_OMLX=1` or `true` (default `1`). Cloud provider signals take precedence over either local engine. Explicit tier overrides bypass auto-detection; their actual runtime eligibility is a separate configuration concern. Local-solo is manual-only (set via `DOTFILES_OPENCODE_TIER`). Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. The provider-named rename also migrates `plus` → `chatgpt`, `plus-anthropic` → `chatgpt-anthropic`, `pro-plus` → `ollama-chatgpt` and `pro-plus-anthropic` → `ollama-chatgpt-anthropic` through `make migrate`; an unmigrated retired selector fails early with a migration hint instead of silently aliasing at runtime.
+**Probe versus selection:** `scripts/lib/tier_detect.sh` sets `_has_ollama=true` only when `DOTFILES_USE_LOCAL_OLLAMA` is exactly `1` (default), the `ollama` executable is on PATH and `ollama list` succeeds. The later `local` selection condition accepts `1` or `true`, but `true` alone cannot pass the earlier Ollama probe. The detector sets `_has_omlx=true` when `DOTFILES_RUN_OMLX_SETUP=1`, `curl` is available and the configured oMLX `/health` request succeeds; this health signal does **not** depend on `DOTFILES_USE_LOCAL_OMLX`. Only the later `local` selection condition additionally requires `DOTFILES_USE_LOCAL_OMLX=1` or `true` (default `1`). Cloud provider signals take precedence over either local engine. A configured credential is still CONFIGURED, not QUALIFIED: live authentication, entitlement and model acceptance remain separate owner receipts. Never auto-select a paid `max` tier or an unqualified candidate preset. Explicit tier overrides bypass auto-detection; their actual runtime eligibility is a separate configuration concern. Local-solo is manual-only (set via `DOTFILES_OPENCODE_TIER`). Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. The provider-named rename also migrates `plus` → `chatgpt`, `plus-anthropic` → `chatgpt-anthropic`, `pro-plus` → `ollama-chatgpt` and `pro-plus-anthropic` → `ollama-chatgpt-anthropic` through `make migrate`; an unmigrated retired selector fails early with a migration hint instead of silently aliasing at runtime.
 
 ### Model Classification Summary Table
 

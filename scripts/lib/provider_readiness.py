@@ -1,190 +1,197 @@
-"""Non-networking provider readiness evaluator.
+"""Conservative, non-networking provider readiness and tier selection.
 
-Evaluates provider readiness states without making network calls:
-- CONFIGURED:   Credential is present and non-empty
-- QUALIFIED:    Credential is present, non-empty, and matches expected format
-- UNAVAILABLE:  Credential is absent or empty
+This module is the shared selector used by tier_detect.sh. It never probes
+the network and never treats a PATH executable, a cache filename, a key
+format heuristic or an unknown preset as authenticated/qualified evidence:
 
-Used by tier_detect.sh and configure scripts to determine which presets
-can be safely activated without making network requests.
+* UNAVAILABLE — no configured credential or trusted receipt.
+* CONFIGURED  — an explicit direct-provider credential is present; live
+                authentication, entitlement and model acceptance remain UNKNOWN.
+* UNKNOWN     — subscription/OAuth state or an unrecognised provider cannot be
+                established offline.
 
-States are evaluated per-consumer because different consumers use
-different auth transports (OAuth vs API key vs gateway).
+Only explicit environment credentials participate in automatic selection.
+OAuth CLI presence and cached files are reported UNKNOWN, not QUALIFIED.
 """
 
+from __future__ import annotations
+
+import argparse
 import os
 from pathlib import Path
 from typing import Optional
 
-# Provider -> (env var, expected format check)
-PROVIDER_CREDENTIALS = {
-    "ollama": ("OLLAMA_API_KEY", None),  # Ollama Cloud API key
-    "openai": ("OPENAI_API_KEY", lambda v: v.startswith("sk-")),
-    "anthropic": ("ANTHROPIC_API_KEY", lambda v: v.startswith("sk-ant-")),
-    "mistral": ("MISTRAL_API_KEY", lambda v: len(v) >= 32),
-    "groq": ("GROQ_API_KEY", None),
-    "cloudflare": ("CLOUDFLARE_API_TOKEN", None),
-    "nvidia-nim": ("NVIDIA_NIM_API_KEY", None),
-}
-
-# OAuth providers (subscription-based, no API key needed)
-OAUTH_PROVIDERS = {
-    "chatgpt": "chatgpt",  # ChatGPT Plus OAuth via Codex bridge
-    "github_copilot": "github_copilot",  # GitHub Copilot OAuth
-}
-
 
 class ReadinessState:
     CONFIGURED = "CONFIGURED"
-    QUALIFIED = "QUALIFIED"
     UNAVAILABLE = "UNAVAILABLE"
     UNKNOWN = "UNKNOWN"
+    # Retained for callers that distinguish an authenticated/qualified receipt
+    # from a merely configured credential. No offline heuristic returns this.
+    QUALIFIED = "QUALIFIED"
+
+
+# Direct API-key provider -> environment variable. Key presence is CONFIGURED,
+# never QUALIFIED; format/length heuristics are not authentication evidence.
+PROVIDER_CREDENTIALS = {
+    "ollama": "OLLAMA_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_TOKEN",
+    "nvidia-nim": "NVIDIA_NIM_API_KEY",
+}
+
+# Subscription/OAuth providers require provider-specific receipt evidence; a
+# cache path or CLI on PATH is not proof of entitlement/acceptance.
+OAUTH_PROVIDERS = {
+    "chatgpt": "chatgpt",
+    "github_copilot": "github_copilot",
+}
 
 
 def check_api_key(provider: str, environ: Optional[dict] = None) -> str:
-    """Check API key readiness for a provider.
-
-    Returns CONFIGURED, QUALIFIED, or UNAVAILABLE.
-    """
+    """Return CONFIGURED for a non-empty direct credential, else availability."""
     env = os.environ if environ is None else environ
-    if provider not in PROVIDER_CREDENTIALS:
+    env_var = PROVIDER_CREDENTIALS.get(provider)
+    if env_var is None:
         return ReadinessState.UNKNOWN
-
-    env_var, format_check = PROVIDER_CREDENTIALS[provider]
-    value = env.get(env_var, "")
-
-    if not value or not value.strip():
+    value = str(env.get(env_var, "") or "").strip()
+    if not value:
         return ReadinessState.UNAVAILABLE
-
-    # Check format if a validator is provided
-    if format_check and not format_check(value):
-        return ReadinessState.CONFIGURED  # Present but format unknown
-
-    return ReadinessState.QUALIFIED
+    return ReadinessState.CONFIGURED
 
 
 def check_oauth(provider: str, environ: Optional[dict] = None) -> str:
-    """Check OAuth subscription readiness for a provider.
-
-    OAuth providers don't use API keys — they use device-flow tokens
-    stored in cache directories. We check for cache existence.
-    """
-    env = os.environ if environ is None else environ
-    home = Path(env.get("HOME", str(Path.home())))
-
-    cache_dirs = {
-        "chatgpt": home / ".config" / "litellm" / "chatgpt" / "auth.json",
-        "github_copilot": home
-        / ".config"
-        / "litellm"
-        / "github_copilot"
-        / "api-key.json",
-    }
-
-    if provider not in cache_dirs:
+    """OAuth cache/existence is not proof of authentication; report UNKNOWN."""
+    if provider not in OAUTH_PROVIDERS:
         return ReadinessState.UNKNOWN
-
-    cache_path = cache_dirs[provider]
-    if cache_path.exists():
-        return ReadinessState.QUALIFIED
-
-    return ReadinessState.UNAVAILABLE
+    env = os.environ if environ is None else environ
+    # An absent cache is unavailable; a present cache is still UNKNOWN because
+    # expiry, adapter acceptance and model entitlement require live/provider
+    # receipts rather than filename presence. No path is inspected.
+    return ReadinessState.UNKNOWN
 
 
 def check_provider(provider: str, environ: Optional[dict] = None) -> str:
-    """Check overall readiness for a provider.
-
-    Tries OAuth first (for subscription providers), then API key.
-    """
     if provider in OAUTH_PROVIDERS:
-        oauth_state = check_oauth(provider, environ)
-        if oauth_state == ReadinessState.QUALIFIED:
-            return oauth_state
-
+        return check_oauth(provider, environ)
     return check_api_key(provider, environ)
 
 
 def get_ready_providers(environ: Optional[dict] = None) -> list:
-    """Return list of providers that are CONFIGURED or QUALIFIED."""
+    """Return providers with an explicitly configured direct credential."""
     ready = []
-    for provider in list(PROVIDER_CREDENTIALS.keys()) + list(OAUTH_PROVIDERS.keys()):
-        state = check_provider(provider, environ)
-        if state in (ReadinessState.CONFIGURED, ReadinessState.QUALIFIED):
+    for provider in PROVIDER_CREDENTIALS:
+        if check_api_key(provider, environ) == ReadinessState.CONFIGURED:
             ready.append(provider)
     return ready
 
 
-def is_preset_ready(preset: str, environ: Optional[dict] = None) -> bool:
-    """Check if a preset's required providers are ready.
+# Existing well-defined presets only. Candidate/new presets must not appear
+# here until their model IDs and variant/tool/image acceptance are shown.
+PRESET_REQUIREMENTS = {
+    "ollama": {"ollama"},
+    "pro": {"ollama"},
+    "chatgpt": {"openai"},
+    "anthropic": {"anthropic"},
+    "ollama-chatgpt": {"ollama", "openai"},
+    "chatgpt-anthropic": {"openai", "anthropic"},
+    "ollama-chatgpt-anthropic": {"ollama", "openai", "anthropic"},
+    "omo-slim-openai": {"openai"},
+    "omo-slim-forty-dollars": {"openai", "anthropic"},
+}
 
-    Preset provider requirements:
-    - ollama: needs ollama
-    - chatgpt: needs chatgpt (OAuth) or openai (API key)
-    - anthropic: needs anthropic
-    - mistral: needs mistral
-    - ollama-chatgpt: needs ollama + (chatgpt or openai)
-    - ollama-mistral: needs ollama + mistral
-    - chatgpt-anthropic: needs (chatgpt or openai) + anthropic
-    - pro: needs ollama + mistral + (chatgpt or openai)
-    - max: needs all providers
-    """
-    env = os.environ if environ is None else environ
-    ready = set(get_ready_providers(env))
-
-    requirements = {
-        "ollama": {"ollama"},
-        "chatgpt": ({"chatgpt"} if "chatgpt" in ready else {"openai"}),
-        "anthropic": {"anthropic"},
-        "mistral": {"mistral"},
-        "ollama-chatgpt": {"ollama"}
-        | ({"chatgpt"} if "chatgpt" in ready else {"openai"}),
-        "ollama-mistral": {"ollama", "mistral"},
-        "chatgpt-anthropic": ({"chatgpt"} if "chatgpt" in ready else {"openai"})
-        | {"anthropic"},
-        "ollama-chatgpt-anthropic": {"ollama", "anthropic"}
-        | ({"chatgpt"} if "chatgpt" in ready else {"openai"}),
-        "pro": {"ollama", "mistral"}
-        | ({"chatgpt"} if "chatgpt" in ready else {"openai"}),
-        "max": {"ollama", "mistral", "anthropic"}
-        | ({"chatgpt"} if "chatgpt" in ready else {"openai"}),
+LOCAL_PRESETS = frozenset(
+    {
+        "local",
+        "local-solo",
+        "local-quiet",
+        "local-loud",
     }
-
-    if preset not in requirements:
-        return True  # Unknown preset — assume ready (let caller handle)
-
-    required = requirements[preset]
-    return required.issubset(ready)
+)
 
 
-def get_tier_recommendation(environ: Optional[dict] = None) -> str:
-    """Recommend the best available tier based on ready providers.
+def is_preset_ready(
+    preset: str,
+    environ: Optional[dict] = None,
+    *,
+    has_local_ollama: bool = False,
+    has_omlx: bool = False,
+) -> bool:
+    """Return True only when known preset requirements are configured."""
+    if preset in LOCAL_PRESETS:
+        return bool(has_local_ollama or has_omlx)
+    requirements = PRESET_REQUIREMENTS.get(preset)
+    if requirements is None:
+        return False  # Unknown/unqualified preset is never assumed ready.
+    ready = set(get_ready_providers(environ))
+    return requirements.issubset(ready)
 
-    Never recommends "max" — that requires explicit opt-in.
-    Returns "local" if no cloud providers are ready.
+
+def get_tier_recommendation(
+    environ: Optional[dict] = None,
+    *,
+    has_local_ollama: bool = False,
+    has_omlx: bool = False,
+) -> str:
+    """Select the most capable conservative existing preset.
+
+    Never selects an unqualified candidate preset or paid max tier. Missing
+    credentials are unavailable, not a fallback to a paid route.
     """
     ready = set(get_ready_providers(environ))
-
     has_ollama = "ollama" in ready
-    has_openai = "openai" in ready or "chatgpt" in ready
+    has_openai = "openai" in ready
     has_anthropic = "anthropic" in ready
-    has_mistral = "mistral" in ready
 
-    # Priority: pro > ollama-mistral > ollama-chatgpt > single providers > local
-    if has_ollama and has_mistral and has_openai:
-        return "pro"
-    if has_ollama and has_mistral:
-        return "ollama-mistral"
+    if has_ollama and has_openai and has_anthropic:
+        return "ollama-chatgpt-anthropic"
     if has_ollama and has_openai:
         return "ollama-chatgpt"
     if has_ollama and has_anthropic:
-        return "ollama-chatgpt-anthropic"
-    if has_mistral:
-        return "mistral"
+        # No existing combined preset without OpenAI; never claim the
+        # three-provider preset is ready when OpenAI is unavailable.
+        return "anthropic"
+    if has_ollama:
+        return "pro"
+    if has_openai and has_anthropic:
+        return "chatgpt-anthropic"
     if has_openai:
         return "chatgpt"
     if has_anthropic:
         return "anthropic"
-    if has_ollama:
-        return "ollama"
-
+    if has_local_ollama or has_omlx:
+        return "local"
     return "local"
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--tier", action="store_true", help="Print selected tier")
+    parser.add_argument("--has-local-ollama", action="store_true")
+    parser.add_argument("--has-omlx", action="store_true")
+    parser.add_argument("--preset", help="Check one preset instead")
+    args = parser.parse_args(argv)
+    if args.preset:
+        ready = is_preset_ready(
+            args.preset,
+            os.environ,
+            has_local_ollama=args.has_local_ollama,
+            has_omlx=args.has_omlx,
+        )
+        print("CONFIGURED" if ready else "UNAVAILABLE")
+        return 0 if ready else 1
+    print(
+        get_tier_recommendation(
+            os.environ,
+            has_local_ollama=args.has_local_ollama,
+            has_omlx=args.has_omlx,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

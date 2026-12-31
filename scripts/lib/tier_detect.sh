@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
 
-# tier_detect.sh — Shared tier auto-detection for chezmoi scripts.
+# tier_detect.sh — Shared conservative tier auto-detection.
 #
 # Usage:
 #   source "${LIB_DIR}/tier_detect.sh"
 #   detect_tier DOTFILES_OPENCODE_TIER
-#   # Sets: TIER, _has_openai, _has_anthropic, _has_ollama_cloud, _has_ollama, _has_omlx
+#   # Sets: TIER and diagnostic _has_* signals
 #
-# The override env var name controls which DOTFILES_*_TIER variable
-# is checked for manual tier selection.
+# Explicit env vars count as configured direct-provider credentials only.
+# PATH executables (codex/claude) are not authentication evidence, and an
+# unknown/unqualified preset is never treated as ready.
+
+_tier_detect_script_dir() {
+  local source_path="${BASH_SOURCE[0]}"
+  if command -v readlink >/dev/null 2>&1; then
+    source_path="$(readlink -f "$source_path" 2>/dev/null || echo "$source_path")"
+  fi
+  cd "$(dirname "$source_path")" >/dev/null 2>&1 && pwd
+}
 
 detect_tier() {
   local override_var="${1:-DOTFILES_OPENCODE_TIER}"
   local override_value="${!override_var:-}"
+  local script_dir
 
-  TIER="pro"
+  TIER="local"
   _has_openai=false
   _has_anthropic=false
   _has_ollama_cloud=false
   _has_ollama=false
   _has_omlx=false
 
-  # Check env vars first (explicit API keys take precedence)
   if [[ -n "${OPENAI_API_KEY:-}" ]]; then
     _has_openai=true
   fi
@@ -32,21 +41,6 @@ detect_tier() {
     _has_ollama_cloud=true
   fi
 
-  # CLI auth fallback: a CLI on PATH can signal provider access via its own
-  # OAuth login (e.g., `codex` uses ChatGPT Plus browser OAuth, `claude` uses
-  # Anthropic console login). The fallback fires when the API key is absent OR
-  # empty — an empty assignment (`KEY=''`) means "no API key, use CLI auth"
-  # rather than an explicit opt-out.
-  if command -v codex >/dev/null 2>&1 && [[ -z "${OPENAI_API_KEY:-}" ]]; then
-    _has_openai=true
-  fi
-  if command -v claude >/dev/null 2>&1 && [[ -z "${ANTHROPIC_API_KEY:-}" ]]; then
-    _has_anthropic=true
-  fi
-
-  # Check for local Ollama. The opt-in toggle controls whether discovered local
-  # models are included, but it should not pretend Ollama exists when the binary
-  # is unavailable.
   if [[ "${DOTFILES_USE_LOCAL_OLLAMA:-1}" == "1" ]] && command -v ollama >/dev/null 2>&1 && ollama list >/dev/null 2>&1; then
     _has_ollama=true
   fi
@@ -59,27 +53,44 @@ detect_tier() {
     fi
   fi
 
-  # Tier auto-detection — six cloud presets + the local profile family
-  # local-solo is manual-only (set via override var)
+  local local_ollama=false local_omlx=false
+  if { [[ "$_has_ollama" == true ]] && [[ "${DOTFILES_USE_LOCAL_OLLAMA:-1}" =~ ^(1|true)$ ]]; }; then
+    local_ollama=true
+  fi
+  if { [[ "$_has_omlx" == true ]] && [[ "${DOTFILES_USE_LOCAL_OMLX:-1}" =~ ^(1|true)$ ]]; }; then
+    local_omlx=true
+  fi
+
   if [[ -n "$override_value" ]]; then
     TIER="$override_value"
     info "Tier override from ${override_var}: $TIER"
-  elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
-    TIER="ollama-chatgpt-anthropic"
-  elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]]; then
-    TIER="ollama-chatgpt"
-  elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_anthropic" == true ]]; then
-    TIER="ollama-chatgpt-anthropic"
-  elif [[ "$_has_ollama_cloud" == true ]]; then
-    TIER="pro"
-  elif [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
-    TIER="chatgpt-anthropic"
-  elif [[ "$_has_openai" == true ]]; then
-    TIER="chatgpt"
-  elif [[ "$_has_anthropic" == true ]]; then
-    TIER="anthropic"
-  elif { [[ "$_has_ollama" == true ]] && [[ "${DOTFILES_USE_LOCAL_OLLAMA:-1}" =~ ^(1|true)$ ]]; } || { [[ "$_has_omlx" == true ]] && [[ "${DOTFILES_USE_LOCAL_OMLX:-1}" =~ ^(1|true)$ ]]; }; then
-    TIER="local"
+  else
+    script_dir="$(_tier_detect_script_dir)"
+    if command -v python3 >/dev/null 2>&1 && [[ -f "$script_dir/provider_readiness.py" ]]; then
+      local helper_args=(--tier)
+      [[ "$local_ollama" == true ]] && helper_args+=(--has-local-ollama)
+      [[ "$local_omlx" == true ]] && helper_args+=(--has-omlx)
+      TIER="$(python3 "$script_dir/provider_readiness.py" "${helper_args[@]}" 2>/dev/null || echo local)"
+    else
+      # Conservative shell fallback; no PATH-executable OAuth fiction.
+      if [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
+        TIER="ollama-chatgpt-anthropic"
+      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]]; then
+        TIER="ollama-chatgpt"
+      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_anthropic" == true ]]; then
+        TIER="anthropic"
+      elif [[ "$_has_ollama_cloud" == true ]]; then
+        TIER="pro"
+      elif [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
+        TIER="chatgpt-anthropic"
+      elif [[ "$_has_openai" == true ]]; then
+        TIER="chatgpt"
+      elif [[ "$_has_anthropic" == true ]]; then
+        TIER="anthropic"
+      else
+        TIER="local"
+      fi
+    fi
   fi
 
   info "Detected tier: $TIER (ollama_cloud: $_has_ollama_cloud, openai: $_has_openai, anthropic: $_has_anthropic, ollama: $_has_ollama, omlx: $_has_omlx)"
