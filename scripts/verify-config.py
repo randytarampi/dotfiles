@@ -1600,6 +1600,32 @@ def litellm_plist_contract_errors(arguments, litellm_root, expected_port):
     return mismatch
 
 
+def check_vibe_cli(environ=None, which=None):
+    """Report optional Vibe binary presence without reading auth state."""
+    environ = os.environ if environ is None else environ
+    which = shutil.which if which is None else which
+    if environ.get("DOTFILES_RUN_VIBE_SETUP", "0") != "1":
+        print("  \u2298 Mistral Vibe CLI (gate DOTFILES_RUN_VIBE_SETUP=0, skipped)")
+        return 0
+    vibe = which("vibe")
+    vibe_acp = which("vibe-acp")
+    if not vibe and not vibe_acp:
+        print(
+            "  \u2717 Mistral Vibe CLI: MISSING (configured but neither vibe nor vibe-acp is on PATH)"
+        )
+        return 1
+    if not vibe or not vibe_acp:
+        missing = "vibe" if not vibe else "vibe-acp"
+        print(
+            f"  \u2717 Mistral Vibe CLI: configured but unusable — {missing} not found on PATH"
+        )
+        return 1
+    print(
+        f"  \u2713 Mistral Vibe CLI: binaries present (vibe={vibe}, vibe-acp={vibe_acp}); auth/backend state UNKNOWN (not checked)"
+    )
+    return 0
+
+
 def main():
     """Print configuration health checks and exit with status 1 on errors."""
     exit_code = 0
@@ -2651,6 +2677,9 @@ def main():
             exit_code = 1
     else:
         print("  \u2298 CodeGraph MCP (gate DOTFILES_RUN_CODEGRAPH_SETUP=0, skipped)")
+
+    # Optional Mistral Vibe CLI presence check (only enforced when enabled)
+    exit_code = max(exit_code, check_vibe_cli())
 
     # OpenCode orphan config check (only enforced when OpenCode setup is enabled)
     exit_code = max(exit_code, check_opencode_orphan_files())
