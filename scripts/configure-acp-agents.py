@@ -94,6 +94,11 @@ ACP_AGENTS = {
         "description": "Snowflake Cortex Code agent (ACP)",
         "env": {"SNOWFLAKE_HOME": "${SNOWFLAKE_HOME}"},
     },
+    "vibe": {
+        "command": "vibe-acp",
+        "args": [],
+        "description": "Mistral Vibe CLI (ACP)",
+    },
 }
 
 
