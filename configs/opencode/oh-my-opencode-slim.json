@@ -296,6 +296,81 @@
         ]
       }
     },
+    "mistral": {
+      "orchestrator": {
+        "model": "mistral/mistral-large-4-0",
+        "variant": "high",
+        "skills": [
+          "*"
+        ],
+        "mcps": [
+          "*",
+          "!context7"
+        ]
+      },
+      "oracle": {
+        "model": "mistral/mistral-large-4-0",
+        "variant": "high",
+        "skills": [
+          "simplify"
+        ],
+        "mcps": [
+          "codegraph"
+        ]
+      },
+      "librarian": {
+        "model": "mistral/mistral-small-latest",
+        "variant": "low",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "explorer": {
+        "model": "mistral/mistral-small-latest",
+        "variant": "low",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "designer": {
+        "model": "mistral/mistral-small-latest",
+        "variant": "medium",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "fixer": {
+        "model": "mistral/mistral-large-4-0",
+        "variant": "high",
+        "skills": [
+          "*"
+        ],
+        "mcps": [
+          "*",
+          "!context7"
+        ]
+      },
+      "observer": {
+        "model": "mistral/mistral-small-latest",
+        "variant": "low",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "council": {
+        "model": "mistral/mistral-large-4-0",
+        "variant": "high",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "marketplace": {}
+    },
     "chatgpt": {
       "orchestrator": {
         "model": "openai/gpt-6.1-terra",
@@ -1343,6 +1418,20 @@
         "gamma": {
           "model": "ollama-cloud/kimi-k3.1-pro"
         }
+      },
+      "mistral": {
+        "alpha": {
+          "model": "mistral/mistral-large-4-0",
+          "variant": "high"
+        },
+        "beta": {
+          "model": "mistral/mistral-small-latest",
+          "variant": "medium"
+        },
+        "gamma": {
+          "model": "mistral/mistral-small-latest",
+          "variant": "low"
+        }
       }
     }
   },
@@ -2073,6 +2162,53 @@
         ],
         "observer": [
           "ollama-cloud/glm-5.4"
+        ],
+        "council": []
+      }
+    },
+    "mistral": {
+      "council": {
+        "default_preset": "chatgpt",
+        "presets": {
+          "chatgpt": {
+            "alpha": {
+              "model": "openai/gpt-6.1-terra",
+              "variant": "high"
+            },
+            "beta": {
+              "model": "openai/gpt-6.2-sol"
+            },
+            "gamma": {
+              "model": "openai/gpt-6.3-astra"
+            },
+            "council": {
+              "model": "openai/gpt-6.2-sol",
+              "variant": "high"
+            }
+          }
+        }
+      },
+      "fallback": {
+        "orchestrator": [
+          "openai/gpt-6.2-sol"
+        ],
+        "oracle": [
+          "openai/gpt-6.3-astra"
+        ],
+        "librarian": [
+          "openai/gpt-5.6-luna"
+        ],
+        "explorer": [
+          "openai/gpt-5.6-luna"
+        ],
+        "fixer": [
+          "openai/gpt-5.6-sol"
+        ],
+        "designer": [
+          "openai/gpt-6-luna"
+        ],
+        "observer": [
+          "openai/gpt-6-luna"
         ],
         "council": []
       }
