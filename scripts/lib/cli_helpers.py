@@ -3,6 +3,7 @@
 import argparse
 
 import logger
+from preset_migration import retired_preset_message
 
 
 def add_common_args(parser, *, no_backup=False):
@@ -83,10 +84,29 @@ class _DeprecatedModelOverrideAction(argparse.Action):
         setattr(namespace, self.dest, current)
 
 
+def preset_choice_type(allowed_choices):
+    """Build an argparse type that rejects retired values with a migration hint."""
+    allowed = tuple(allowed_choices)
+
+    def _validate(value):
+        message = retired_preset_message(value)
+        if message:
+            raise argparse.ArgumentTypeError(message)
+        if value not in allowed:
+            choices = ", ".join(repr(choice) for choice in allowed)
+            raise argparse.ArgumentTypeError(
+                f"invalid choice: {value!r} (choose from {choices})"
+            )
+        return value
+
+    return _validate
+
+
 def add_model_override_args(parser, preset_choices=None):
-    parser.add_argument(
-        "--local-fallback-preset", metavar="PRESET", choices=preset_choices
-    )
+    local_fallback_kwargs = {"metavar": "PRESET"}
+    if preset_choices is not None:
+        local_fallback_kwargs["type"] = preset_choice_type(preset_choices)
+    parser.add_argument("--local-fallback-preset", **local_fallback_kwargs)
     parser.add_argument(
         "--role-model",
         "--local-fallback-role",

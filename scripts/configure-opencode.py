@@ -92,6 +92,7 @@ from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
     forward_model_override_args,
     forward_min_reasoning_embedding_arg,
     parse_skip,
+    preset_choice_type,
 )
 from generation_lock import (  # noqa: E402 -- local import follows bootstrap.
     with_generation_lock,
@@ -1704,7 +1705,7 @@ def main():
     parser.add_argument(
         "--preset",
         default=None,
-        choices=available_tiers,
+        type=preset_choice_type(available_tiers),
     )
     parser.add_argument("--mode", default="global", choices=["global", "project"])
     add_skip_arg(parser, ["mcps", "acp-agents", "tier", "voice", "dcp", "marketplace"])

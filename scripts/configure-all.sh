@@ -133,6 +133,18 @@ for _skip in ${_skip_list[@]+"${_skip_list[@]}"}; do
   esac
 done
 step_skipped() { [[ ",${SKIP_STEPS}," == *",$1,"* ]]; }
+_validate_retired_preset() {
+  local label="$1" value="${2:-}" replacement=""
+  case "$value" in
+  "") return 0 ;;
+  plus) replacement="'chatgpt' (OpenAI-only) or 'pro' (cross-provider Pro tier)" ;;
+  plus-anthropic) replacement="'chatgpt-anthropic'" ;;
+  pro-plus) replacement="'ollama-chatgpt'" ;;
+  pro-plus-anthropic) replacement="'ollama-chatgpt-anthropic'" ;;
+  *) return 0 ;;
+  esac
+  die "$label: Preset '$value' was retired: run 'make migrate' or select $replacement"
+}
 COMMON_STRICT=1 parse_common_args ${FILTERED_ARGS[@]+"${FILTERED_ARGS[@]}"}
 
 source "$LIB_DIR/env.sh"
@@ -198,6 +210,10 @@ fi
 if ((MIN_REASONING_EMBEDDING_CLI == 0)) && [[ -n "${DOTFILES_MIN_REASONING_EMBEDDING:-}" ]]; then
   MIN_REASONING_EMBEDDING="$DOTFILES_MIN_REASONING_EMBEDDING"
 fi
+_validate_retired_preset "DOTFILES_OPENCODE_TIER" "${USER_PRESET:-}"
+_validate_retired_preset "DOTFILES_PI_TIER" "${DOTFILES_PI_TIER:-}"
+_validate_retired_preset "DOTFILES_LOCAL_FALLBACK_PRESET" "${DOTFILES_LOCAL_FALLBACK_PRESET:-}"
+_validate_retired_preset "DOTFILES_PROJECT_PRESET" "${DOTFILES_PROJECT_PRESET:-}"
 
 # Clean up stale files from chezmoi renames.
 # When a chezmoi source file is renamed (e.g., dcp.json → dcp.jsonc),

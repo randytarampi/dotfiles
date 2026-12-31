@@ -50,6 +50,7 @@ from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
     add_common_args,
     add_model_override_args,
     add_min_reasoning_embedding_arg,
+    preset_choice_type,
 )
 from constants import (  # noqa: E402 -- local import follows bootstrap.
     BASE_URLS,
@@ -825,7 +826,7 @@ def main():
         for tier in get_available_tiers()
         if tier not in DISABLED_PRESETS or tier in DYNAMIC_FREE_PRESETS
     ]
-    p.add_argument("--preset", choices=available_tiers, required=True)
+    p.add_argument("--preset", type=preset_choice_type(available_tiers), required=True)
     p.add_argument(
         "--skip",
         default=None,

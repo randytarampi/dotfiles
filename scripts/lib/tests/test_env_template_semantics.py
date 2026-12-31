@@ -38,8 +38,9 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # Open WebUI and Paseo.
 # 2026-12-30: added the commented, default-off DOTFILES_RUN_VIBE_SETUP gate
 # and DOTFILES_MISTRAL_REGION provider default for Mistral Vibe.
+# 2026-12-31: updated commented preset examples to the renamed ollama-chatgpt value.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "10017943e71782c5980159d41c616a8651270659042849aa2978f8773ea3e79a"
+    "dcf04c7450b9421485e9e1f3bbb1af142accdd042ee5d9108e729c1f423a4b33"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 
