@@ -223,7 +223,15 @@
           "*"
         ]
       },
-      "marketplace": {}
+      "marketplace": {
+        "agents": [
+          "alvin/debugger",
+          "alvin/documenter",
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
+        ]
+      }
     },
     "ollama-chatgpt-anthropic": {
       "orchestrator": {
@@ -444,7 +452,15 @@
           "*"
         ]
       },
-      "marketplace": {}
+      "marketplace": {
+        "agents": [
+          "alvin/debugger",
+          "alvin/documenter",
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
+        ]
+      }
     },
     "chatgpt": {
       "orchestrator": {
@@ -1417,7 +1433,15 @@
           "*"
         ]
       },
-      "marketplace": {}
+      "marketplace": {
+        "agents": [
+          "alvin/debugger",
+          "alvin/documenter",
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
+        ]
+      }
     }
   },
   "multiplexer": {
