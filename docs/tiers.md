@@ -575,7 +575,7 @@ Default preset: auto-detected by `scripts/lib/tier_detect.sh` from provider acce
 | Ollama Cloud + Anthropic | `ollama-chatgpt-anthropic` |
 | Ollama Cloud alone | `pro` |
 | OpenAI + Anthropic, without Ollama Cloud | `chatgpt-anthropic` |
-| OpenAI alone | `plus` |
+| OpenAI alone | `chatgpt` |
 | Anthropic alone | `anthropic` |
 | Eligible Ollama or gated oMLX local engine | `local` |
 | No qualifying signals | `pro` |
