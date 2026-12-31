@@ -13,7 +13,7 @@ Place the selected credentials in private environment configuration (never commi
 | Provider | Secret names | Model examples | Direct API |
 |---|---|---|---|
 | Groq | `GROQ_API_KEY` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | `https://api.groq.com/openai/v1` |
-| Mistral | `MISTRAL_API_KEY` | `mistral-small-latest`, `codestral-latest` | `https://api.mistral.ai/v1` |
+| Mistral | `MISTRAL_API_KEY` | `mistral-small-latest` | `https://api.mistral.ai/v1` |
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `@cf/meta/llama-3.1-8b-instruct-fp8` | `https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1` |
 | NVIDIA NIM | `NVIDIA_NIM_API_KEY` | `openai/gpt-oss-20b`, `deepseek-ai/deepseek-v4-flash` | `https://integrate.api.nvidia.com/v1` |
 
