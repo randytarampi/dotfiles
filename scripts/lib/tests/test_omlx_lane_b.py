@@ -403,7 +403,16 @@ def test_voice_main_persists_transport_without_audio_selections(monkeypatch, tmp
 
 @pytest.mark.parametrize(
     "tier",
-    ["local", "local-solo", "pro", "chatgpt", "ollama-chatgpt", "anthropic", "free"],
+    [
+        "local",
+        "local-solo",
+        "pro",
+        "ollama",
+        "chatgpt",
+        "ollama-chatgpt",
+        "anthropic",
+        "free",
+    ],
 )
 @pytest.mark.parametrize("gateway", [False, True])
 @pytest.mark.parametrize("existing", [False, True])
@@ -514,7 +523,7 @@ def test_voice_config_only_tier_matrix_main_contract(
         return
     assert len(voice_entries) == 1
     options = voice_entries[0]["options"]
-    if tier not in ("local", "local-solo", "pro"):
+    if tier not in ("local", "local-solo", "pro", "ollama"):
         assert options["endpoint"] == (
             f"http://127.0.0.1:{voice._configured_litellm_port() or 4000}/v1"
             if gateway
