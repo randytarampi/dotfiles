@@ -17,7 +17,7 @@ OpenCode voice support is provided by [`@renjfk/opencode-voice`](https://github.
 
 ## Voice Config Generation
 
-`scripts/configure-opencode-voice.py` writes `~/.config/opencode/cli.json` with a tier-aware voice plugin entry of the form `{"package": "@renjfk/opencode-voice@latest", "options": {…}}`. It merges with any pre-existing `cli.json` (including entries upstream migrates from `tui.json`, and both the entry-array and the `{plugins: [...]}` object root upstream consumes), preserves every unrelated entry, and preserves unknown option keys the user set (e.g. `sttAutoSubmit`, `ttsVoice`). It is called automatically by `configure-opencode.py` after tier switching.
+`scripts/configure-opencode-voice.py` writes `~/.config/opencode/cli.json` with a tier-aware voice plugin entry of the form `{"package": "@renjfk/opencode-voice@latest", "options": {…}}`. It merges with any pre-existing `cli.json` (including entries upstream migrates from `tui.json`, and both the entry-array and the `{plugins: [...]}` object root upstream consumes), preserves every unrelated entry, and preserves unknown option keys the user set (for example, `sttAutoSubmit`, `ttsVoice`). It is called automatically by `configure-opencode.py` after tier switching.
 
 Two transition guarantees:
 
