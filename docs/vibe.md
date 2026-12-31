@@ -68,7 +68,9 @@ Vibe discovers skills from `~/.agents/skills`, which `configure-skills.py` manag
 
 ## ACP
 
-`vibe-acp` is registered as the `vibe` ACP agent by `scripts/configure-acp-agents.py` when the binary is present on `PATH`. It is available from every OpenCode preset; the active preset does not restrict Vibe's inference backend because Vibe can be pointed at any configured provider. Vibe's own authentication and model selection determine the session route.
+`vibe-acp` is registered as the `vibe` ACP agent by `scripts/configure-acp-agents.py` whenever the binary is present on `PATH`, independently of `DOTFILES_RUN_VIBE_SETUP` and the active OpenCode preset (including strict-free and local presets). PATH presence is the explicit registration consent for automatic delegation across every preset; there is no separate registration gate. The registered entry uses the direct `vibe-acp` command with no wrapper, ask permission mode and the standard five-minute timeout.
+
+Delegated Vibe billing, credentials, egress and model routing are determined by Vibe's own authentication and backend configuration, not by the primary OpenCode preset or its model list. A general ACP permission prompt does not guarantee Vibe's model routing or price; verify the delegated route separately. Other ACP consumers (notably Paseo) are separate integrations and are not qualified by this registration. A real ACP initialize/session, tool permission request/response, cancel/timeout and harmless delegated task on macOS and Windows remain owner-authorized runtime receipts (NOT RUN in repository checks).
 
 ## Troubleshooting
 
