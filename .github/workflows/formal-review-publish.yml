@@ -300,7 +300,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload formal recovery receipt
-        if: always()
+        if: ${{ always() && hashFiles('formal-receipts/*-recovery-receipt.json') != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: formal-recovery-receipt-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.pr_number }}-${{ inputs.lane }}

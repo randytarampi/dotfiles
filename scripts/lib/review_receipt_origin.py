@@ -89,6 +89,10 @@ class ReceiptOriginError(ValueError):
     """Receipt artifact origin or archive cannot be trusted."""
 
 
+class _InventoryLimitError(ReceiptOriginError):
+    """Discovery inventory exceeded its safe bound; never skip as candidate noise."""
+
+
 def _positive_int(value: object, field: str) -> int:
     if type(value) is not int or value <= 0:
         raise ReceiptOriginError(field + " must be a positive integer")
@@ -453,7 +457,7 @@ def discover_verified_receipts(
                 continue
             receipt_archive_count += 1
             if receipt_archive_count > max_artifacts:
-                raise ReceiptOriginError(
+                raise _InventoryLimitError(
                     "receipt artifact inventory exceeded safe bound"
                 )
             if len(receipts) > MAX_RECEIPT_FILES:
@@ -588,6 +592,8 @@ def discover_verified_receipts(
                         now=now,
                     )
                 )
+        except _InventoryLimitError:
+            raise
         except Exception:
             # Candidate-only unavailable/malformed/expired proof never clears;
             # inventory/list failures above remain fail-closed.
@@ -700,7 +706,7 @@ def discover_ordinary_verified_receipts(
                 continue
             receipt_archive_count += 1
             if receipt_archive_count > max_artifacts:
-                raise ReceiptOriginError(
+                raise _InventoryLimitError(
                     "ordinary receipt inventory exceeded safe bound"
                 )
             attestations = [
@@ -785,6 +791,8 @@ def discover_ordinary_verified_receipts(
                         now=now,
                     )
                 )
+        except _InventoryLimitError:
+            raise
         except Exception:
             # Candidate-only unavailable/malformed/expired proof never clears;
             # inventory/list failures above remain fail-closed.
