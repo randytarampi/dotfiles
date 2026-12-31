@@ -109,7 +109,7 @@ def provider_models(provider):
     return sorted(models)
 
 
-OPTIONAL_INFERENCE_PROVIDERS = ("groq", "mistral", "openai", "cloudflare", "nvidia-nim")
+OPTIONAL_INFERENCE_PROVIDERS = ("groq", "mistral", "cloudflare", "nvidia-nim")
 
 
 def provider_base_url(provider, environ=None):
