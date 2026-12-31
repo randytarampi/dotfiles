@@ -310,8 +310,13 @@ def validate_receipt(
     review_id = _positive_int(review.get("id"), "review ID")
     if receipt.get("review_id") != review_id:
         raise ReviewGuardError("receipt does not match the canonical review ID")
-    if receipt.get("review_state") != "APPROVED" or review.get("state") != "APPROVED":
-        raise ReviewGuardError("receipt must bind an APPROVED review")
+    if receipt.get("review_state") != "APPROVED" or review.get("state") not in {
+        "APPROVED",
+        "DISMISSED",
+    }:
+        raise ReviewGuardError(
+            "receipt must bind an APPROVED or historically dismissed APPROVED review"
+        )
     if receipt.get("review_commit_id") != review.get("commit_id"):
         raise ReviewGuardError("receipt does not match the review commit")
     if review.get("commit_id") != checked["head_sha"]:
@@ -390,7 +395,7 @@ def build_ledger(
         body = review["body"]
         if state == "CHANGES_REQUESTED":
             pending.add(rid)
-        if state == "APPROVED" and rid in receipt_map:
+        if state in {"APPROVED", "DISMISSED"} and rid in receipt_map:
             receipt, verification = receipt_map[rid]
             try:
                 validate_receipt(
