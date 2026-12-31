@@ -326,6 +326,11 @@ def test_oauth_cache_controls_generation_without_api_key(
     }
     assert model in aliases
     assert "api_key" not in aliases[model]["litellm_params"]
+    assert any(
+        note.startswith(f"{model}: OAuth candidate alias")
+        and "entitlement and adapter acceptance are UNKNOWN" in note
+        for note in litellm_config.last_generation_notes
+    )
     if provider == "github_copilot":
         assert (
             aliases[model]["litellm_params"]["model"] == "github_copilot/gpt-6.1-terra"

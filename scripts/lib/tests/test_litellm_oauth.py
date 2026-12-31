@@ -459,3 +459,40 @@ def test_bootstrap_hardens_cache_under_permissive_umask(monkeypatch, tmp_path):
     )  # Authenticator and verification were both stubbed; no flow ran.
     assert stat.S_IMODE(cache_dir.stat().st_mode) == 0o700
     assert stat.S_IMODE(cache_file.stat().st_mode) == 0o600
+
+
+def test_github_copilot_model_entitlement_reports_unknown_without_auth_failure(
+    monkeypatch, tmp_path, capsys
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    cache_dir = home / ".config/litellm/github_copilot"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GITHUB_COPILOT_TOKEN_DIR", str(cache_dir))
+    monkeypatch.setattr(OAUTH, "load_env", lambda: None)
+    python = tmp_path / "venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    monkeypatch.setattr(OAUTH, "litellm_python", lambda: python)
+    monkeypatch.setattr(OAUTH.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(OAUTH.sys.stdin, "isatty", lambda: True)
+
+    def stub(command, **kwargs):
+        code = command[-1]
+        if "Authenticator" in code:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            (cache_dir / "api-key.json").write_text("{}")
+            return SimpleNamespace(returncode=0)
+        if "litellm.completion" in code:
+            return SimpleNamespace(
+                returncode=1,
+                stdout="",
+                stderr="model is not supported when using codex with a chatgpt account",
+            )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(OAUTH.subprocess, "run", stub)
+    assert OAUTH.main(["--provider", "github_copilot"]) == 0
+    output = capsys.readouterr().out
+    assert "Verification request UNKNOWN" in output
+    assert "entitlement/adapter acceptance is not qualified" in output
