@@ -431,6 +431,7 @@ def discover_verified_receipts(
     receipt_archive_count = 0
     for artifact in candidates:
         candidate_entries: list[tuple[dict, dict]] = []
+        candidate_skipped = False
         try:
             artifact_id = _positive_int(artifact.get("id"), "artifact ID")
             if artifact.get("expired") is not False:
@@ -597,6 +598,8 @@ def discover_verified_receipts(
         except Exception:
             # Candidate-only unavailable/malformed/expired proof never clears;
             # inventory/list failures above remain fail-closed.
+            candidate_skipped = True
+        if candidate_skipped:
             continue
         for candidate_entry in candidate_entries:
             receipt_id = candidate_entry[0].get("review_id")
@@ -680,6 +683,7 @@ def discover_ordinary_verified_receipts(
     receipt_archive_count = 0
     for artifact in candidates:
         candidate_entries: list[tuple[dict, dict]] = []
+        candidate_skipped = False
         try:
             artifact_id = _positive_int(artifact.get("id"), "artifact ID")
             if artifact.get("expired") is not False:
@@ -796,6 +800,8 @@ def discover_ordinary_verified_receipts(
         except Exception:
             # Candidate-only unavailable/malformed/expired proof never clears;
             # inventory/list failures above remain fail-closed.
+            candidate_skipped = True
+        if candidate_skipped:
             continue
         for entry in candidate_entries:
             rid = entry[0].get("review_id")
