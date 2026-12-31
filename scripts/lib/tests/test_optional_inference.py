@@ -372,3 +372,134 @@ def test_review_v2_source_and_runtime_are_v2_only(
             "resource": "*",
             "effect": "deny",
         }
+
+
+def test_mistral_region_defaults_to_global_and_rejects_invalid_values():
+    from provider_endpoints import mistral_base_url, mistral_region
+
+    assert mistral_region({}) == "global"
+    assert mistral_region({"DOTFILES_MISTRAL_REGION": ""}) == "global"
+    assert mistral_base_url({}) == "https://api.mistral.ai/v1"
+    assert (
+        mistral_base_url({"DOTFILES_MISTRAL_REGION": "eu"})
+        == "https://api.eu.mistral.ai/v1"
+    )
+    assert (
+        mistral_base_url({"DOTFILES_MISTRAL_REGION": "US"})
+        == "https://api.us.mistral.ai/v1"
+    )
+    with pytest.raises(ValueError, match="DOTFILES_MISTRAL_REGION"):
+        mistral_base_url({"DOTFILES_MISTRAL_REGION": "eu-west-1"})
+
+
+@pytest.mark.parametrize(
+    "region,expected",
+    [
+        ("", "https://api.mistral.ai/v1"),
+        ("global", "https://api.mistral.ai/v1"),
+        ("eu", "https://api.eu.mistral.ai/v1"),
+        ("us", "https://api.us.mistral.ai/v1"),
+    ],
+)
+def test_selected_mistral_route_uses_validated_region_origin(region, expected):
+    env = {
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+        "MISTRAL_API_KEY": "synthetic",
+    }
+    if region:
+        env["DOTFILES_MISTRAL_REGION"] = region
+    assert selected_optional_providers(env) == {"mistral": expected}
+
+
+def test_invalid_mistral_region_fails_closed_even_with_key_and_no_route():
+    with pytest.raises(ValueError, match="DOTFILES_MISTRAL_REGION"):
+        selected_optional_providers(
+            {
+                "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+                "MISTRAL_API_KEY": "synthetic",
+                "DOTFILES_MISTRAL_REGION": "invalid",
+            }
+        )
+
+
+def test_mistral_region_reaches_litellm_gateway_alias(monkeypatch):
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: [])
+    env = {
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+        "DOTFILES_LITELLM_CATALOGUE_SCOPE": "full",
+        "MISTRAL_API_KEY": "synthetic",
+        "DOTFILES_MISTRAL_REGION": "eu",
+    }
+    aliases = {
+        row["model_name"]: row["litellm_params"]
+        for row in litellm_config.compute_model_list(env)
+    }
+    assert all(
+        aliases[f"mistral/{model}"]["api_base"] == "https://api.eu.mistral.ai/v1"
+        for model in provider_models("mistral")
+    )
+    with pytest.raises(ValueError, match="DOTFILES_MISTRAL_REGION"):
+        litellm_config.compute_model_list({**env, "DOTFILES_MISTRAL_REGION": "invalid"})
+
+
+@pytest.mark.parametrize(
+    "region,expected_prefix",
+    [
+        ("global", "https://api.mistral.ai/"),
+        ("eu", "https://api.eu.mistral.ai/"),
+        ("us", "https://api.us.mistral.ai/"),
+    ],
+)
+def test_mistral_region_reaches_junie_provider_config(
+    monkeypatch, region, expected_prefix
+):
+    import importlib.util
+
+    script = ROOT / "scripts" / "generate-jetbrains-profiles.py"
+    spec = importlib.util.spec_from_file_location("jetbrains_profiles_region", script)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setenv("DOTFILES_OPTIONAL_INFERENCE_PROVIDERS", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "synthetic")
+    monkeypatch.setenv("DOTFILES_MISTRAL_REGION", region)
+    configs = module.build_provider_configs(
+        {
+            "providers": {
+                "mistral": {
+                    "baseUrl": "https://api.mistral.ai/v1",
+                    "apiType": "OpenAICompletion",
+                    "apiKeyEnv": "MISTRAL_API_KEY",
+                }
+            }
+        }
+    )
+    assert configs["mistral"]["baseUrl"].startswith(expected_prefix)
+    assert configs["mistral"]["baseUrl"].endswith("/v1/chat/completions")
+
+
+def test_mistral_region_invalid_fails_junie_provider_config(monkeypatch):
+    import importlib.util
+
+    script = ROOT / "scripts" / "generate-jetbrains-profiles.py"
+    spec = importlib.util.spec_from_file_location(
+        "jetbrains_profiles_region_invalid", script
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setenv("DOTFILES_OPTIONAL_INFERENCE_PROVIDERS", "mistral")
+    monkeypatch.setenv("MISTRAL_API_KEY", "synthetic")
+    monkeypatch.setenv("DOTFILES_MISTRAL_REGION", "invalid")
+    with pytest.raises(ValueError, match="DOTFILES_MISTRAL_REGION"):
+        module.build_provider_configs(
+            {
+                "providers": {
+                    "mistral": {
+                        "baseUrl": "https://api.mistral.ai/v1",
+                        "apiType": "OpenAICompletion",
+                        "apiKeyEnv": "MISTRAL_API_KEY",
+                    }
+                }
+            }
+        )

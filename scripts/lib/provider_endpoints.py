@@ -71,20 +71,6 @@ PROVIDER_ENDPOINTS = {
         "apiKeyEnv": "MISTRAL_API_KEY",
         "allowlist": "configs/opencode/mistral-models.json",
     },
-    "mistral-eu": {
-        "baseUrl": "https://api.eu.mistral.ai/v1",
-        "api": "openai-completions",
-        "apiKeyEnv": "MISTRAL_API_KEY",
-        "allowlist": "configs/opencode/mistral-models.json",
-        "priceMultiplier": 1.1,
-    },
-    "mistral-us": {
-        "baseUrl": "https://api.us.mistral.ai/v1",
-        "api": "openai-completions",
-        "apiKeyEnv": "MISTRAL_API_KEY",
-        "allowlist": "configs/opencode/mistral-models.json",
-        "priceMultiplier": 1.1,
-    },
     "cloudflare": {
         "baseUrl": None,  # Account-specific; see provider_base_url().
         "api": "openai-completions",
@@ -111,15 +97,45 @@ def provider_models(provider):
 
 OPTIONAL_INFERENCE_PROVIDERS = ("groq", "mistral", "cloudflare", "nvidia-nim")
 
+# Canonical Mistral data-region origins. EU/US regional pricing uplift (if
+# billed) is informational only; no price calculation consumes it yet.
+MISTRAL_REGION_BASE_URLS = {
+    "global": "https://api.mistral.ai/v1",
+    "eu": "https://api.eu.mistral.ai/v1",
+    "us": "https://api.us.mistral.ai/v1",
+}
+
+
+def mistral_region(environ=None):
+    """Return the validated canonical Mistral region with a global default."""
+    import os
+
+    env = os.environ if environ is None else environ
+    raw = str(env.get("DOTFILES_MISTRAL_REGION", "global") or "global")
+    region = raw.strip().lower() or "global"
+    if region not in MISTRAL_REGION_BASE_URLS:
+        allowed = ", ".join(sorted(MISTRAL_REGION_BASE_URLS))
+        raise ValueError(
+            f"DOTFILES_MISTRAL_REGION={raw!r} is invalid; expected one of: {allowed}"
+        )
+    return region
+
+
+def mistral_base_url(environ=None):
+    """Return the canonical endpoint URL for the validated Mistral region."""
+    return MISTRAL_REGION_BASE_URLS[mistral_region(environ)]
+
 
 def provider_base_url(provider, environ=None):
     """Resolve only trusted provider origins; never interpolate an arbitrary host."""
     import os
 
     spec = PROVIDER_ENDPOINTS[provider]
+    env = os.environ if environ is None else environ
+    if provider == "mistral":
+        return mistral_base_url(env)
     if provider != "cloudflare":
         return spec["baseUrl"]
-    env = os.environ if environ is None else environ
     account = str(env.get("CLOUDFLARE_ACCOUNT_ID", "")).strip()
     if not account:
         return None
@@ -148,9 +164,11 @@ def selected_optional_providers(environ=None):
     result = {}
     for name in names:
         spec = PROVIDER_ENDPOINTS[name]
+        # Validate fail-closed options such as the Mistral region before any
+        # caller can write a config or silently use the global origin.
+        url = provider_base_url(name, env)
         if not str(env.get(spec["apiKeyEnv"], "")).strip():
             continue
-        url = provider_base_url(name, env)
         if url is None:
             continue
         result[name] = url
