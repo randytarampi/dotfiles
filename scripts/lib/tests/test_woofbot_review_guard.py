@@ -637,3 +637,19 @@ def test_extreme_offset_timestamp_fails_closed_per_receipt():
     outcome = ledger([blocker, approval], receipts=[bad])
     assert outcome["active_blockers"] == [10]
     assert outcome["issues"]
+
+
+def test_verified_receipt_replays_when_original_approval_is_now_dismissed():
+    blocker = review(20, "CHANGES_REQUESTED")
+    dismissed = review(
+        21,
+        "DISMISSED",
+        body="Verified fixed.",
+        submitted_at="2026-12-28T01:00:00Z",
+    )
+    receipt = receipt_for(dismissed, [20])
+    outcome = ledger([blocker, dismissed], receipts=[receipt])
+    assert outcome["active_blockers"] == []
+    assert outcome["issues"] == []
+    assert ledger([blocker, dismissed])["active_blockers"] == [20]
+    assert check([blocker, dismissed], receipts=[receipt]) == PAYLOAD
