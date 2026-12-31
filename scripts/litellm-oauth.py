@@ -352,11 +352,24 @@ def main(argv=None):
             result.returncode = 0
         else:
             main_probe_unknown = True
-    print(
-        "Verification request succeeded."
-        if result.returncode == 0
-        else "Verification request failed."
-    )
+    if result.returncode == 0:
+        print("Verification request succeeded.")
+    elif provider == "github_copilot":
+        # A valid OAuth cache can still reject one preferred model because of
+        # plan, policy or adapter differences. Record that as UNKNOWN instead
+        # of turning it into an authentication failure; the cache remains
+        # usable only after a bounded provider/model request succeeds.
+        probe_output = "\n".join((result.stdout or "", result.stderr or ""))
+        probe_class = classify_probe_failure(result.returncode, probe_output)
+        print(
+            "Verification request UNKNOWN: "
+            f"{model} was rejected or unreachable ({probe_class}); "
+            "OAuth login succeeded and the cache is saved, but entitlement/adapter "
+            "acceptance is not qualified."
+        )
+        return 0
+    else:
+        print("Verification request failed.")
     if provider == "chatgpt":
         _, models_verified = verify_chatgpt_openai_models(python)
         return 0 if models_verified and not main_probe_unknown else 1

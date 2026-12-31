@@ -2334,17 +2334,25 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
                 f"{provider}: OAuth token cache absent/expired — run litellm-oauth.py --provider {provider}"
             )
             continue
-        entries.extend(
-            (
-                _entry(
-                    f"github-copilot/{model_id}",
-                    f"github_copilot/{model_id}",
-                )
+        for model_id in model_ids:
+            alias = (
+                f"github-copilot/{model_id}"
                 if provider == "github_copilot"
-                else _entry(f"{provider}/{model_id}", f"{provider}/{model_id}")
+                else f"{provider}/{model_id}"
             )
-            for model_id in model_ids
-        )
+            entries.append(
+                _entry(
+                    alias,
+                    (
+                        f"github_copilot/{model_id}"
+                        if provider == "github_copilot"
+                        else f"{provider}/{model_id}"
+                    ),
+                )
+            )
+            last_generation_notes.append(
+                f"{alias}: OAuth candidate alias — local OAuth cache present, but provider entitlement and adapter acceptance are UNKNOWN until a bounded request verifies this provider/model pair"
+            )
     chat_names = {item["model_name"] for item in entries}
     collision = chat_names & modality_names
     if collision:

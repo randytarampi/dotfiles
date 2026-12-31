@@ -78,7 +78,13 @@ LiteLLM requires a database dependency for key, spend-tracking and UI state. A l
 
 `DOTFILES_LITELLM_OAUTH_PROVIDERS` defaults to `0`. Setting it to `1` is an accepted operator risk: when cached tokens lapse mid-session, the proxy may enter the interactive device flow. Cache checks and near-expiry warnings do not prevent runtime login; withholding this gate by default is the control.
 Bootstrap with `scripts/litellm-oauth.py --provider <github_copilot|chatgpt>`
-in a supervised terminal.
+in a supervised terminal. The OAuth probe model defaults are candidates, not
+provider-specific qualification: a saved cache proves only local OAuth material
+exists, so generated aliases are annotated as entitlement/adapter UNKNOWN until
+a bounded request verifies that provider/model pair. A rejected Copilot probe
+model (plan, policy or adapter difference) is reported as UNKNOWN rather than
+treated as an authentication failure; keep `github-copilot/...` and
+`chatgpt/...` identities separate.
 
 ## Client virtual keys
 
