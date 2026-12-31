@@ -988,3 +988,25 @@ def test_runner_passes_discovered_verified_receipts_to_planner(tmp_path, monkeyp
     assert called["kwargs"]["reviews"] == api.reviews
     assert receipt_result["plan_action"] == "existing"
     assert receipt_result["review_id"] == 99
+
+
+def test_list_artifacts_pages_without_untrusted_link_host():
+    client = runner.GitHubClient("token")
+    pages = [
+        {"artifacts": [{"id": 1, "name": "a"}] * 100},
+        {"artifacts": [{"id": 2, "name": "b"}] * 5},
+    ]
+    calls = []
+
+    def fake_request(method, url, **kwargs):
+        calls.append((method, url))
+        page = len(calls)
+        return 200, {}, json.dumps(pages[page - 1]).encode("utf-8")
+
+    client._request = fake_request
+    items = client.list_artifacts("randytarampi/dotfiles")
+    assert len(items) == 105
+    assert calls == [
+        ("GET", "/repos/randytarampi/dotfiles/actions/artifacts?per_page=100&page=1"),
+        ("GET", "/repos/randytarampi/dotfiles/actions/artifacts?per_page=100&page=2"),
+    ]

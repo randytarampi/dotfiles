@@ -238,10 +238,27 @@ class GitHubClient:
         )
 
     def list_artifacts(self, repository: str) -> list[dict]:
-        return self._paginated(
-            f"/repos/{repository}/actions/artifacts?per_page=100",
-            wrapper="artifacts",
-        )
+        items: list[dict] = []
+        for page in range(1, MAX_PAGES + 1):
+            status, _headers, raw = self._request(
+                "GET",
+                f"/repos/{repository}/actions/artifacts?per_page=100&page={page}",
+            )
+            if status != 200:
+                raise GitHubAPIError(f"unexpected GitHub page status {status}")
+            try:
+                parsed = json.loads(raw.decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError) as exc:
+                raise GitHubAPIError("GitHub returned non-JSON page") from exc
+            page_items = parsed.get("artifacts") if isinstance(parsed, dict) else None
+            if not isinstance(page_items, list) or not all(
+                isinstance(item, dict) for item in page_items
+            ):
+                raise GitHubAPIError("GitHub page shape is invalid")
+            items.extend(page_items)
+            if len(page_items) < 100:
+                return items
+        raise GitHubAPIError("GitHub pagination exceeded safe limit")
 
     def get_artifact(self, repository: str, artifact_id: int) -> dict:
         return self._json("GET", f"/repos/{repository}/actions/artifacts/{artifact_id}")
