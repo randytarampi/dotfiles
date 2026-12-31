@@ -399,6 +399,29 @@
           "template": "codegraph"
         }
       ]
+    },
+    "vibe": {
+      "mcp_path": "~/.vibe/config.d/30-dotfiles-mcps.toml",
+      "project_mcp_path": ".vibe/config.toml",
+      "format": "vibe-config-d-fragments",
+      "note": "Vibe global config.d fragments are managed by configure-vibe.py; project .vibe/config.toml is user-owned and not generated.",
+      "mcp_servers": [
+        {
+          "template": "basic-memory"
+        },
+        {
+          "template": "context7"
+        },
+        {
+          "template": "github"
+        },
+        {
+          "template": "sentry"
+        },
+        {
+          "template": "codegraph"
+        }
+      ]
     }
   }
 }
