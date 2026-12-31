@@ -94,6 +94,9 @@ ACP_AGENTS = {
         "description": "Snowflake Cortex Code agent (ACP)",
         "env": {"SNOWFLAKE_HOME": "${SNOWFLAKE_HOME}"},
     },
+    # Owner-approved: PATH presence is registration consent across every
+    # preset, independent of DOTFILES_RUN_VIBE_SETUP; Vibe's own auth/backend
+    # determines delegated billing and routing.
     "vibe": {
         "command": "vibe-acp",
         "args": [],
