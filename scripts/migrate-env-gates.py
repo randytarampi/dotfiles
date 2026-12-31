@@ -148,6 +148,7 @@ TIER_VALUE_KEYS = {
     "DOTFILES_OPENCODE_TIER",
     "DOTFILES_PI_TIER",
     "DOTFILES_LOCAL_FALLBACK_PRESET",
+    "DOTFILES_PROJECT_PRESET",
 }
 
 # Removed integrations are deleted from ~/.env rather than retained as

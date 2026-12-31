@@ -10,7 +10,7 @@
 # Model/tier selection. Leave unset to inherit the global tier as-is (no project
 # opencode.json is written). Set it only when this project needs a different tier;
 # setting it to the global tier value is also treated as no override.
-# DOTFILES_PROJECT_PRESET='pro-plus'
+# DOTFILES_PROJECT_PRESET='ollama-chatgpt'
 
 # Optional explicit step selection (overrides defaults below).
 # Default steps: opencode,codegraph,skills,jetbrains,junie — mcps, tier, acp-agents,

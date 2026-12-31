@@ -1079,6 +1079,10 @@ class PresetMigrationTests(unittest.TestCase):
             "local-mini": "local",
             "local-nano": "local",
             "local-pro": "local",
+            "plus": "chatgpt",
+            "plus-anthropic": "chatgpt-anthropic",
+            "pro-plus": "ollama-chatgpt",
+            "pro-plus-anthropic": "ollama-chatgpt-anthropic",
             "local": "local",
             "local-quiet": "local-quiet",
             "local-loud": "local-loud",
@@ -1095,6 +1099,7 @@ class PresetMigrationTests(unittest.TestCase):
             "DOTFILES_OPENCODE_TIER",
             "DOTFILES_PI_TIER",
             "DOTFILES_LOCAL_FALLBACK_PRESET",
+            "DOTFILES_PROJECT_PRESET",
         ):
             for quote in ("", "'", '"'):
                 for old, new in preset_migration.TIER_VALUE_MIGRATIONS.items():
@@ -1124,6 +1129,34 @@ class PresetMigrationTests(unittest.TestCase):
         migrated, _ = migrate_env_gates.migrate_env(original)
         self.assertEqual(migrated, expected)
         self.assertEqual(migrate_env_gates.migrate_env(migrated), (expected, []))
+
+    def test_retired_renamed_presets_produce_fail_early_messages(self):
+        for old_value, replacement in preset_migration.RETIRED_RENAMED_PRESETS.items():
+            message = preset_migration.retired_preset_message(old_value)
+            self.assertIsNotNone(message)
+            self.assertIn(old_value, message)
+            self.assertIn("make migrate", message)
+            self.assertIn(replacement, message)
+        self.assertIsNone(preset_migration.retired_preset_message("chatgpt"))
+
+    def test_renamed_preset_values_migrate_across_tier_keys(self):
+        lines = [
+            "DOTFILES_OPENCODE_TIER='pro-plus'\n",
+            "DOTFILES_PI_TIER='plus'\n",
+            'DOTFILES_PROJECT_PRESET="plus-anthropic"\n',
+            "DOTFILES_LOCAL_FALLBACK_PRESET='pro-plus-anthropic'\n",
+        ]
+        migrated, _ = migrate_env_gates.migrate_env(lines)
+        self.assertEqual(
+            migrated,
+            [
+                "DOTFILES_OPENCODE_TIER='ollama-chatgpt'\n",
+                "DOTFILES_PI_TIER='chatgpt'\n",
+                'DOTFILES_PROJECT_PRESET="chatgpt-anthropic"\n',
+                "DOTFILES_LOCAL_FALLBACK_PRESET='ollama-chatgpt-anthropic'\n",
+                "CADDY_ACCESS='localhost'\n",
+            ],
+        )
 
     def test_configure_project_uses_shared_normalizer(self):
         self.assertIs(

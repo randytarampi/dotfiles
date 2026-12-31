@@ -36,6 +36,7 @@ from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
 from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
     add_common_args,
     add_model_override_args,
+    preset_choice_type,
 )
 from constants import get_litellm_proxy_mode  # noqa: E402
 import tier_registry  # noqa: E402 -- local import follows bootstrap.
@@ -848,7 +849,7 @@ def main():
         "--preset",
         dest="preset",
         required=True,
-        choices=available_tiers,
+        type=preset_choice_type(available_tiers),
         help="Preferred interface: active OpenCode tier to set",
     )
     parser.add_argument(
