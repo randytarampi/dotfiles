@@ -580,3 +580,12 @@ class TierRegistryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_ollama_cloud_only_classification_covers_pro_and_ollama():
+    import tier_registry
+
+    for tier in ("pro", "ollama"):
+        assert tier_registry.is_ollama_cloud_only_preset(tier)
+    for tier in ("chatgpt", "ollama-chatgpt", "anthropic", "local"):
+        assert not tier_registry.is_ollama_cloud_only_preset(tier)

@@ -58,6 +58,7 @@ from caddy_domains import load_domains  # noqa: E402 -- local import follows boo
 from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
     list_local_ollama_models,
 )
+from tier_registry import is_ollama_cloud_only_preset  # noqa: E402
 from local_engines import (  # noqa: E402 -- local import follows bootstrap.
     engine_gate_active,
     iter_engine_discovery,
@@ -1651,7 +1652,7 @@ def install_config_pair(slim_path, config_path, slim_payload, config_payload):
 def _build_ollama_cloud_model_maps(cloud_models, models_dev_data, local_ollama, preset):
     """Keep local models local and cloud identities on the canonical cloud route."""
     combined_models = {}
-    if local_ollama and preset not in ["chatgpt", "pro"]:
+    if local_ollama and preset != "chatgpt" and not is_ollama_cloud_only_preset(preset):
         combined_models.update(local_ollama.get("models", {}))
     direct_cloud_models = {
         model_name: build_model_entry(model_name, models_dev_data, "ollama-cloud")
@@ -1671,7 +1672,9 @@ def _register_ollama_cloud_routes(
             "package": OPENCODE_V2_COMPATIBLE_PROVIDER_PACKAGE,
             "settings": {"baseURL": get_ollama_local_base_url()},
         }
-    elif local_ollama and preset not in ["chatgpt", "pro"]:
+    elif (
+        local_ollama and not is_ollama_cloud_only_preset(preset) and preset != "chatgpt"
+    ):
         config["providers"]["ollama"] = local_ollama
 
     direct_key = os.environ.get("OLLAMA_API_KEY", "").strip()
@@ -2528,7 +2531,11 @@ def main():
                     local_ollama,
                     args.preset,
                 )
-            elif local_ollama and args.preset not in ["chatgpt", "pro"]:
+            elif (
+                local_ollama
+                and not is_ollama_cloud_only_preset(args.preset)
+                and args.preset != "chatgpt"
+            ):
                 # No cloud models at all; local-only provider
                 config["providers"]["ollama"] = local_ollama
             if include_anthropic and anthropic_models:
@@ -2537,7 +2544,7 @@ def main():
                     for mid in anthropic_models
                 }
                 config["providers"]["anthropic"] = {"models": enriched_anthropic}
-            if args.preset == "pro":
+            if is_ollama_cloud_only_preset(args.preset):
                 config["providers"].pop("openai", None)
                 config["providers"].pop("anthropic", None)
                 config["disabled_providers"].extend(["openai", "anthropic", "ollama"])

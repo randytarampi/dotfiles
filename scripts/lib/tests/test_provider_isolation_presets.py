@@ -1,0 +1,88 @@
+"""The new ollama preset must be the behavioural twin of the old pro preset."""
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+SPEC = importlib.util.spec_from_file_location(
+    "configure_opencode_provider_isolation", ROOT / "scripts/configure-opencode.py"
+)
+assert SPEC and SPEC.loader
+configure = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(configure)
+
+
+def _cloud_models():
+    return {"ollama-cloud/glm": {"name": "glm"}}
+
+
+def _local_ollama():
+    return {
+        "name": "Ollama",
+        "models": {"local-only": {"name": "local-only"}},
+        "settings": {"baseURL": "http://localhost:11434/v1"},
+    }
+
+
+def _generated(preset, monkeypatch):
+    monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+    cloud = _cloud_models()
+    local = _local_ollama()
+    combined, direct = configure._build_ollama_cloud_model_maps(
+        cloud, {}, local, preset
+    )
+    config = {"providers": {}, "disabled_providers": []}
+    configure._register_ollama_cloud_routes(config, combined, direct, local, preset)
+    if configure.is_ollama_cloud_only_preset(preset):
+        config["providers"].pop("openai", None)
+        config["providers"].pop("anthropic", None)
+        config["disabled_providers"].extend(["openai", "anthropic", "ollama"])
+    return combined, direct, config
+
+
+@pytest.mark.parametrize("preset", ["pro", "ollama"])
+def test_ollama_cloud_only_presets_registry_identical_routes(monkeypatch, preset):
+    combined, direct, config = _generated(preset, monkeypatch)
+    assert combined == {}
+    assert set(direct) == {"ollama-cloud/glm"}
+    assert "ollama" not in config["providers"]
+    assert "ollama-cloud" in config["providers"]
+    assert "openai" in config["disabled_providers"]
+    assert "anthropic" in config["disabled_providers"]
+    assert "ollama" in config["disabled_providers"]
+
+
+def test_new_ollama_and_old_pro_generate_identical_provider_sets(monkeypatch):
+    _, _, pro_config = _generated("pro", monkeypatch)
+    _, _, ollama_config = _generated("ollama", monkeypatch)
+    assert pro_config == ollama_config
+
+
+def test_voice_resolution_treats_ollama_and_pro_identically(monkeypatch):
+    voice_spec = importlib.util.spec_from_file_location(
+        "configure_opencode_voice_isolation_isolation",
+        ROOT / "scripts/configure-opencode-voice.py",
+    )
+    assert voice_spec and voice_spec.loader
+    voice = importlib.util.module_from_spec(voice_spec)
+    voice_spec.loader.exec_module(voice)
+    monkeypatch.setattr(voice, "load_env", lambda *args: False)
+    monkeypatch.setattr(voice, "check_ollama_daemon", lambda: (False, False))
+    monkeypatch.setattr(voice, "active_engines", lambda: [])
+    monkeypatch.setattr(voice, "audio_models", lambda *_: [])
+    monkeypatch.setattr(voice, "list_local_ollama_models", lambda: [])
+    monkeypatch.setenv("DOTFILES_USE_LOCAL_OLLAMA", "0")
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "0")
+    monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(
+        voice.tier_registry,
+        "load_registry",
+        lambda: {"presets": {"pro": {}, "ollama": {}}, "_tiers": {}},
+    )
+    pro = voice.get_voice_config("pro", state={})
+    ollama = voice.get_voice_config("ollama", state={})
+    assert pro == ollama

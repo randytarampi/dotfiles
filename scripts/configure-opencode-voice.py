@@ -795,7 +795,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         "omo-slim-thirty-dollars",
     )
     is_local_tier = tier.startswith("local")
-    is_pro_tier = tier == "pro"
+    is_pro_tier = tier_registry.is_ollama_cloud_only_preset(tier)
     unresolved = False
     no_local_models = False
     registry = tier_registry.load_registry()
@@ -1045,7 +1045,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
     if (
         not is_local_tier
         and tier not in ("omo-slim-opencode-zen-free", "free")
-        and tier != "pro"
+        and not is_pro_tier
         and os.environ.get("DOTFILES_USE_LOCAL_OLLAMA", "true").lower() in ("true", "1")
     ):
         try:

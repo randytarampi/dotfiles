@@ -14,6 +14,16 @@ import logger
 
 PROFILE_NAMES = frozenset({"quiet", "balanced", "loud"})
 
+# Presets whose effective consumer policy is Ollama Cloud only.  Keep this
+# classification centralized so generated OpenCode configs and voice wiring
+# cannot drift apart when a preset is renamed or added.
+OLLAMA_CLOUD_ONLY_PRESETS = frozenset({"pro", "ollama"})
+
+
+def is_ollama_cloud_only_preset(tier: str) -> bool:
+    """Return True for presets that isolate OpenAI/Anthropic/local Ollama."""
+    return tier in OLLAMA_CLOUD_ONLY_PRESETS
+
 
 def get_profile_name(registry: Dict, tier: str) -> Optional[str]:
     """Return a supported resolution profile for a tier, if configured."""
