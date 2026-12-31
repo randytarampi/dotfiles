@@ -74,7 +74,6 @@ ALLOWLISTS = {
         "openrouter",
         "cohere",
         "poolside",
-        "mistral",
     )
 }
 
