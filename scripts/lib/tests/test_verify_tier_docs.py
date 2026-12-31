@@ -65,7 +65,7 @@ def test_documented_tiers_ignores_bold_cells_outside_definition_table():
         "| Component | Description |\n|---|---|\n| **before** | Not a tier |\n\n"
         "| Tier | Providers | Best For |\n|---|---|---|\n"
         "| **local** | Ollama | Offline |\n"
-        "| **plus** | OpenAI | Cloud |\n\n"
+        "| **chatgpt** | OpenAI | Cloud |\n\n"
         "| Component | Description |\n|---|---|\n| **after** | Not a tier |\n"
     )
     assert MODULE.documented_tiers(document) == {"local", "chatgpt"}
