@@ -57,7 +57,7 @@ check 'cloud openai' ollama-chatgpt CLI_CODEX=1 OLLAMA_API_KEY=x
 check 'cloud anthropic' ollama-chatgpt-anthropic CLI_CLAUDE=1 OLLAMA_API_KEY=x
 check 'cloud alone' pro OLLAMA_API_KEY=x
 check 'openai anthropic' chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1
-check 'openai alone' plus CLI_CODEX=1
+check 'openai alone' chatgpt CLI_CODEX=1
 check 'anthropic alone' anthropic CLI_CLAUDE=1
 check 'local ollama' local
 check 'default' pro DOTFILES_USE_LOCAL_OLLAMA=0
@@ -76,7 +76,7 @@ check 'omlx setup true disables probe' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_
 check 'omlx selection 1' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=1
 check 'omlx selection true' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=true
 check 'omlx selection 0' pro DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=0
-check 'cloud beats local' plus CLI_CODEX=1 DOTFILES_USE_LOCAL_OLLAMA=1
+check 'cloud beats local' chatgpt CLI_CODEX=1 DOTFILES_USE_LOCAL_OLLAMA=1
 check 'contradictory cloud signals' ollama-chatgpt-anthropic CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=x
 
 # Pin the branch distinction that would regress if these two rules swapped.
@@ -99,7 +99,7 @@ ollama-chatgpt
 ollama-chatgpt-anthropic
 pro
 chatgpt-anthropic
-plus
+chatgpt
 anthropic
 local
 pro'
