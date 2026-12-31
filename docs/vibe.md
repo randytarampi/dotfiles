@@ -6,49 +6,66 @@ Mistral Vibe is Mistral's coding agent. Upstream ships it as the `vibe` CLI and 
 
 ## Installation
 
-- **macOS CLI:** `brew "mistral-vibe"` in `Brewfile.dev`; Homebrew provides `vibe` and `vibe-acp`.
+- **macOS CLI:** `brew "mistral-vibe"` in `Brewfile.dev`; Homebrew provides `vibe` and `vibe-acp`. Homebrew is the single supported macOS owner; the installer refuses to create a second owner with `uv`.
 - **macOS desktop app:** `cask "mistral-vibe-app"` in `Brewfile.desktop.dev`; it follows the normal `categories.desktop_dev` Brewfile consent.
-- **Linux and Windows CLI:** `.chezmoiscripts/run_onchange_16-install-vibe.sh.tmpl` runs `uv tool install --python 3.14 mistral-vibe` when `DOTFILES_RUN_VIBE_SETUP=1`.
+- **Linux and Windows CLI (Git Bash):** `.chezmoiscripts/run_onchange_16-install-vibe.sh.tmpl` detects an existing Homebrew or `uv tool` owner, refuses alternate unmanaged binaries, and otherwise runs `uv tool install --python 3.14 mistral-vibe` when `DOTFILES_RUN_VIBE_SETUP=1`. It confirms both `vibe` and `vibe-acp` resolve on `PATH`. Windows desktop packaging is deferred and not delivered.
 
-`DOTFILES_RUN_VIBE_SETUP` defaults to `0`. It gates the Linux and Windows installer and the configuration step described below.
+`DOTFILES_RUN_VIBE_SETUP` defaults to `0`. It gates the installer and the configuration step described below.
 
 ## Configuration
 
-`scripts/configure-vibe.py` runs from `scripts/configure-all.sh` when `DOTFILES_RUN_VIBE_SETUP=1`. It writes managed files under `$VIBE_HOME` (default `~/.vibe`) and records their SHA-256 digests in `$VIBE_HOME/.dotfiles-manifest.json`.
+`scripts/configure-vibe.py` runs from `scripts/configure-all.sh` when `DOTFILES_RUN_VIBE_SETUP=1`. It writes managed files under `$VIBE_HOME` (default `~/.vibe`) and records prior-owned SHA-256 digests in the strict `$VIBE_HOME/.dotfiles-manifest.json` manifest.
 
 | Managed path | Purpose |
 |---|---|
 | `config.d/10-dotfiles-core.toml` | Advisory default: telemetry off |
-| `config.d/20-dotfiles-providers.toml` | Provider endpoint notes and the local oMLX route |
-| `config.d/30-dotfiles-mcps.toml` | `[[mcp_servers]]` entries projected from `configs/mcp/global-mcps.json` templates |
-| `AGENTS.md` | A managed marker block that points Vibe at the repository guidance |
+| `config.d/20-dotfiles-providers.toml` | Comments-only provider endpoint reference (no active provider/region is installed) |
+| `config.d/30-dotfiles-mcps.toml` | `[[mcp_servers]]` entries resolved from the `tools.vibe` entry in `configs/mcp/global-mcps.json` |
+| `AGENTS.md` | A unique managed marker block that points Vibe at the repository guidance |
 
-The script never edits `$VIBE_HOME/config.toml` or other user-owned files. It refuses symlinked targets, user-created fragments and drifted managed fragments without mutation. `--dry-run` previews writes, `--check` audits drift, `--retire` removes only unmodified managed files, `--force` overrides drift refusal after creating a backup, and `--no-backup` disables backup copies. Common flags follow the [CLI Capability Contract](conventions.md).
+The script does not edit `$VIBE_HOME/config.toml` or user-owned project `.vibe/config.toml`. It preflights the whole planned write or retirement set before mutating anything, refuses symlinked or reparse ancestors and targets, rejects malformed/unknown manifest names, never auto-adopts an unowned fragment (even byte-identical), and updates from a previously owned hash only when the current file matches that ownership record. Writes and retirement use staged replacement with rollback and preserve the manifest on failure; unowned `AGENTS.md` bytes are left intact and managed markers must be unique and ordered.
+
+- `--dry-run` previews writes or removals without writing.
+- `--check` is a read-only audit and exits non-zero on missing, drifted, unowned or malformed state; it rejects `--retire` and `--force`.
+- `--retire` removes only unmodified manifest-owned fragments and the managed AGENTS block; a drifted fragment blocks the whole retirement unless `--force` is given.
+- `--force` permits replacing/retiring drifted or unowned targets after a backup (unless `--no-backup`).
+- `--mode project` is explicitly unsupported: Vibe project configuration is the user-owned `.vibe/config.toml`, so this generator only manages global `config.d` fragments and reports project selection as unsupported. Project MCP templates from the registry are withheld from the global fragment.
+- MCP templates with unsupported runtime constructs (missing templates, multiple or stdio environment references Vibe does not interpolate, unsupported protocols) are reported and disabled in the generated fragment rather than silently dropped. HTTP headers using `${VAR}` are emitted as Vibe's static `api_key_env` auth instead of plaintext or dropped.
+
+Common flags follow the [CLI Capability Contract](conventions.md). `make doctor` reports whether the optional `vibe`/`vibe-acp` binaries are present, incomplete or missing without reading authentication state.
 
 ### Environment variables
 
 | Variable | Default | Description |
 |---|---|---|
-| `DOTFILES_RUN_VIBE_SETUP` | `0` | Enable the Linux and Windows Vibe install and configuration step |
-| `DOTFILES_MISTRAL_REGION` | `global` | Mistral API region: `global`, `eu` or `us`; regional routes carry +10% pricing |
+| `DOTFILES_RUN_VIBE_SETUP` | `0` | Enable the Vibe install and configuration steps |
+| `DOTFILES_MISTRAL_REGION` | `global` | Host-generated Mistral route region: `global`, `eu` or `us` |
 | `VIBE_HOME` | `~/.vibe` | Vibe configuration directory used by `configure-vibe.py` |
 
-### Regional endpoints
+### Mistral regional endpoints
 
-`scripts/lib/provider_endpoints.py` registers `mistral` (`https://api.mistral.ai/v1`), `mistral-eu` (`https://api.eu.mistral.ai/v1`) and `mistral-us` (`https://api.us.mistral.ai/v1`). The two regional entries carry a `1.1` price multiplier. Provider selection and routing constraints live in [docs/tiers.md](tiers.md) and [docs/optional-inference.md](optional-inference.md); regional routes fail closed rather than falling back to the global endpoint.
+`scripts/lib/provider_endpoints.py` validates `DOTFILES_MISTRAL_REGION` with a `global` default and rejects invalid values before writes. The single canonical `mistral` provider resolves to the selected global/EU/US endpoint and drives generated Pi, OpenCode, Junie and LiteLLM optional-provider routes; canonical provider/model IDs do not change. Regional pricing uplift is informational metadata only until accounting consumes it. Vibe's own subscription/backend configuration is independent and is not constrained by these presets; `20-dotfiles-providers.toml` is comments-only. See [docs/optional-inference.md](optional-inference.md) and [docs/tiers.md](tiers.md).
 
-## Desktop surfaces
+## Desktop and surface boundaries
 
-Vibe Desktop shares `$VIBE_HOME` with the CLI for Local Code sessions, so the managed fragments and local MCP projections apply there. Cloud Code and Work run in remote workspaces and use their own workspace connectors; local `$VIBE_HOME` fragments and loopback MCP endpoints do not apply. Keep credentials and local MCP definitions out of remote workspaces.
+Vibe CLI and Desktop are intended upstream to share `$VIBE_HOME` for Local Code sessions, and the managed fragments are written for that contract. The following remain separate surfaces and are not claimed as verified by repository checks:
+
+- Desktop Local Code MCP inventory and a real tool call (installed desktop receipt NOT RUN; owner-only)
+- Remote Work and Cloud Code connectors, which use their own workspace configuration
+- OAuth/session subscription use versus direct Mistral Studio API key billing; a subscription does not cover direct API usage
+- Plugin/skills inventory beyond the documented `~/.agents/skills` discovery path
+- Gateway/local routing behavior and actual installed Vibe schema acceptance beyond repository TOML/schema checks
+
+Installed Vibe 3.2.9 schema validation confirms the generated `[[mcp_servers]]` transport/auth shape; live CLI/Desktop inventory and tool execution remain NOT RUN. Keep credentials and local MCP definitions out of remote workspaces.
 
 ## Skills and MCP
 
-Vibe discovers skills from `~/.agents/skills`, which `configure-skills.py` manages. `configure-vibe.py` projects MCP servers from `configs/mcp/global-mcps.json` templates into `30-dotfiles-mcps.toml`. See [docs/adding.md](adding.md) for adding an MCP server template.
+Vibe discovers skills from `~/.agents/skills`, which `configure-skills.py` manages. Vibe's `tools.vibe` entry in `configs/mcp/global-mcps.json` selects the global templates resolved into `30-dotfiles-mcps.toml`; the Vibe generator is skipped by `configure-mcps.py` because it writes a fragment format specific to Vibe. See [docs/adding.md](adding.md) for adding a provider, harness, surface or MCP template.
 
 ## Troubleshooting
 
-- **`vibe` not found after install:** on Linux and Windows, confirm the `uv tool dir --bin` directory is on `PATH`; on macOS, run `brew bundle` for the applicable Brewfile.
+- **`vibe` not found after install:** on Linux and Windows, confirm the `uv tool dir --bin` directory is on `PATH`; on macOS, run `brew bundle` and confirm Homebrew owns `mistral-vibe`.
 - **Managed configuration drift:** run `scripts/configure-vibe.py --check` to audit; use `--dry-run` to preview changes, and resolve user edits instead of forcing over them.
-- **Regional endpoint not selected:** confirm `DOTFILES_MISTRAL_REGION` is set and reload the environment before running `make deploy`.
+- **Regional endpoint not selected:** `DOTFILES_MISTRAL_REGION` controls host-generated Pi/OpenCode/Junie/LiteLLM Mistral routes, not Vibe's own provider configuration; reload the environment before running `make deploy`.
 
 See also [docs/orchestration.md](orchestration.md) for the three-layer configuration model and [docs/tiers.md](tiers.md) for model and route assignments.

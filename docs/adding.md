@@ -157,33 +157,33 @@ When adding a new AI provider, coding agent, or toolchain to the fleet, follow t
 
 ### 1. Provider (API/Subscription)
 
-- [ ] Add provider entry to `scripts/lib/provider_endpoints.py` with trusted HTTPS origins
-- [ ] Add model allowlist to `configs/<provider>-models.json`
-- [ ] Add provider to `OPTIONAL_INFERENCE_PROVIDERS` if opt-in
+- [ ] Add provider entry to `scripts/lib/provider_endpoints.py` with trusted HTTPS origins and a validated region resolver when the provider has regional origins
+- [ ] Add model allowlist to `configs/opencode/<provider>-models.json` (the path consumed by `provider_models()`)
+- [ ] Add provider to `OPTIONAL_INFERENCE_PROVIDERS` if opt-in; preserve canonical provider/model IDs across direct and gateway consumers
 - [ ] Register gateway client in `scripts/lib/litellm_config.py` `CLIENT_REGISTRY` (if using LiteLLM)
-- [ ] Document endpoints, routing constraints and pricing in the relevant model or provider guide (for example `docs/tiers.md`, `docs/optional-inference.md` and `docs/litellm.md`)
+- [ ] Document endpoints, routing constraints, regional/cost evidence and explicit unsupported consumer cells in the relevant guide (`docs/tiers.md`, `docs/optional-inference.md`, `docs/litellm.md`)
 - [ ] Verify model IDs against the live provider catalogue before promoting them to presets; an unavailable catalogue or credential is unknown, not availability evidence
+- [ ] Record credential, entitlement and route/cost evidence separately from configuration presence; paid routes never auto-select from an unknown entitlement
 
 ### 2. Harness (CLI/Coding Agent)
 
-- [ ] Add package to appropriate `Brewfile*` / `wingetfile.*` / chezmoi installer
+- [ ] Add package to the appropriate `Brewfile*` / `wingetfile.*` / chezmoi installer; detect one package owner and refuse duplicate ownership
 - [ ] Add `DOTFILES_RUN_<TOOL>_SETUP` gate (default `0`) in `.env.example`
-- [ ] Create `scripts/configure-<tool>.py` for config generation (if needed)
-- [ ] Add `verify-config.py` detection for `make doctor`
-- [ ] Document installation in `docs/<tool>.md`
+- [ ] Create `scripts/configure-<tool>.py` for config generation (if needed), with preflighted transactional writes, strict ownership manifest, symlink/reparse rejection and negative ownership tests
+- [ ] Add `verify-config.py` detection for `make doctor` distinguishing missing optional binary from configured-but-unusable, without printing auth state
+- [ ] Document installation in `docs/<tool>.md`; separate verified behavior from NOT RUN/owner-only surfaces and explicitly defer unsupported platforms
 
 ### 3. Surface (Desktop/App/ACP)
 
-- [ ] Document Desktop/IDE surfaces in `docs/<tool>.md`
-- [ ] Register any ACP agent in `scripts/configure-acp-agents.py`
-- [ ] Add MCP parity via `configure-mcp-tool.py`
-- [ ] Add skills via `configure-skills.py`
-- [ ] Add agent guidance via `configure-agent-guidance.py`
-- [ ] Verify ACP agent registration and delegation against the active provider configuration
+- [ ] Document Desktop/IDE surfaces in `docs/<tool>.md` and label unverified installed-surface behavior as NOT RUN/owner-only
+- [ ] Register any ACP agent in `scripts/configure-acp-agents.py` only when the direct command is the supported contract; do not add a wrapper or confinement layer
+- [ ] Add a consumer-specific MCP registry entry in `configs/mcp/global-mcps.json` (with explicit global/project scope and template selection); reuse the canonical `configure-mcp-tool.py` resolver or document the custom fragment renderer and format
+- [ ] Add skills via `configure-skills.py` and agent guidance via `configure-agent-guidance.py`
+- [ ] Verify MCP transport/auth projection against the consumer's actual schema; use secure environment references where supported and report disabled/unsupported entries
 
 ### 4. Verification
 
 - [ ] Run `make verify` — all checks pass
-- [ ] Run targeted tests for new scripts
-- [ ] Document operational receipts (metering, auth flows) in PR description
+- [ ] Run targeted positive and negative tests for new scripts (ownership, traversal, symlink/junction, partial failure, unsupported entries)
+- [ ] Document operational receipts (metering, auth flows, route/cost evidence) in the PR description; live requests remain owner-only and require separate auth/terms checks
 
