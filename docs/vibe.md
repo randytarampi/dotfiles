@@ -66,6 +66,10 @@ Installed Vibe 3.2.9 schema validation confirms the generated `[[mcp_servers]]` 
 
 Vibe discovers skills from `~/.agents/skills`, which `configure-skills.py` manages. Vibe's `tools.vibe` entry in `configs/mcp/global-mcps.json` selects the global templates resolved into `30-dotfiles-mcps.toml`; the Vibe generator is skipped by `configure-mcps.py` because it writes a fragment format specific to Vibe. See [docs/adding.md](adding.md) for adding a provider, harness, surface or MCP template.
 
+## ACP
+
+`vibe-acp` is registered as the `vibe` ACP agent by `scripts/configure-acp-agents.py` when the binary is present on `PATH`. It is available from every OpenCode preset; the active preset does not restrict Vibe's inference backend because Vibe can be pointed at any configured provider. Vibe's own authentication and model selection determine the session route.
+
 ## Troubleshooting
 
 - **`vibe` not found after install:** on Linux and Windows, confirm the `uv tool dir --bin` directory is on `PATH`; on macOS, run `brew bundle` and confirm Homebrew owns `mistral-vibe`.
