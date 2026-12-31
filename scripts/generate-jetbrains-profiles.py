@@ -409,8 +409,8 @@ def build_provider_configs(cfg: dict, junie_key: str = "") -> dict:
                 "LiteLLM Junie profile unavailable: private key or safe loopback endpoint missing"
             )
             continue
-        if name == "cloudflare":
-            base_url = optional["cloudflare"]
+        if name in OPTIONAL_INFERENCE_PROVIDERS and name in optional:
+            base_url = optional[name]
         base_url = normalize_endpoint(base_url, definition.get("apiType", ""))
         provider_config = {
             "baseUrl": base_url,
