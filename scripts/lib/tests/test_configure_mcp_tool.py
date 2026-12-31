@@ -1011,8 +1011,12 @@ def test_basic_memory_registry_renders_compatible_runtime_across_all_clients():
     )
     templates = ROOT.parent / "configs/mcp/templates"
     expected = json.loads((templates / "basic-memory.json").read_text(encoding="utf-8"))
-    assert len(registry["tools"]) == 15
+    assert len(registry["tools"]) == 16
     for tool, spec in registry["tools"].items():
+        if spec.get("format") == "vibe-config-d-fragments":
+            # Rendered by configure-vibe.py into Vibe's [[mcp_servers]] schema;
+            # covered by test_configure_vibe.py.
+            continue
         definitions = module.resolve_defs_list(
             str(templates), ["basic-memory"], spec, "global"
         )

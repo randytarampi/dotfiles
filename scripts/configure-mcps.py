@@ -83,7 +83,12 @@ def main():
     if args.tools:
         tools = [t.strip() for t in args.tools.split(",") if t.strip()]
     else:
-        tools = all_tools
+        tools = [
+            tool
+            for tool in all_tools
+            if registry.get("tools", {}).get(tool, {}).get("format")
+            != "vibe-config-d-fragments"
+        ]
 
     # Build common arguments
     common_args = ["--mode", args.mode]

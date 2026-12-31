@@ -220,7 +220,9 @@ def filter_mcp_templates(
     return result
 
 
-def resolve_defs_list(templates_dir, template_list, tool_config, mode):
+def resolve_defs_list(
+    templates_dir, template_list, tool_config, mode, *, resolve_env=True
+):
     server_overrides = {}
     if mode == "global":
         for s in tool_config.get("mcp_servers", []):
@@ -252,7 +254,8 @@ def resolve_defs_list(templates_dir, template_list, tool_config, mode):
             for k, v in override["extra_fields"].items():
                 tpl[k] = v
 
-        tpl = resolve_env_vars(tpl)
+        if resolve_env:
+            tpl = resolve_env_vars(tpl)
         results.append(tpl)
     return results
 
