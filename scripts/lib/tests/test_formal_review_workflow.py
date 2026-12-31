@@ -56,6 +56,14 @@ def test_formal_publish_workflow_is_separate_serialized_and_attestation_bound():
         in raw_workflow
     )
     assert "formal-reviews/producer-attestation.json" in raw_workflow
+    recovery_step = next(
+        step
+        for step in job["steps"]
+        if step.get("name") == "Upload formal recovery receipt"
+    )
+    assert "hashFiles('formal-receipts/*-recovery-receipt.json')" in str(
+        recovery_step["if"]
+    )
     step_names = [step.get("name") for step in job["steps"]]
     mint_names = [name for name in step_names if name and name.startswith("Mint ")]
     assert step_names.index("Verify owner dispatch and trusted reference") < min(

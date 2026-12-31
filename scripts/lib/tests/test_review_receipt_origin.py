@@ -786,3 +786,22 @@ def test_ordinary_candidate_failures_and_malformed_ids_skip_without_clearing():
         )
         == []
     )
+
+
+def test_discovery_recovery_receipt_inventory_limit_fails_closed():
+    api = DiscoveryAPI()
+    entries = []
+    for index in range(102):
+        item = dict(api.artifact)
+        item["id"] = 1000 + index
+        item["name"] = f"formal-recovery-receipt-{900 + index}-1-42-opencode"
+        entries.append(item)
+    api.list_artifacts = lambda repository: entries
+    original_download = api.download_artifact
+    api.download_artifact = lambda repository, artifact_id, *, max_bytes: (
+        original_download(repository, 700, max_bytes=max_bytes)
+    )
+    with pytest.raises(
+        origin.ReceiptOriginError, match="inventory exceeded safe bound"
+    ):
+        discover(api, max_artifacts=100)
