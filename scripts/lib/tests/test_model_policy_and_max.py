@@ -114,17 +114,17 @@ def test_policy_replacements_and_balance_for_pro_and_max():
         balanced["presets"]["pro"]["designer"]["model"] == "mistral/mistral-5-0-flash"
     )
     assert (
-        balanced["presets"]["max"]["designer"]["model"] == "anthropic/claude-sonnet-5-5"
+        balanced["presets"]["max"]["designer"]["model"] == "anthropic/claude-sonnet-5-6"
     )
 
 
 def test_max_preset_contract_and_readiness_never_auto_selected():
     preset = SLIM["presets"]["max"]
-    assert preset["orchestrator"]["model"] == "anthropic/claude-sonnet-5-5"
+    assert preset["orchestrator"]["model"] == "anthropic/claude-sonnet-5-6"
     assert preset["oracle"]["model"] == "openai/gpt-6.2-sol"
     assert preset["librarian"]["model"] == "ollama-cloud/deepseek-v4.1-flash"
     assert preset["explorer"]["model"] == "mistral/mistral-large-4"
-    assert preset["designer"]["model"] == "anthropic/claude-sonnet-5-5"
+    assert preset["designer"]["model"] == "anthropic/claude-sonnet-5-6"
     assert preset["fixer"]["model"] == "openai/gpt-6.2-sol"
     assert preset["observer"]["model"] == "mistral/mistral-small-latest"
     assert preset["council"]["model"] == "ollama-cloud/kimi-k3.1-pro"
@@ -132,7 +132,7 @@ def test_max_preset_contract_and_readiness_never_auto_selected():
     tier = SLIM["_tiers"]["max"]
     assert tier["council"]["default_preset"] == "max"
     seats = tier["council"]["presets"]["max"]
-    assert seats["alpha"]["model"] == "anthropic/claude-sonnet-5-5"
+    assert seats["alpha"]["model"] == "anthropic/claude-sonnet-5-6"
     assert seats["beta"]["model"] == "openai/gpt-6.2-sol"
     assert seats["gamma"]["model"] == "mistral/mistral-large-4"
     env = {

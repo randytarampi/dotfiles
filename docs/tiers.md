@@ -160,13 +160,13 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `oracle` | `_local:solo` | `max` | — |
 | `local-solo` | `orchestrator` | `_local:solo` | `medium` | — |
 | `max` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
-| `max` | `designer` | `anthropic/claude-sonnet-5-5` | `high` | — |
+| `max` | `designer` | `anthropic/claude-sonnet-5-6` | `high` | — |
 | `max` | `explorer` | `mistral/mistral-large-4` | `medium` | — |
 | `max` | `fixer` | `openai/gpt-6.2-sol` | `high` | — |
 | `max` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` | `low` | — |
 | `max` | `observer` | `mistral/mistral-small-latest` | `low` | — |
 | `max` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
-| `max` | `orchestrator` | `anthropic/claude-sonnet-5-5` | `max` | — |
+| `max` | `orchestrator` | `anthropic/claude-sonnet-5-6` | `max` | — |
 | `mistral` | `council` | `mistral/mistral-large-4` | `high` | — |
 | `mistral` | `designer` | `mistral/mistral-small-latest` | `high` | — |
 | `mistral` | `explorer` | `mistral/mistral-small-latest` | `high` | — |
@@ -296,7 +296,7 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `local-solo` | `beta` | `_local:solo` | — |
 | `local-solo` | `local-solo` | `council` | `_local:solo` | `max` |
 | `local-solo` | `local-solo` | `gamma` | `_local:solo` | — |
-| `max` | `max` | `alpha` | `anthropic/claude-sonnet-5-5` | `max` |
+| `max` | `max` | `alpha` | `anthropic/claude-sonnet-5-6` | `max` |
 | `max` | `max` | `beta` | `openai/gpt-6.2-sol` | `high` |
 | `max` | `max` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` |
 | `max` | `max` | `gamma` | `mistral/mistral-large-4` | `high` |
@@ -348,8 +348,8 @@ The generated block below is the single exhaustive mapping of static registry as
 
 | Tier | Role | Ordered fallbacks |
 |---|---|---|
-| `anthropic` | `oracle` | `anthropic/claude-opus-5-5` |
-| `anthropic` | `orchestrator` | `anthropic/claude-opus-5-5` |
+| `anthropic` | `oracle` | `anthropic/claude-opus-5-6` |
+| `anthropic` | `orchestrator` | `anthropic/claude-opus-5-6` |
 | `chatgpt` | `designer` | `openai/gpt-6-luna` |
 | `chatgpt` | `explorer` | `openai/gpt-5.6-luna` |
 | `chatgpt` | `fixer` | `openai/gpt-5.6-sol` |
@@ -422,7 +422,7 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-mistral` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` |
 | `omo-slim-forty-dollars` | `designer` | `openai/gpt-6.1-terra` |
 | `omo-slim-forty-dollars` | `explorer` | `anthropic/claude-haiku-5-5` |
-| `omo-slim-forty-dollars` | `fixer` | `anthropic/claude-sonnet-5-5` |
+| `omo-slim-forty-dollars` | `fixer` | `anthropic/claude-sonnet-5-6` |
 | `omo-slim-forty-dollars` | `librarian` | `anthropic/claude-haiku-5-5` |
 | `omo-slim-forty-dollars` | `observer` | `openai/gpt-6.1-terra` |
 | `omo-slim-forty-dollars` | `oracle` | `anthropic/claude-fable-5-2` |

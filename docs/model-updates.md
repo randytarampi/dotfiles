@@ -2,6 +2,12 @@
 
 > Update playbook and concise change history for coordinated model, provider and tier changes.
 
+## 2027-01-02 — Claude Opus/Sonnet 5.6 frontline adoption
+
+- **Change:** Replaced automatically selected `anthropic/claude-sonnet-5-5` and `anthropic/claude-opus-5-5` with `claude-sonnet-5-6` and `claude-opus-5-6` across static presets, tiers, council seats, fallback chains, Codex Meridian profiles and voice defaults. The 5.5 allowlist/rate/historical entries remain defined for explicit rollback/compatibility but are no longer auto-selected.
+- **Evidence:** SOURCE VERIFIED for repository configuration and generated tier reference; [Anthropic Opus 5.6 / Sonnet 5.6 announcement](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6) and existing models.dev rates recorded 2026-12-25 in `configs/litellm/model-rates.json`. No live Anthropic/Meridian inference receipt from this cycle.
+- **Limits / compatibility:** Owner-host installed-client and gateway acceptance remains separate; 5.5 entries stay in allowlists/rates for rollback and may appear only through explicit selection.
+
 ## 2027-01-01 — Max preset, nonstandard-policy preview models, and pro mix
 
 - **Change:** Added the explicit opt-in `max` preset/tier (Ollama Cloud + Mistral Studio + OpenAI + Anthropic) from the recorded former `max` arrangement, using canonical `mistral-large-4`; kept `pro` as the Ollama Cloud + OpenAI + Mistral mix, and `ollama` Ollama-only. Added `mistral-5-0-flash` and `mistral-5-0-nano` allowlist metadata (`data_policy: nonstandard`, `regions: global/eu`, `replaces`, `variant_map`) and a provider-agnostic opt-in (`--allow-nonstandard-data-policy-models` / `DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS=1`). When enabled and available, the generic rebalancer swaps standard Mistral models for the preview equivalents in `pro`/`max` roles, councils and fallbacks; default excludes them entirely.
