@@ -9,6 +9,27 @@
         "global",
         "eu"
       ]
+    },
+    "mistral-5-0-flash": {
+      "name": "Mistral 5 Flash (Preview)",
+      "regions": [
+        "global",
+        "eu"
+      ],
+      "data_policy": "nonstandard",
+      "replaces": "mistral-large-4",
+      "variant_map": {
+        "medium": "high"
+      }
+    },
+    "mistral-5-0-nano": {
+      "name": "Mistral 5 Nano (Preview)",
+      "regions": [
+        "global",
+        "eu"
+      ],
+      "data_policy": "nonstandard",
+      "replaces": "mistral-small-latest"
     }
   }
 }

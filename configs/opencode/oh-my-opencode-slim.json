@@ -1364,6 +1364,89 @@
           "alvin/janitor"
         ]
       }
+    },
+    "max": {
+      "orchestrator": {
+        "model": "anthropic/claude-sonnet-5-5",
+        "variant": "max",
+        "skills": [
+          "*"
+        ],
+        "mcps": [
+          "*",
+          "!context7"
+        ]
+      },
+      "oracle": {
+        "model": "openai/gpt-6.2-sol",
+        "variant": "high",
+        "skills": [
+          "simplify"
+        ],
+        "mcps": [
+          "codegraph"
+        ]
+      },
+      "librarian": {
+        "model": "ollama-cloud/deepseek-v4.1-flash",
+        "variant": "low",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "explorer": {
+        "model": "mistral/mistral-large-4",
+        "variant": "medium",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "designer": {
+        "model": "anthropic/claude-sonnet-5-5",
+        "variant": "high",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "fixer": {
+        "model": "openai/gpt-6.2-sol",
+        "variant": "high",
+        "skills": [
+          "*"
+        ],
+        "mcps": [
+          "*",
+          "!context7"
+        ]
+      },
+      "observer": {
+        "model": "mistral/mistral-small-latest",
+        "variant": "low",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "council": {
+        "model": "ollama-cloud/kimi-k3.1-pro",
+        "variant": "max",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
+      },
+      "marketplace": {
+        "agents": [
+          "alvin/debugger",
+          "alvin/documenter",
+          "alvin/validator",
+          "alvin/fast-generic",
+          "alvin/janitor"
+        ]
+      }
     }
   },
   "multiplexer": {
@@ -1547,6 +1630,24 @@
         "gamma": {
           "model": "mistral/mistral-large-4",
           "variant": "high"
+        }
+      },
+      "max": {
+        "alpha": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "variant": "max"
+        },
+        "beta": {
+          "model": "openai/gpt-6.2-sol",
+          "variant": "high"
+        },
+        "gamma": {
+          "model": "mistral/mistral-large-4",
+          "variant": "high"
+        },
+        "council": {
+          "model": "ollama-cloud/kimi-k3.1-pro",
+          "variant": "max"
         }
       }
     }
@@ -2375,6 +2476,55 @@
         ],
         "designer": [
           "ollama-cloud/glm-5.4"
+        ],
+        "observer": [
+          "ollama-cloud/glm-5.4"
+        ],
+        "council": []
+      }
+    },
+    "max": {
+      "council": {
+        "default_preset": "max",
+        "presets": {
+          "max": {
+            "alpha": {
+              "model": "anthropic/claude-sonnet-5-5",
+              "variant": "max"
+            },
+            "beta": {
+              "model": "openai/gpt-6.2-sol",
+              "variant": "high"
+            },
+            "gamma": {
+              "model": "mistral/mistral-large-4",
+              "variant": "high"
+            },
+            "council": {
+              "model": "ollama-cloud/kimi-k3.1-pro",
+              "variant": "max"
+            }
+          }
+        }
+      },
+      "fallback": {
+        "orchestrator": [
+          "ollama-cloud/glm-5.4"
+        ],
+        "oracle": [
+          "ollama-cloud/glm-5.4"
+        ],
+        "librarian": [
+          "mistral/mistral-small-latest"
+        ],
+        "explorer": [
+          "ollama-cloud/deepseek-v4.1-flash"
+        ],
+        "fixer": [
+          "ollama-cloud/deepseek-v4.1-flash"
+        ],
+        "designer": [
+          "ollama-cloud/deepseek-v4.1-flash"
         ],
         "observer": [
           "ollama-cloud/glm-5.4"

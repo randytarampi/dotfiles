@@ -39,8 +39,9 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # 2026-12-30: added the commented, default-off DOTFILES_RUN_VIBE_SETUP gate
 # and DOTFILES_MISTRAL_REGION provider default for Mistral Vibe.
 # 2026-12-31: updated commented preset examples to the renamed ollama-chatgpt value.
+# 2027-01-01: added commented default-off DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS.
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "dcf04c7450b9421485e9e1f3bbb1af142accdd042ee5d9108e729c1f423a4b33"
+    "82d6a10fc289426b7099943c0a82670401f3c5cfe2cebff11e3b4df85ad5c4fe"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 

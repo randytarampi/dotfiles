@@ -21,8 +21,11 @@ from skills_manifest import CANONICAL_STORE, load_manifest, symlink_skill_to_tar
 from opencode_config import build_tier_args
 from cli_helpers import (
     add_common_args,
+    add_data_policy_args,
     add_skip_arg,
+    enable_data_policy_cli,
     forward_common_args,
+    forward_data_policy_args,
     forward_min_reasoning_embedding_arg,
     forward_model_override_args,
     parse_skip,
@@ -279,8 +282,10 @@ def main():
     parser.add_argument("--mcp-tools", default=None)
     parser.add_argument("--acp-agents", default=None)
     add_model_override_args(parser)
+    add_data_policy_args(parser)
     add_min_reasoning_embedding_arg(parser)
     args = parser.parse_args()
+    enable_data_policy_cli(args)
     root = os.path.abspath(args.workspace_root)
     opencode_dir = os.path.join(root, ".opencode")
     load_project_env(opencode_dir)
@@ -386,7 +391,8 @@ def main():
             run(
                 opencode_cmd
                 + forward_common_args(args)
-                + forward_model_override_args(args),
+                + forward_model_override_args(args)
+                + forward_data_policy_args(args),
                 root,
                 env,
             )
@@ -489,7 +495,7 @@ def main():
             root,
         ]
         command += forward_common_args(args)
-        command += forward_model_override_args(args)
+        command += forward_model_override_args(args) + forward_data_policy_args(args)
         command += forward_min_reasoning_embedding_arg(args)
         run(command, root, child_env)
     if "pi" in steps:
@@ -502,7 +508,7 @@ def main():
             preset,
         ]
         command += forward_common_args(args)
-        command += forward_model_override_args(args)
+        command += forward_model_override_args(args) + forward_data_policy_args(args)
         command += forward_min_reasoning_embedding_arg(args)
         run(command, root, child_env)
     if "acp-agents" in steps:

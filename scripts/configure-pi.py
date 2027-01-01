@@ -48,8 +48,10 @@ import logger  # noqa: E402 -- local imports follow the scripts/lib sys.path boo
 from env import load_env  # noqa: E402 -- local import follows bootstrap.
 from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
     add_common_args,
+    add_data_policy_args,
     add_model_override_args,
     add_min_reasoning_embedding_arg,
+    enable_data_policy_cli,
     preset_choice_type,
 )
 from constants import (  # noqa: E402 -- local import follows bootstrap.
@@ -69,6 +71,7 @@ from opencode_config import (  # noqa: E402 -- local import follows bootstrap.
     get_available_tiers,
 )
 from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap.
+    apply_policy_preset_balance,
     mistral_preset_region_error,
     PROVIDER_ENDPOINTS,
     provider_models,
@@ -820,6 +823,7 @@ def main():
     )
     add_common_args(p, no_backup=True)
     add_model_override_args(p)
+    add_data_policy_args(p)
     add_min_reasoning_embedding_arg(p)
     p.add_argument("--mode", choices=["global", "project"], default="global")
     available_tiers = [
@@ -846,6 +850,7 @@ def main():
         help="Create an unselected global saved profile without changing active Pi state",
     )
     args = p.parse_args()
+    enable_data_policy_cli(args)
 
     if args.profiles_only:
         if args.preset in DYNAMIC_FREE_PRESETS:
@@ -948,6 +953,7 @@ def main():
     if args.role_models is None:
         args.role_models = effective_roles or None
     registry = copy.deepcopy(override_registry or tier_registry.load_registry(SLIM))
+    registry = apply_policy_preset_balance(registry, os.environ)
     preset = preset or registry.get("preset", "ollama-chatgpt")
     region_error = mistral_preset_region_error(preset, os.environ)
     if region_error:

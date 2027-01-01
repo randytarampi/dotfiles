@@ -21,9 +21,12 @@ from ai_dirs import ensure_ai_dirs
 from discover_models import list_local_ollama_models
 from cli_helpers import (
     add_common_args,
+    add_data_policy_args,
     add_skip_arg,
     add_model_override_args,
     add_min_reasoning_embedding_arg,
+    enable_data_policy_cli,
+    forward_data_policy_args,
     forward_min_reasoning_embedding_arg,
     forward_model_override_args,
     parse_skip,
@@ -49,8 +52,10 @@ def main():
         "--project-dir", default=os.getcwd(), help="Project directory (default: cwd)"
     )
     add_model_override_args(parser)
+    add_data_policy_args(parser)
     add_min_reasoning_embedding_arg(parser)
     args = parser.parse_args()
+    enable_data_policy_cli(args)
     source_root = Path(SCRIPT_DIR).resolve().parent
     logger.info("config source: %s/configs", source_root)
     chezmoi_source = os.environ.get("CHEZMOI_SOURCE_DIR")
@@ -108,7 +113,9 @@ def main():
             ensure_ai_dirs(project_root)
 
     if do_models:
-        local_fallback_args = forward_model_override_args(args)
+        local_fallback_args = forward_model_override_args(
+            args
+        ) + forward_data_policy_args(args)
         if args.dry_run:
             logger.info(f"Would generate JetBrains model profiles in {target_dir}")
             if local_fallback_args:

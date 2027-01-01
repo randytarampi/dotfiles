@@ -104,6 +104,7 @@ PRESET_REQUIREMENTS = {
     "omo-slim-forty-dollars": {"openai", "anthropic"},
     "mistral": {"mistral"},
     "ollama-mistral": {"ollama", "mistral"},
+    "max": {"ollama", "openai", "anthropic", "mistral"},
 }
 
 LOCAL_PRESETS = frozenset(
