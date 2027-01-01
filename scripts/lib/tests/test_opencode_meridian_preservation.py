@@ -176,7 +176,7 @@ def test_registered_meridian_survives_two_full_generator_runs(tmp_path, monkeypa
                 "--mode",
                 "global",
                 "--preset",
-                "local",
+                "pro",
                 "--skip",
                 "mcps,acp-agents,voice,dcp",
             ],
