@@ -137,7 +137,7 @@ _validate_retired_preset() {
   local label="$1" value="${2:-}" replacement=""
   case "$value" in
   "") return 0 ;;
-  plus) replacement="'chatgpt' (OpenAI-only) or 'pro' (cross-provider Pro tier)" ;;
+  plus) replacement="'chatgpt' (OpenAI-only) or 'ollama-chatgpt' (cross-provider)" ;;
   plus-anthropic) replacement="'chatgpt-anthropic'" ;;
   pro-plus) replacement="'ollama-chatgpt'" ;;
   pro-plus-anthropic) replacement="'ollama-chatgpt-anthropic'" ;;
