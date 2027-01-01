@@ -102,7 +102,7 @@ check_shell_fallback() {
   name="$1"
   expected="$2"
   shift 2
-  env -i PATH="$NOPY" HOME="$TMP" "$@" /bin/bash -c 'source "$1"; info() { :; }; detect_tier TEST_OVERRIDE; printf "%s" "$TIER"' _ "$DETECTOR" >"$TMP/fallback-result"
+  env -i PATH="$NOPY" HOME="$TMP" "$@" /bin/bash -c "source \"\$1\"; info() { :; }; detect_tier TEST_OVERRIDE; printf \"%s\" \"\$TIER\"" _ "$DETECTOR" >"$TMP/fallback-result"
   actual="$(cat "$TMP/fallback-result")"
   if [ "$actual" != "$expected" ]; then
     printf 'FAIL shell fallback %s: expected %s, got %s\n' "$name" "$expected" "$actual" >&2
