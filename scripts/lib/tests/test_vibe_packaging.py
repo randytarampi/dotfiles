@@ -335,3 +335,20 @@ def test_uv_shared_bin_files_outside_package_env_are_rejected(tmp_path):
     result = _run(rendered, tmp_path, bindir, log, uname="Linux")
     assert result.returncode == 1
     assert "outside it" in result.stdout + result.stderr
+
+
+def test_uv_package_env_path_with_parentheses_is_accepted(tmp_path):
+    rendered, bindir, log = _render(tmp_path)
+    package_env = tmp_path / "user (work)" / "tools" / "mistral-vibe"
+    env_bin = package_env / "bin"
+    env_bin.mkdir(parents=True)
+    for name in ("vibe", "vibe-acp"):
+        actual = env_bin / name
+        actual.write_text("#!/bin/sh\nexit 0\n")
+        actual.chmod(0o755)
+        link = bindir / name
+        link.symlink_to(actual)
+    _uv_stub(bindir, log, owns=True, env_path=package_env)
+    result = _run(rendered, tmp_path, bindir, log, uname="Linux")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "package provenance verified" in result.stdout + result.stderr
