@@ -833,6 +833,11 @@ def main():
         help="Comma-separated steps to skip (currently only: mcps)",
     )
     p.add_argument("--no-local-fallbacks", action="store_true")
+    p.add_argument(
+        "--optional-local-fallback",
+        action="store_true",
+        help="Skip a local fallback preset when no runnable local models are discovered",
+    )
     p.add_argument("--ollama-base-url")
     p.add_argument(
         "--profiles-only",
@@ -862,6 +867,8 @@ def main():
             unsupported.append("--skip")
         if args.no_local_fallbacks:
             unsupported.append("--no-local-fallbacks")
+        if args.optional_local_fallback:
+            unsupported.append("--optional-local-fallback")
         if args.ollama_base_url is not None:
             unsupported.append("--ollama-base-url")
         if args.no_backup:
@@ -1050,6 +1057,12 @@ def main():
         if isinstance(value, str) and value.startswith("_local:")
     }
     if local_preset and (not local_models or not category_models or unresolved):
+        if args.optional_local_fallback:
+            logger.info(
+                "Skipping optional local fallback preset %s: no runnable local models discovered",
+                preset,
+            )
+            return 0
         logger.critical(
             "Local preset %s has no runnable local models; refusing to overwrite "
             "Pi configuration with unavailable placeholders",

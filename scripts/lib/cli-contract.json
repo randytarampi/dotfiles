@@ -1187,6 +1187,7 @@
         "--mode",
         "--skip",
         "--no-local-fallbacks",
+        "--optional-local-fallback",
         "--local-fallback-placeholder",
         "--local-fallback-role",
         "--local-fallback-preset",
