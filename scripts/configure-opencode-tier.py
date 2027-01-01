@@ -40,6 +40,7 @@ from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
 )
 from constants import get_litellm_proxy_mode  # noqa: E402
 import tier_registry  # noqa: E402 -- local import follows bootstrap.
+from provider_endpoints import mistral_preset_region_error  # noqa: E402
 from unavailable_presets import (  # noqa: E402 -- scripts/lib bootstrap above.
     DISABLED_PRESETS,
     reject_disabled_preset,
@@ -386,6 +387,10 @@ def orchestrate_tier_switch(
     tiers_dict = registry.get("_tiers", {})
     if tier not in tiers_dict:
         logger.critical(f"Tier '{tier}' not found in _tiers key of {tiers_source}")
+        sys.exit(1)
+    region_error = mistral_preset_region_error(tier, os.environ)
+    if region_error:
+        logger.critical("%s", region_error)
         sys.exit(1)
 
     tier_config = tiers_dict[tier]

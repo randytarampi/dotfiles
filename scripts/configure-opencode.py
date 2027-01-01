@@ -104,6 +104,7 @@ from unavailable_presets import (  # noqa: E402
     without_disabled_presets,
 )
 from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap.
+    mistral_preset_region_error,
     POOLSIDE_ROUTED_CONTEXT,
     POOLSIDE_ROUTED_MODEL_ID,
     POOLSIDE_ROUTED_OUTPUT,
@@ -1694,31 +1695,14 @@ def _register_ollama_cloud_routes(
 
 def isolate_mistral_preset_providers(config, preset, local_engine_providers):
     """Keep the Mistral presets' declared provider sets explicit."""
-    if preset == "mistral":
-        for provider in (
-            "openai",
-            "anthropic",
-            "ollama-cloud",
-            "ollama",
-            "github-copilot",
-            *local_engine_providers,
-        ):
-            config.get("providers", {}).pop(provider, None)
-        config.setdefault("disabled_providers", []).extend(
-            ["openai", "anthropic", "ollama-cloud", "ollama", "github-copilot"]
-        )
-    elif preset == "ollama-mistral":
-        for provider in (
-            "openai",
-            "anthropic",
-            "ollama",
-            "github-copilot",
-            *local_engine_providers,
-        ):
-            config.get("providers", {}).pop(provider, None)
-        config.setdefault("disabled_providers", []).extend(
-            ["openai", "anthropic", "ollama", "github-copilot"]
-        )
+    if preset not in {"mistral", "ollama-mistral"}:
+        return config
+    allowed = {"mistral"} if preset == "mistral" else {"mistral", "ollama-cloud"}
+    providers = config.get("providers", {})
+    removed = [provider for provider in list(providers) if provider not in allowed]
+    for provider in removed:
+        providers.pop(provider, None)
+    config.setdefault("disabled_providers", []).extend(removed)
     return config
 
 
@@ -1829,7 +1813,8 @@ def main():
     configured_preset = os.environ.get("DOTFILES_OPENCODE_TIER")
     requested_preset = explicit_preset or configured_preset
     installed_slim_path = os.path.join(config_dir_path, "oh-my-opencode-slim.json")
-    if os.path.lexists(installed_slim_path):
+    had_installed_slim = os.path.lexists(installed_slim_path)
+    if had_installed_slim:
         if os.path.islink(installed_slim_path) or not os.path.isfile(
             installed_slim_path
         ):
@@ -1915,6 +1900,10 @@ def main():
         reject_disabled_preset(os.environ.get("DOTFILES_LOCAL_FALLBACK_PRESET", ""))
     except ValueError as error:
         parser.error(str(error))
+    region_error = mistral_preset_region_error(args.preset, os.environ)
+    if region_error:
+        logger.critical("%s", region_error)
+        return 1
 
     dynamic_registry = None
     dynamic_audit = None
@@ -1966,6 +1955,17 @@ def main():
             local_ollama_models = list_local_ollama_models()
         except Exception:
             pass
+    if (
+        args.preset.startswith("local")
+        and not local_ollama_models
+        and not had_installed_slim
+    ):
+        logger.info(
+            "No local models discovered during first OpenCode bootstrap for preset %s; "
+            "skipping local configuration without writing unusable placeholders",
+            args.preset,
+        )
+        return 0
 
     # Installed :cloud stubs stay daemon consumers; canonical cloud IDs are
     # never rewritten to stub IDs by this client generator.
@@ -2584,8 +2584,6 @@ def main():
                     ["anthropic", "ollama-cloud", "ollama"]
                 )
 
-        isolate_mistral_preset_providers(config, args.preset, local_engine_providers)
-
         # Gated oMLX registration for every global tier class (one hoisted
         # call after the tier chain so omlx/ fallbacks always resolve).
         for provider, block in local_engine_providers.items():
@@ -2598,7 +2596,7 @@ def main():
     # mode. Gateway aliases are independently qualified by the LiteLLM
     # catalogue; direct configuration must not silently bypass that choice.
     if not get_litellm_proxy_mode():
-        optional_routes = selected_optional_providers(os.environ)
+        optional_routes = selected_optional_providers(os.environ, preset=args.preset)
         for provider, base_url in optional_routes.items():
             if args.mode == "project" and provider not in needed_providers:
                 continue
@@ -2611,9 +2609,11 @@ def main():
                 },
                 "models": {
                     mid: build_model_entry(mid, models_dev_data, provider)
-                    for mid in provider_models(provider)
+                    for mid in provider_models(provider, os.environ)
                 },
             }
+
+    isolate_mistral_preset_providers(config, args.preset, local_engine_providers)
 
     if dynamic_registry is not None and get_litellm_proxy_mode():
         dynamic_registry = route_dynamic_free_registry(

@@ -102,12 +102,15 @@ def test_mistral_presets_keep_their_declared_provider_sets():
         },
         "disabled_providers": [],
     }
+    base["providers"]["groq"] = {}
+    base["providers"]["cloudflare"] = {}
     mistral = configure.isolate_mistral_preset_providers(
         copy.deepcopy(base), "mistral", {"omlx": {}}
     )
     assert set(mistral["providers"]) == {"mistral"}
     assert "openai" in mistral["disabled_providers"]
     assert "ollama-cloud" in mistral["disabled_providers"]
+    assert "groq" in mistral["disabled_providers"]
 
     ollama_mistral = configure.isolate_mistral_preset_providers(
         copy.deepcopy(base), "ollama-mistral", {"omlx": {}}
@@ -116,3 +119,20 @@ def test_mistral_presets_keep_their_declared_provider_sets():
     assert "openai" in ollama_mistral["disabled_providers"]
     assert "anthropic" in ollama_mistral["disabled_providers"]
     assert "ollama" in ollama_mistral["disabled_providers"]
+    assert "cloudflare" in ollama_mistral["disabled_providers"]
+
+
+def test_unrelated_preset_does_not_implicitly_expose_mistral_route():
+    from provider_endpoints import selected_optional_providers
+
+    env = {
+        "MISTRAL_API_KEY": "synthetic",
+        "GROQ_API_KEY": "synthetic",
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "groq",
+    }
+    assert selected_optional_providers(env) == {
+        "groq": "https://api.groq.com/openai/v1"
+    }
+    assert selected_optional_providers(env, preset="local") == {
+        "groq": "https://api.groq.com/openai/v1"
+    }

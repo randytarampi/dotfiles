@@ -69,6 +69,7 @@ from opencode_config import (  # noqa: E402 -- local import follows bootstrap.
     get_available_tiers,
 )
 from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap.
+    mistral_preset_region_error,
     PROVIDER_ENDPOINTS,
     provider_models,
     provider_base_url,
@@ -948,6 +949,10 @@ def main():
         args.role_models = effective_roles or None
     registry = copy.deepcopy(override_registry or tier_registry.load_registry(SLIM))
     preset = preset or registry.get("preset", "ollama-chatgpt")
+    region_error = mistral_preset_region_error(preset, os.environ)
+    if region_error:
+        logger.critical("%s", region_error)
+        return 1
     dynamic_audit = None
     if preset in DYNAMIC_FREE_PRESETS:
         try:
@@ -1056,19 +1061,9 @@ def main():
         for value in role_models.values()
         if isinstance(value, str) and value.startswith("_local:")
     }
-    if local_preset and (not local_models or not category_models or unresolved):
-        if args.optional_local_fallback:
-            logger.info(
-                "Skipping optional local fallback preset %s: no runnable local models discovered",
-                preset,
-            )
-            return 0
-        logger.critical(
-            "Local preset %s has no runnable local models; refusing to overwrite "
-            "Pi configuration with unavailable placeholders",
-            preset,
-        )
-        return 1
+    local_models_missing = bool(
+        local_preset and (not local_models or not category_models or unresolved)
+    )
     if unresolved:
         logger.warning(
             "Unresolved local model placeholders; using ollama/no-model-available: %s",
@@ -1379,6 +1374,29 @@ def main():
         if dynamic_audit["presets"][preset]["eligible_count"] < 1:
             raise RuntimeError("Dynamic Pi preset has no eligible models")
         default = role_models["orchestrator"]
+    if local_models_missing:
+        if args.optional_local_fallback:
+            logger.info(
+                "Skipping optional local fallback preset %s: no runnable local models discovered",
+                preset,
+            )
+            return 0
+        has_prior_config = settings_snapshot is not None or any(
+            (out / name).exists() for name in ("models.json", "auth.json")
+        )
+        if not has_prior_config:
+            logger.info(
+                "No local models discovered during first Pi bootstrap for preset %s; "
+                "skipping local configuration without writing unusable placeholders",
+                preset,
+            )
+            return 0
+        logger.critical(
+            "Local preset %s has no runnable local models; refusing to overwrite "
+            "Pi configuration with unavailable placeholders",
+            preset,
+        )
+        return 1
     provider, _, default_model = default.partition("/")
     settings = {
         "defaultProvider": provider,
@@ -1494,7 +1512,7 @@ def main():
     skipped_providers = []
     skipped_provider_names = []
     emitted_providers = []
-    optional_routes = selected_optional_providers(os.environ)
+    optional_routes = selected_optional_providers(os.environ, preset=preset)
     for provider, endpoint in PROVIDER_ENDPOINTS.items():
         if provider in OPTIONAL_INFERENCE_PROVIDERS and (
             provider not in optional_routes or pi_litellm_proxy
@@ -1516,7 +1534,10 @@ def main():
             "baseUrl": provider_base_url(provider, os.environ),
             "api": endpoint["api"],
             "apiKey": f"${key_env}",
-            "models": [model_entry(model_id) for model_id in provider_models(provider)],
+            "models": [
+                model_entry(model_id)
+                for model_id in provider_models(provider, os.environ)
+            ],
         }
         emitted_providers.append(provider)
     if emitted_providers:

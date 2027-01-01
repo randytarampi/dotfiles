@@ -40,7 +40,7 @@ def run_configure(home, **values):
     env["USERPROFILE"] = str(home)
     for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
         env[key] = str(home / key.removeprefix("XDG_").lower())
-    env["DOTFILES_OPENCODE_TIER"] = "local"
+    env.setdefault("DOTFILES_OPENCODE_TIER", "local")
     # Hermeticity guard: configure-all's gate-off branches bootout LaunchAgent
     # labels by name in the caller's real GUI domain, which would kill live
     # LiteLLM/Open WebUI services on the test host. Shadow launchctl and
@@ -136,6 +136,8 @@ def test_configuration_only_profile_generates_configs_without_system_setup(tmp_p
         home,
         DOTFILES_RUN_OPENCODE_SETUP=1,
         DOTFILES_RUN_PI_SETUP=1,
+        DOTFILES_OPENCODE_TIER="chatgpt",
+        DOTFILES_PI_TIER="chatgpt",
         _skip="opencode-restart",
     )
 
@@ -183,7 +185,11 @@ def test_omlx_subprocess_generates_models_json_and_provider_contract_is_unit_tes
     tmp_path, configure_pi_module, local_engines_module, monkeypatch, api_key, expected
 ):
     home = tmp_path / "home"
-    values = {"DOTFILES_RUN_OMLX_SETUP": 1, "DOTFILES_RUN_PI_SETUP": 1}
+    values = {
+        "DOTFILES_RUN_OMLX_SETUP": 1,
+        "DOTFILES_RUN_PI_SETUP": 1,
+        "DOTFILES_PI_TIER": "chatgpt",
+    }
     if api_key is not None:
         values["OMLX_API_KEY"] = api_key
     result = run_configure(home, **values)
@@ -220,7 +226,7 @@ def test_omlx_subprocess_generates_models_json_and_provider_contract_is_unit_tes
 @pytest.mark.parametrize("api_key_present", [False, True])
 def test_representative_cloud_key_changes_emitted_provider(tmp_path, api_key_present):
     home = tmp_path / "home"
-    values = {"DOTFILES_RUN_PI_SETUP": 1}
+    values = {"DOTFILES_RUN_PI_SETUP": 1, "DOTFILES_PI_TIER": "chatgpt"}
     if api_key_present:
         values["OPENROUTER_API_KEY"] = "fake-value-for-ci"
     result = run_configure(home, **values)
