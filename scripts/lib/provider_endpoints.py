@@ -154,13 +154,19 @@ def selected_optional_providers(environ=None):
 
     env = os.environ if environ is None else environ
     selected = str(env.get("DOTFILES_OPTIONAL_INFERENCE_PROVIDERS", "")).strip()
-    if not selected:
-        return {}
-    names = [item.strip() for item in selected.split(",")]
+    if selected:
+        names = [item.strip() for item in selected.split(",")]
+    else:
+        names = []
     if any(name not in OPTIONAL_INFERENCE_PROVIDERS for name in names):
         raise ValueError("unknown optional inference provider in selection")
     if len(set(names)) != len(names):
         raise ValueError("duplicate optional inference provider in selection")
+    # A Mistral Studio credential is an explicit opt-in for the first-class
+    # Mistral presets/optional route; other optional providers still require
+    # their name in DOTFILES_OPTIONAL_INFERENCE_PROVIDERS.
+    if str(env.get("MISTRAL_API_KEY", "")).strip() and "mistral" not in names:
+        names.append("mistral")
     result = {}
     for name in names:
         spec = PROVIDER_ENDPOINTS[name]

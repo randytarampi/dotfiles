@@ -406,6 +406,8 @@ def test_oauth_generation_requires_explicit_gate_and_valid_cache(
 
 @pytest.mark.parametrize("catalogue", [["m1", "m2"], []])
 def test_live_catalogue_entries_and_fallback(monkeypatch, catalogue):
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    monkeypatch.delenv("DOTFILES_OPTIONAL_INFERENCE_PROVIDERS", raising=False)
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-" + "or-" + "stub")
     monkeypatch.setattr(litellm_config, "_live_catalogue", lambda *args: catalogue)
     # These tests validate full-catalogue emission shapes; opt out of the default free scope.

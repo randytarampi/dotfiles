@@ -54,13 +54,14 @@ check() {
 
 check 'cloud all' ollama-chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
 check 'cloud openai' ollama-chatgpt OPENAI_API_KEY=x OLLAMA_API_KEY=x
+check 'cloud mistral' ollama-mistral MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa OLLAMA_API_KEY=x
 check 'cloud anthropic' anthropic ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
 check 'cloud alone' pro OLLAMA_API_KEY=x
 check 'openai anthropic' chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x
 check 'openai alone' chatgpt OPENAI_API_KEY=x
 check 'anthropic alone' anthropic ANTHROPIC_API_KEY=x
 check 'CLI only is not auth' local CLI_CODEX=1 CLI_CLAUDE=1 OLLAMA_API_KEY=
-check 'mistral key is not a preset' local MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+check 'mistral key alone' mistral MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 check 'local ollama' local
 check 'default' local DOTFILES_USE_LOCAL_OLLAMA=0
 check 'explicit override' custom TEST_OVERRIDE=custom OPENAI_API_KEY=x
@@ -86,23 +87,27 @@ check 'ollama-chatgpt negative regression' ollama-chatgpt OPENAI_API_KEY=x OLLAM
 
 check_table() {
   table="$1"
-  awk -F '|' '/Available signals \(first matching rule wins\)/ { in_table=1; next } in_table && /^\|---/ { next } in_table && /^\|/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 != "") { print $2 "\t" $3; count++; if (count == 9) exit } }' "$table" >"$TMP/rows"
+  awk -F '|' '/Available signals \(first matching rule wins\)/ { in_table=1; next } in_table && /^\|---/ { next } in_table && /^\|/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 != "") { print $2 "\t" $3; count++; if (count == 11) exit } }' "$table" >"$TMP/rows"
   expected_labels='Ollama Cloud + OpenAI + Anthropic
 Ollama Cloud + OpenAI
-Ollama Cloud + Anthropic, without OpenAI
+Ollama Cloud + Mistral, without OpenAI
+Ollama Cloud + Anthropic, without OpenAI or Mistral
 Ollama Cloud alone
 OpenAI + Anthropic, without Ollama Cloud
 OpenAI alone
 Anthropic alone
+Mistral alone
 Eligible Ollama or gated oMLX local engine
 No qualifying signals'
   expected_tiers='ollama-chatgpt-anthropic
 ollama-chatgpt
+ollama-mistral
 anthropic
 pro
 chatgpt-anthropic
 chatgpt
 anthropic
+mistral
 local
 local'
   index=0
@@ -115,8 +120,8 @@ local'
       return 1
     fi
   done <"$TMP/rows"
-  if [ "$index" -ne 9 ]; then
-    printf 'FAIL docs table: expected 9 rows, actual %s\n' "$index" >&2
+  if [ "$index" -ne 11 ]; then
+    printf 'FAIL docs table: expected 11 rows, actual %s\n' "$index" >&2
     return 1
   fi
 }

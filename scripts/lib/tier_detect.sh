@@ -28,6 +28,7 @@ detect_tier() {
   _has_openai=false
   _has_anthropic=false
   _has_ollama_cloud=false
+  _has_mistral=false
   _has_ollama=false
   _has_omlx=false
 
@@ -39,6 +40,9 @@ detect_tier() {
   fi
   if [[ -n "${OLLAMA_API_KEY:-}" ]]; then
     _has_ollama_cloud=true
+  fi
+  if [[ -n "${MISTRAL_API_KEY:-}" ]]; then
+    _has_mistral=true
   fi
 
   if [[ "${DOTFILES_USE_LOCAL_OLLAMA:-1}" == "1" ]] && command -v ollama >/dev/null 2>&1 && ollama list >/dev/null 2>&1; then
@@ -96,5 +100,5 @@ detect_tier() {
   if [[ "$TIER" == "local" && "$local_ollama" != true && "$local_omlx" != true ]]; then
     info "Tier fallback: local is a fail-safe default, not a ready local engine; configure a provider credential or set an explicit DOTFILES_*_TIER override"
   fi
-  info "Detected tier: $TIER (ollama_cloud: $_has_ollama_cloud, openai: $_has_openai, anthropic: $_has_anthropic, ollama: $_has_ollama, omlx: $_has_omlx)"
+  info "Detected tier: $TIER (ollama_cloud: $_has_ollama_cloud, openai: $_has_openai, anthropic: $_has_anthropic, mistral: $_has_mistral, ollama: $_has_ollama, omlx: $_has_omlx)"
 }

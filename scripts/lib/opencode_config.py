@@ -23,11 +23,12 @@ _PROVIDER_PREFIXES = (
     "github-copilot",
     "google",
     "openrouter",
+    "mistral",
 )
 
 # Matches "<provider>/<model>" model strings used throughout presets.
 _PROVIDER_MODEL_RE = re.compile(
-    r"^(ollama-cloud|openai|anthropic|opencode|github-copilot|google|openrouter|"
+    r"^(ollama-cloud|openai|anthropic|opencode|github-copilot|google|openrouter|mistral|"
     + "|".join(
         re.escape(provider) for provider in sorted(LOCAL_ENGINES, key=len, reverse=True)
     )

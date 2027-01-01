@@ -65,14 +65,21 @@ def test_unknown_preset_is_not_ready_and_max_is_not_supported():
     }
     assert READINESS.is_preset_ready("totally-unknown", env) is False
     assert READINESS.is_preset_ready("max", env) is False
-    assert READINESS.is_preset_ready("mistral", {"MISTRAL_API_KEY": "a" * 32}) is False
+    assert READINESS.is_preset_ready("mistral", {"MISTRAL_API_KEY": "a" * 32}) is True
+    assert (
+        READINESS.is_preset_ready(
+            "ollama-mistral", {"OLLAMA_API_KEY": "x", "MISTRAL_API_KEY": "a" * 32}
+        )
+        is True
+    )
 
 
 @pytest.mark.parametrize(
     "env,expected",
     [
         ({}, "local"),
-        ({"MISTRAL_API_KEY": "a" * 32}, "local"),
+        ({"MISTRAL_API_KEY": "a" * 32}, "mistral"),
+        ({"OLLAMA_API_KEY": "x", "MISTRAL_API_KEY": "a" * 32}, "ollama-mistral"),
         ({"OLLAMA_API_KEY": "x"}, "pro"),
         ({"OPENAI_API_KEY": "x"}, "chatgpt"),
         ({"ANTHROPIC_API_KEY": "x"}, "anthropic"),

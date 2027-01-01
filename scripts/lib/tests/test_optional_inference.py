@@ -25,6 +25,11 @@ def test_optional_providers_absent_without_opt_in():
     assert selected_optional_providers({}) == {}
     for provider in OPTIONAL_INFERENCE_PROVIDERS:
         assert provider_models(provider)
+    # A Mistral credential selects the first-class Mistral route; other
+    # optional providers still require the explicit selector.
+    assert selected_optional_providers({"MISTRAL_API_KEY": "synthetic"}) == {
+        "mistral": "https://api.mistral.ai/v1"
+    }
 
 
 def test_optional_providers_ignore_missing_credentials_without_poisoning_others():

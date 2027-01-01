@@ -1692,6 +1692,36 @@ def _register_ollama_cloud_routes(
     )
 
 
+def isolate_mistral_preset_providers(config, preset, local_engine_providers):
+    """Keep the Mistral presets' declared provider sets explicit."""
+    if preset == "mistral":
+        for provider in (
+            "openai",
+            "anthropic",
+            "ollama-cloud",
+            "ollama",
+            "github-copilot",
+            *local_engine_providers,
+        ):
+            config.get("providers", {}).pop(provider, None)
+        config.setdefault("disabled_providers", []).extend(
+            ["openai", "anthropic", "ollama-cloud", "ollama", "github-copilot"]
+        )
+    elif preset == "ollama-mistral":
+        for provider in (
+            "openai",
+            "anthropic",
+            "ollama",
+            "github-copilot",
+            *local_engine_providers,
+        ):
+            config.get("providers", {}).pop(provider, None)
+        config.setdefault("disabled_providers", []).extend(
+            ["openai", "anthropic", "ollama", "github-copilot"]
+        )
+    return config
+
+
 @with_generation_lock("configure-opencode")
 def main():
     parser = argparse.ArgumentParser(
@@ -2553,6 +2583,8 @@ def main():
                 config["disabled_providers"].extend(
                     ["anthropic", "ollama-cloud", "ollama"]
                 )
+
+        isolate_mistral_preset_providers(config, args.preset, local_engine_providers)
 
         # Gated oMLX registration for every global tier class (one hoisted
         # call after the tier chain so omlx/ fallbacks always resolve).

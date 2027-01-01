@@ -100,6 +100,8 @@ PRESET_REQUIREMENTS = {
     "ollama-chatgpt-anthropic": {"ollama", "openai", "anthropic"},
     "omo-slim-openai": {"openai"},
     "omo-slim-forty-dollars": {"openai", "anthropic"},
+    "mistral": {"mistral"},
+    "ollama-mistral": {"ollama", "mistral"},
 }
 
 LOCAL_PRESETS = frozenset(
@@ -144,11 +146,14 @@ def get_tier_recommendation(
     has_ollama = "ollama" in ready
     has_openai = "openai" in ready
     has_anthropic = "anthropic" in ready
+    has_mistral = "mistral" in ready
 
     if has_ollama and has_openai and has_anthropic:
         return "ollama-chatgpt-anthropic"
     if has_ollama and has_openai:
         return "ollama-chatgpt"
+    if has_ollama and has_mistral and not has_openai:
+        return "ollama-mistral"
     if has_ollama and has_anthropic:
         # No existing combined preset without OpenAI; never claim the
         # three-provider preset is ready when OpenAI is unavailable.
@@ -161,6 +166,8 @@ def get_tier_recommendation(
         return "chatgpt"
     if has_anthropic:
         return "anthropic"
+    if has_mistral:
+        return "mistral"
     if has_local_ollama or has_omlx:
         return "local"
     return "local"
