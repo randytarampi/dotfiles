@@ -1,6 +1,8 @@
 """Shared provider endpoint metadata for generated agent configurations."""
 
+import copy
 import json
+import os
 import re
 from pathlib import Path
 
@@ -101,7 +103,6 @@ def env_truthy(value):
 
 def allows_nonstandard_data_policy(environ=None):
     """Return whether nonstandard-data-policy models are explicitly allowed."""
-    import os
 
     env = os.environ if environ is None else environ
     return env_truthy(env.get(NONSTANDARD_DATA_POLICY_ENV, ""))
@@ -109,7 +110,6 @@ def allows_nonstandard_data_policy(environ=None):
 
 def model_policy_allowed(meta, environ=None):
     """Return whether a model's declared data-policy class is allowed."""
-    import os
 
     env = os.environ if environ is None else environ
     policy = (
@@ -303,7 +303,6 @@ def apply_policy_preset_balance(
     registry is returned unchanged so generated configurations omit those
     models entirely. Generic across providers and future policy classes.
     """
-    import copy
 
     replacements = policy_model_replacements(environ)
     if not replacements:
@@ -370,7 +369,6 @@ MISTRAL_REGION_BASE_URLS = {
 
 def mistral_region(environ=None):
     """Return the validated canonical Mistral region with a global default."""
-    import os
 
     env = os.environ if environ is None else environ
     raw = str(env.get("DOTFILES_MISTRAL_REGION", "global") or "global")
@@ -390,7 +388,6 @@ def mistral_base_url(environ=None):
 
 def provider_base_url(provider, environ=None):
     """Resolve only trusted provider origins; never interpolate an arbitrary host."""
-    import os
 
     spec = PROVIDER_ENDPOINTS[provider]
     env = os.environ if environ is None else environ
@@ -414,7 +411,6 @@ def selected_optional_providers(environ=None, *, preset=None):
     First-class Mistral presets include their Mistral route when selected;
     unrelated presets require explicit opt-in through the selector.
     """
-    import os
 
     env = os.environ if environ is None else environ
     selected = str(env.get("DOTFILES_OPTIONAL_INFERENCE_PROVIDERS", "")).strip()
