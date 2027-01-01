@@ -4,7 +4,6 @@ import shutil
 import subprocess
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -75,13 +74,16 @@ def _run(rendered, tmp_path, bindir, log, *, uname, gate="1", extra=None):
     )
 
 
-def _brew_stub(bindir, log, *, owns=True):
+def _brew_stub(bindir, log, *, owns=True, prefix=None):
     _write(
         bindir,
         "brew",
         "#!/usr/bin/env bash\n"
         f'printf "brew %s\\n" "$*" >> "$VIBE_TEST_LOG"\n'
-        + ("exit 0\n" if owns else "exit 1\n"),
+        'if [[ "$1" == "--prefix" ]]; then\n'
+        f'  printf "%s\\n" "{prefix or bindir}"\n'
+        "  exit 0\n"
+        "fi\n" + ("exit 0\n" if owns else "exit 1\n"),
     )
 
 
@@ -111,6 +113,14 @@ def _vibe_bins(bindir):
     _write(bindir, "vibe-acp", "#!/bin/sh\nexit 0\n")
 
 
+def _brew_bins(prefix):
+    bin_dir = prefix / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    _write(bin_dir, "vibe", "#!/bin/sh\nexit 0\n")
+    _write(bin_dir, "vibe-acp", "#!/bin/sh\nexit 0\n")
+    return bin_dir
+
+
 def test_gate_off_does_no_work(tmp_path):
     rendered, bindir, log = _render(tmp_path)
     result = _run(rendered, tmp_path, bindir, log, uname="Linux", gate="0")
@@ -125,7 +135,7 @@ def test_macos_requires_homebrew_owner_and_never_runs_uv(tmp_path):
     _uv_stub(bindir, log)
     _vibe_bins(bindir)
     result = _run(rendered, tmp_path, bindir, log, uname="Darwin")
-    assert result.returncode == 0
+    assert result.returncode == 1
     output = result.stdout + result.stderr
     assert "not Homebrew-owned" in output
     assert "uv tool install" not in log.read_text()
@@ -133,19 +143,35 @@ def test_macos_requires_homebrew_owner_and_never_runs_uv(tmp_path):
 
 def test_macos_homebrew_owned_requires_both_binaries(tmp_path):
     rendered, bindir, log = _render(tmp_path)
-    _brew_stub(bindir, log, owns=True)
-    _vibe_bins(bindir)
-    result = _run(rendered, tmp_path, bindir, log, uname="Darwin")
+    prefix = tmp_path / "brew-prefix"
+    brew_bin = _brew_bins(prefix)
+    _brew_stub(bindir, log, owns=True, prefix=prefix)
+    result = _run(
+        rendered,
+        tmp_path,
+        bindir,
+        log,
+        uname="Darwin",
+        extra={"PATH": f"{brew_bin}:{bindir}:/usr/bin:/bin"},
+    )
     assert result.returncode == 0
     assert "Homebrew" in result.stdout + result.stderr
 
 
 def test_linux_skips_uv_when_homebrew_owns(tmp_path):
     rendered, bindir, log = _render(tmp_path)
-    _brew_stub(bindir, log, owns=True)
+    prefix = tmp_path / "brew-prefix"
+    brew_bin = _brew_bins(prefix)
+    _brew_stub(bindir, log, owns=True, prefix=prefix)
     _uv_stub(bindir, log)
-    _vibe_bins(bindir)
-    result = _run(rendered, tmp_path, bindir, log, uname="Linux")
+    result = _run(
+        rendered,
+        tmp_path,
+        bindir,
+        log,
+        uname="Linux",
+        extra={"PATH": f"{brew_bin}:{bindir}:/usr/bin:/bin"},
+    )
     assert result.returncode == 0
     assert "Skipping uv install" in result.stdout + result.stderr
     assert "uv tool install" not in log.read_text()
@@ -184,7 +210,7 @@ def test_linux_refuses_alternate_owner(tmp_path):
     _uv_stub(bindir, log, owns=False)
     _vibe_bins(bindir)
     result = _run(rendered, tmp_path, bindir, log, uname="Linux")
-    assert result.returncode == 0
+    assert result.returncode == 1
     assert "refusing to create a second owner" in result.stdout + result.stderr
     assert "uv tool install" not in log.read_text()
 
@@ -216,3 +242,50 @@ def test_doctor_skips_when_gate_off(capsys):
     module = _verify_module()
     assert module.check_vibe_cli({}, which=lambda name: "/bin/" + name) == 0
     assert "gate DOTFILES_RUN_VIBE_SETUP=0" in capsys.readouterr().out
+
+
+def test_conflicting_brew_and_uv_owners_refuse_success(tmp_path):
+    rendered, bindir, log = _render(tmp_path)
+    _brew_stub(bindir, log, owns=True)
+    _uv_stub(bindir, log, owns=True)
+    _vibe_bins(bindir)
+    result = _run(rendered, tmp_path, bindir, log, uname="Linux")
+    assert result.returncode == 1
+    assert "Conflicting Mistral Vibe ownership" in result.stdout + result.stderr
+
+
+def test_homebrew_path_shadowed_by_other_installation_fails(tmp_path):
+    rendered, bindir, log = _render(tmp_path)
+    brew_prefix = tmp_path / "brew-prefix"
+    (brew_prefix / "bin").mkdir(parents=True)
+    for name in ("vibe", "vibe-acp"):
+        tool = brew_prefix / "bin" / name
+        tool.write_text("#!/bin/sh\nexit 0\n")
+        tool.chmod(0o755)
+    _brew_stub(bindir, log, owns=True, prefix=brew_prefix)
+    shadow = tmp_path / "shadow"
+    shadow.mkdir()
+    for name in ("vibe", "vibe-acp"):
+        tool = shadow / name
+        tool.write_text("#!/bin/sh\nexit 0\n")
+        tool.chmod(0o755)
+    env = {"SHADOW": str(shadow)}
+    result = _run(
+        rendered,
+        tmp_path,
+        bindir,
+        log,
+        uname="Darwin",
+        extra={"PATH": f"{shadow}:{brew_prefix / 'bin'}:{bindir}:/usr/bin:/bin"},
+    )
+    assert result.returncode == 1
+    assert "shadowing" in result.stdout + result.stderr
+
+
+def test_missing_brew_install_fails_when_gate_enabled(tmp_path):
+    rendered, bindir, log = _render(tmp_path)
+    _brew_stub(bindir, log, owns=False)
+    _uv_stub(bindir, log, owns=False)
+    result = _run(rendered, tmp_path, bindir, log, uname="Darwin")
+    assert result.returncode == 1
+    assert "not installed via Homebrew" in result.stdout + result.stderr
