@@ -93,5 +93,8 @@ detect_tier() {
     fi
   fi
 
+  if [[ "$TIER" == "local" && "$local_ollama" != true && "$local_omlx" != true ]]; then
+    info "Tier fallback: local is a fail-safe default, not a ready local engine; configure a provider credential or set an explicit DOTFILES_*_TIER override"
+  fi
   info "Detected tier: $TIER (ollama_cloud: $_has_ollama_cloud, openai: $_has_openai, anthropic: $_has_anthropic, ollama: $_has_ollama, omlx: $_has_omlx)"
 }

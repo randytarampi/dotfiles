@@ -1,8 +1,6 @@
 """Conservative selector tests for provider_readiness.py and tier_detect.sh."""
 
 import importlib.util
-import json
-import os
 import subprocess
 from pathlib import Path
 
@@ -151,3 +149,22 @@ def test_tier_detect_shell_delegates_to_selector_and_ignores_cli_path(tmp_path):
         check=False,
     )
     assert result.stdout == "chatgpt"
+
+
+def test_tier_detect_diagnoses_fail_safe_local_without_local_engine(tmp_path):
+    detector = ROOT / "scripts/lib/tier_detect.sh"
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "{detector}"; info() {{ printf "%s\\n" "$*"; }}; detect_tier X; printf "TIER=%s" "$TIER"',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "TIER=local" in result.stdout
+    assert "fail-safe" in result.stdout
