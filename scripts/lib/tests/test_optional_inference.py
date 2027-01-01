@@ -711,3 +711,120 @@ def test_gateway_consumer_without_served_alias_fails_preset_selection(
                 },
                 config,
             )
+
+
+def _registry_refs(registry, preset):
+    refs = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in {"model", "primaryModel"} and isinstance(value, str):
+                    refs.add(value)
+                elif key == "fallback" and isinstance(value, dict):
+                    for chain in value.values():
+                        if isinstance(chain, list):
+                            refs.update(item for item in chain if isinstance(item, str))
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(registry.get("presets", {}).get(preset, {}))
+    tier = registry.get("_tiers", {}).get(preset, {})
+    walk(tier)
+    return refs
+
+
+@pytest.mark.parametrize("preset", ["mistral", "ollama-mistral"])
+def test_prepare_candidates_actual_registry_resolves_selected_council_default(
+    tmp_path, monkeypatch, preset
+):
+    configure_opencode = _load_configure_opencode()
+    registry = json.loads(
+        (ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text(encoding="utf-8")
+    )
+    import copy
+
+    slim = copy.deepcopy(registry)
+    refs = _registry_refs(registry, preset)
+    assert refs
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("synthetic")
+    gateway = {alias: {"id": alias} for alias in refs}
+    config = {"providers": {"litellm": {"models": gateway}}}
+    env = {
+        "HOME": str(tmp_path),
+        "DOTFILES_USE_LITELLM_PROXY": "1",
+        "DOTFILES_RUN_LITELLM_SETUP": "1",
+        "DOTFILES_MISTRAL_REGION": "global",
+        "MISTRAL_API_KEY": "synthetic",
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+    }
+    monkeypatch.setattr(configure_opencode, "get_litellm_proxy_mode", lambda: True)
+    monkeypatch.setattr(configure_opencode, "get_models", lambda *a, **k: set(refs))
+    monkeypatch.setattr(
+        configure_opencode,
+        "resolve_alias",
+        lambda identity, *a, **k: {
+            "model": f"litellm/{identity}",
+            "base_url": "http://127.0.0.1:4000/v1",
+            "api_key": "synthetic",
+        },
+    )
+    with patch.dict(os.environ, env, clear=False):
+        config_text, slim_text = configure_opencode.prepare_config_candidates(
+            config, slim, selected_preset=preset
+        )
+    assert slim["council"]["default_preset"] == preset
+    generated_slim = json.loads(slim_text)
+    assert generated_slim["council"]["default_preset"] == preset
+    assert json.loads(config_text)["providers"]["litellm"]["models"]
+
+
+def test_prepare_candidates_actual_registry_missing_required_mistral_alias_refuses(
+    tmp_path, monkeypatch
+):
+    configure_opencode = _load_configure_opencode()
+    registry = json.loads(
+        (ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text(encoding="utf-8")
+    )
+    import copy
+
+    slim = copy.deepcopy(registry)
+    refs = _registry_refs(registry, "mistral")
+    missing = "mistral/mistral-large-4"
+    assert missing in refs
+    refs = refs - {missing}
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("synthetic")
+    config = {
+        "providers": {"litellm": {"models": {alias: {"id": alias} for alias in refs}}}
+    }
+    env = {
+        "HOME": str(tmp_path),
+        "DOTFILES_USE_LITELLM_PROXY": "1",
+        "DOTFILES_RUN_LITELLM_SETUP": "1",
+        "DOTFILES_MISTRAL_REGION": "global",
+        "MISTRAL_API_KEY": "synthetic",
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+    }
+    monkeypatch.setattr(configure_opencode, "get_litellm_proxy_mode", lambda: True)
+    monkeypatch.setattr(configure_opencode, "get_models", lambda *a, **k: set(refs))
+    monkeypatch.setattr(
+        configure_opencode,
+        "resolve_alias",
+        lambda identity, *a, **k: {
+            "model": f"litellm/{identity}",
+            "base_url": "http://127.0.0.1:4000/v1",
+            "api_key": "synthetic",
+        },
+    )
+    with patch.dict(os.environ, env, clear=False):
+        with pytest.raises(RuntimeError, match="Active Slim selection unavailable"):
+            configure_opencode.prepare_config_candidates(
+                config, slim, selected_preset="mistral"
+            )
