@@ -66,6 +66,48 @@ def _csv_env(name):
     ]
 
 
+def _collect_policy_refs(node, refs=None):
+    if refs is None:
+        refs = set()
+    if isinstance(node, dict):
+        for value in node.values():
+            _collect_policy_refs(value, refs)
+    elif isinstance(node, list):
+        for value in node:
+            _collect_policy_refs(value, refs)
+    elif isinstance(node, str) and "/" in node:
+        if model_ref_is_nonstandard(node) and model_ref_policy_allowed(
+            node, os.environ
+        ):
+            refs.add(node)
+    return refs
+
+
+def _consumer_advertised_model_refs(config_dir, use_gateway):
+    path = os.path.join(config_dir, "opencode.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            config = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return set()
+    providers = config.get("providers", {}) if isinstance(config, dict) else {}
+    refs = set()
+    if not isinstance(providers, dict):
+        return refs
+    for provider, block in providers.items():
+        if not isinstance(block, dict):
+            continue
+        models = block.get("models", {})
+        if not isinstance(models, dict):
+            continue
+        for model_id, meta in models.items():
+            refs.add(f"{provider}/{model_id}")
+            refs.add(str(model_id).removeprefix("litellm/"))
+            if isinstance(meta, dict) and isinstance(meta.get("id"), str):
+                refs.add(meta["id"].removeprefix("litellm/"))
+    return refs
+
+
 def _merge_dynamic_free_registry(target, resolved, selected):
     """Retain custom config while replacing stale dynamic-free selections."""
     result = copy.deepcopy(target)
@@ -380,15 +422,15 @@ def orchestrate_tier_switch(
         sys.exit(1)
 
     try:
-        registry = tier_registry.load_registry(tiers_source)
+        loaded_registry = tier_registry.load_registry(tiers_source)
         if dynamic_source_registry is not None:
-            registry = copy.deepcopy(dynamic_source_registry)
-        registry = (
+            loaded_registry = copy.deepcopy(dynamic_source_registry)
+        standard_registry = (
             dynamic_source_registry
             if dynamic_source_registry is not None
-            else without_disabled_presets(registry)
+            else without_disabled_presets(loaded_registry)
         )
-        registry = apply_policy_preset_balance(registry, os.environ)
+        registry = apply_policy_preset_balance(standard_registry, os.environ)
     except Exception as e:
         logger.critical(f"Failed to load tiers source {tiers_source}: {e}")
         sys.exit(1)
@@ -606,10 +648,18 @@ def orchestrate_tier_switch(
     source_presets_data = registry.get("presets", {})
     # Refresh dormant policy-balanced presets from the source so previews
     # enabled in an earlier generation do not linger after opt-in is removed.
+    advertised_refs = _consumer_advertised_model_refs(config_dir, use_litellm_proxy)
+    standard_presets = standard_registry.get("presets", {})
     for preset_name in POLICY_BALANCED_PRESETS:
         if preset_name in source_presets_data:
+            candidate = source_presets_data[preset_name]
+            policy_refs = _collect_policy_refs(candidate)
+            if policy_refs and not policy_refs.issubset(advertised_refs):
+                standard_candidate = standard_presets.get(preset_name)
+                if isinstance(standard_candidate, dict):
+                    candidate = standard_candidate
             target_config.setdefault("presets", {})[preset_name] = json.loads(
-                json.dumps(source_presets_data[preset_name])
+                json.dumps(candidate)
             )
     if tier in source_presets_data:
         source_preset = json.loads(json.dumps(source_presets_data[tier]))
@@ -834,21 +884,7 @@ def orchestrate_tier_switch(
 
     normalize_marketplace_activation(target_config)
 
-    def _collect_policy_refs(node, refs):
-        if isinstance(node, dict):
-            for value in node.values():
-                _collect_policy_refs(value, refs)
-        elif isinstance(node, list):
-            for value in node:
-                _collect_policy_refs(value, refs)
-        elif isinstance(node, str) and "/" in node:
-            if model_ref_is_nonstandard(node) and model_ref_policy_allowed(
-                node, os.environ
-            ):
-                refs.add(node)
-
     if not dry_run and not use_litellm_proxy:
-        policy_refs = set()
         active_section = {
             "preset": target_config.get("presets", {}).get(tier, {}),
             "council": target_config.get("council", {})
@@ -857,7 +893,7 @@ def orchestrate_tier_switch(
         }
         if isinstance(target_config.get("fallback"), dict):
             active_section["fallback"] = target_config["fallback"]
-        _collect_policy_refs(active_section, policy_refs)
+        policy_refs = _collect_policy_refs(active_section)
         if policy_refs:
             consumer_path = os.path.join(config_dir, "opencode.json")
             try:
