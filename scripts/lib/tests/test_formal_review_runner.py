@@ -221,6 +221,9 @@ class FakeAPI:
             "owner": {"login": "randytarampi", "id": 592216},
         }
 
+    def list_open_pulls(self, _repository):
+        return getattr(self, "open_pulls", [])
+
     def get_pull(self, _repository, _pr):
         return {
             "state": "open",
@@ -1010,3 +1013,12 @@ def test_list_artifacts_pages_without_untrusted_link_host():
         ("GET", "/repos/randytarampi/dotfiles/actions/artifacts?per_page=100&page=1"),
         ("GET", "/repos/randytarampi/dotfiles/actions/artifacts?per_page=100&page=2"),
     ]
+
+
+def test_formal_runner_resolves_stacked_pr_base_before_rule_readback():
+    source = (ROOT / "scripts" / "lib" / "formal_review_runner.py").read_text(
+        encoding="utf-8"
+    )
+    assert "review_stack.resolve_review_base" in source
+    assert "api.list_open_pulls(repository)" in source
+    assert "rules_branch = review_stack.resolve_review_base" in source

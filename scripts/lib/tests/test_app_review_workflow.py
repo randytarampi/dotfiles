@@ -267,3 +267,12 @@ def test_app_review_workflow_wires_guard_recovery_and_receipt():
     )
     assert "woofbot-recovery-receipt.json" in receipt_step["run"]
     assert "guard.RECEIPT_KEYS" in receipt_step["run"]
+
+
+def test_validate_base_allows_only_default_or_verified_stacked_chain():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "scripts/lib/review_stack.py" in text
+    assert '--repository "$GITHUB_REPOSITORY"' in text
+    assert '--base "$base"' in text
+    assert '--default "$default_branch"' in text
+    assert "neither ${default_branch} nor a unique open stacked PR chain" in text
