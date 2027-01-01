@@ -164,9 +164,11 @@ jobs:
             echo "::error::invalid base commit SHA"
             exit 1
           fi
-          echo "BASE_SHA=${base_sha}" >> "$GITHUB_ENV"
-          echo "BASE_REF=${base}" >> "$GITHUB_ENV"
-          echo "DEFAULT_BRANCH=${default_branch}" >> "$GITHUB_ENV"
+          {
+            echo "BASE_SHA=${base_sha}"
+            echo "BASE_REF=${base}"
+            echo "DEFAULT_BRANCH=${default_branch}"
+          } >> "$GITHUB_ENV"
 
       - name: Prepare changed files
         env:
