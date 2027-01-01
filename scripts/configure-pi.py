@@ -1049,6 +1049,13 @@ def main():
         for value in role_models.values()
         if isinstance(value, str) and value.startswith("_local:")
     }
+    if local_preset and (not local_models or not category_models or unresolved):
+        logger.critical(
+            "Local preset %s has no runnable local models; refusing to overwrite "
+            "Pi configuration with unavailable placeholders",
+            preset,
+        )
+        return 1
     if unresolved:
         logger.warning(
             "Unresolved local model placeholders; using ollama/no-model-available: %s",

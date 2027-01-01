@@ -1,7 +1,9 @@
 """Conservative selector tests for provider_readiness.py and tier_detect.sh."""
 
 import importlib.util
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -168,3 +170,48 @@ def test_tier_detect_diagnoses_fail_safe_local_without_local_engine(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "TIER=local" in result.stdout
     assert "fail-safe" in result.stdout
+
+
+def test_explicit_env_override_reaches_opencode_tier_consumer(tmp_path):
+    detector = ROOT / "scripts/lib/tier_detect.sh"
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "DOTFILES_OPENCODE_TIER": "chatgpt",
+    }
+    detected = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "{detector}"; info() {{ :; }}; detect_tier DOTFILES_OPENCODE_TIER; printf "%s" "$TIER"',
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert detected.returncode == 0, detected.stderr
+    assert detected.stdout == "chatgpt"
+    consumer_env = {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "OPENCODE_DIR": str(tmp_path),
+        "DOTFILES_USE_LITELLM_PROXY": "0",
+        "PYTHONPATH": str(ROOT / "scripts" / "lib"),
+    }
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/configure-opencode-tier.py"),
+            "--preset",
+            detected.stdout,
+            "--dry-run",
+        ],
+        env=consumer_env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Would write tier configuration" in result.stdout + result.stderr
