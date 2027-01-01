@@ -165,6 +165,8 @@ jobs:
             exit 1
           fi
           echo "BASE_SHA=${base_sha}" >> "$GITHUB_ENV"
+          echo "BASE_REF=${base}" >> "$GITHUB_ENV"
+          echo "DEFAULT_BRANCH=${default_branch}" >> "$GITHUB_ENV"
 
       - name: Prepare changed files
         env:
@@ -424,19 +426,28 @@ jobs:
           PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_SHA: ${{ inputs.head_sha }}
           BASE_SHA: ${{ env.BASE_SHA }}
+          BASE_REF: ${{ env.BASE_REF }}
+          DEFAULT_BRANCH: ${{ env.DEFAULT_BRANCH }}
           EVENT: ${{ inputs.event }}
           INTENT_COMMENT_ID: ${{ env.INTENT_COMMENT_ID }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: |
           set -euo pipefail
-          # Recheck fresh PR state and intent binding immediately before POST.
+          # Recheck fresh PR state/base ref and re-resolve the stack chain immediately before POST.
           pr_now="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
           state="$(jq -r '.state' <<< "$pr_now")"
           current="$(jq -r '.head.sha' <<< "$pr_now")"
           current_base="$(jq -r '.base.sha' <<< "$pr_now")"
-          if [[ "$state" != "open" || "$current" != "$HEAD_SHA" || "$current_base" != "$BASE_SHA" ]]; then
-            echo "::error::PR state changed before POST; no publication"
+          current_base_ref="$(jq -r '.base.ref' <<< "$pr_now")"
+          if [[ "$state" != "open" || "$current" != "$HEAD_SHA" || "$current_base" != "$BASE_SHA" || "$current_base_ref" != "$BASE_REF" ]]; then
+            echo "::error::PR state or base changed before POST; no publication"
             exit 1
+          fi
+          if [[ "$current_base_ref" != "$DEFAULT_BRANCH" ]]; then
+            if ! python3 scripts/lib/review_stack.py --repository "$GITHUB_REPOSITORY" --base "$current_base_ref" --default "$DEFAULT_BRANCH" >/dev/null; then
+              echo "::error::stack base chain changed before POST; no publication"
+              exit 1
+            fi
           fi
           intent="$(gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${INTENT_COMMENT_ID}")"
           intent_login="$(jq -r '.user.login' <<< "$intent")"
