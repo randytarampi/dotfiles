@@ -87,12 +87,13 @@ def _brew_stub(bindir, log, *, owns=True, prefix=None):
     )
 
 
-def _uv_stub(bindir, log, *, owns=False, install_creates=(True, True)):
+def _uv_stub(bindir, log, *, owns=False, install_creates=(True, True), env_path=None):
+    package_env = env_path or bindir
     script = (
         "#!/usr/bin/env bash\n"
         f'printf "uv %s\\n" "$*" >> "$VIBE_TEST_LOG"\n'
         'if [[ "$1" == "tool" && "$2" == "list" ]]; then\n'
-        f'  [[ {str(owns).lower()} == "true" || -f "{bindir}/.uv-installed" ]] && printf "mistral-vibe v1.0.0 (%s/tools/mistral-vibe)\\n- vibe (%s/vibe)\\n- vibe-acp (%s/vibe-acp)\\n" "{bindir}" "{bindir}" "{bindir}"\n'
+        f'  [[ {str(owns).lower()} == "true" || -f "{bindir}/.uv-installed" ]] && printf "mistral-vibe v1.0.0 (%s)\\n- vibe (%s/vibe)\\n- vibe-acp (%s/vibe-acp)\\n" "{package_env}" "{bindir}" "{bindir}"\n'
         "  exit 0\n"
         "fi\n"
         'if [[ "$1" == "tool" && "$2" == "install" ]]; then\n'
@@ -320,6 +321,17 @@ def test_uv_tool_provenance_mismatch_is_rejected(tmp_path):
     )
     assert result.returncode == 1
     assert (
-        "differently from the uv tool package installation"
+        "differently from the uv tool executable records"
         in result.stdout + result.stderr
     )
+
+
+def test_uv_shared_bin_files_outside_package_env_are_rejected(tmp_path):
+    rendered, bindir, log = _render(tmp_path)
+    package_env = tmp_path / "uv-tool-env"
+    package_env.mkdir()
+    _uv_stub(bindir, log, owns=True, env_path=package_env)
+    _vibe_bins(bindir)
+    result = _run(rendered, tmp_path, bindir, log, uname="Linux")
+    assert result.returncode == 1
+    assert "outside it" in result.stdout + result.stderr
