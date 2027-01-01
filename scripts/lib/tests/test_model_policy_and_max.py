@@ -204,3 +204,26 @@ def test_data_policy_cli_helper_sets_env_and_forwards():
             os.environ.pop(FLAG, None)
         else:
             os.environ[FLAG] = original
+
+
+def test_gateway_ref_filtering_and_policy_ref_helpers():
+    refs = {
+        "mistral/mistral-large-4": "mistral/mistral-large-4",
+        "mistral/mistral-small-latest": "mistral/mistral-small-latest",
+        "mistral/mistral-5-0-flash": "mistral/mistral-5-0-flash",
+        "mistral/mistral-5-0-nano": "mistral/mistral-5-0-nano",
+        "openai/gpt-6.2-sol": "openai/gpt-6.2-sol",
+    }
+    assert set(provider_endpoints.filter_allowed_model_refs(refs, {})) == {
+        "mistral/mistral-large-4",
+        "mistral/mistral-small-latest",
+        "openai/gpt-6.2-sol",
+    }
+    assert provider_endpoints.model_ref_policy_allowed(
+        "mistral/mistral-5-0-flash", {FLAG: "1"}
+    )
+    assert not provider_endpoints.model_ref_policy_allowed(
+        "mistral/mistral-5-0-flash", {FLAG: "1", "DOTFILES_MISTRAL_REGION": "us"}
+    )
+    assert provider_endpoints.model_ref_is_nonstandard("mistral/mistral-5-0-flash")
+    assert not provider_endpoints.model_ref_is_nonstandard("mistral/mistral-large-4")

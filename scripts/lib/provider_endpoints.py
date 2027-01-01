@@ -157,6 +157,76 @@ def provider_models(provider, environ=None):
     return sorted(models)
 
 
+def _model_ref_metadata(ref):
+    if not isinstance(ref, str) or "/" not in ref:
+        return None
+    provider, model_id = ref.split("/", 1)
+    if provider in PROVIDER_ENDPOINTS and "allowlist" in PROVIDER_ENDPOINTS[provider]:
+        models = _allowlist_models(provider)
+    else:
+        root = Path(__file__).resolve().parents[2]
+        path = root / "configs" / "opencode" / f"{provider}-models.json"
+        if not path.is_file():
+            return None
+        try:
+            models = json.loads(path.read_text(encoding="utf-8")).get("models", {})
+        except (OSError, json.JSONDecodeError):
+            return None
+    meta = models.get(model_id)
+    return meta if isinstance(meta, dict) else None
+
+
+def model_ref_policy_allowed(ref, environ=None):
+    """Return whether a provider/model ref's policy and region are allowed."""
+    if not isinstance(ref, str) or "/" not in ref:
+        return True
+    provider, model_id = ref.split("/", 1)
+    if provider == "mistral" and _model_ref_metadata(ref) is not None:
+        return model_id in provider_models("mistral", environ)
+    meta = _model_ref_metadata(ref)
+    if meta is None:
+        return True
+    return model_policy_allowed(meta, environ)
+
+
+def model_ref_is_nonstandard(ref):
+    meta = _model_ref_metadata(ref)
+    if not isinstance(meta, dict):
+        return False
+    policy = str(meta.get("data_policy", "standard") or "standard").strip().lower()
+    return policy not in {"", "standard"}
+
+
+def filter_allowlist_models(provider, models, environ=None):
+    """Filter an allowlist model map through region and data-policy metadata."""
+    if provider == "mistral":
+        available = set(provider_models("mistral", environ))
+        return {mid: meta for mid, meta in models.items() if mid in available}
+    if not isinstance(models, dict):
+        return models
+    root = Path(__file__).resolve().parents[2]
+    path = root / "configs" / "opencode" / f"{provider}-models.json"
+    meta_map = {}
+    if path.is_file():
+        try:
+            meta_map = json.loads(path.read_text(encoding="utf-8")).get("models", {})
+        except (OSError, json.JSONDecodeError):
+            meta_map = {}
+    return {
+        mid: meta
+        for mid, meta in models.items()
+        if model_policy_allowed(meta_map.get(mid, meta), environ)
+    }
+
+
+def filter_allowed_model_refs(refs, environ=None):
+    return {
+        ref: value
+        for ref, value in refs.items()
+        if model_ref_policy_allowed(ref, environ)
+    }
+
+
 def policy_model_replacements(environ=None):
     """Return allowed policy-variant replacements keyed by canonical ref.
 

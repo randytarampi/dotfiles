@@ -43,8 +43,11 @@ from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
 from constants import get_litellm_proxy_mode  # noqa: E402
 import tier_registry  # noqa: E402 -- local import follows bootstrap.
 from provider_endpoints import (  # noqa: E402
+    POLICY_BALANCED_PRESETS,
     apply_policy_preset_balance,
     mistral_preset_region_error,
+    model_ref_is_nonstandard,
+    model_ref_policy_allowed,
 )
 from unavailable_presets import (  # noqa: E402 -- scripts/lib bootstrap above.
     DISABLED_PRESETS,
@@ -601,6 +604,13 @@ def orchestrate_tier_switch(
 
     # Update preset role assignments from source presets
     source_presets_data = registry.get("presets", {})
+    # Refresh dormant policy-balanced presets from the source so previews
+    # enabled in an earlier generation do not linger after opt-in is removed.
+    for preset_name in POLICY_BALANCED_PRESETS:
+        if preset_name in source_presets_data:
+            target_config.setdefault("presets", {})[preset_name] = json.loads(
+                json.dumps(source_presets_data[preset_name])
+            )
     if tier in source_presets_data:
         source_preset = json.loads(json.dumps(source_presets_data[tier]))
         assigned_roles = (
@@ -823,6 +833,49 @@ def orchestrate_tier_switch(
                 ) from exc
 
     normalize_marketplace_activation(target_config)
+
+    def _collect_policy_refs(node, refs):
+        if isinstance(node, dict):
+            for value in node.values():
+                _collect_policy_refs(value, refs)
+        elif isinstance(node, list):
+            for value in node:
+                _collect_policy_refs(value, refs)
+        elif isinstance(node, str) and "/" in node:
+            if model_ref_is_nonstandard(node) and model_ref_policy_allowed(
+                node, os.environ
+            ):
+                refs.add(node)
+
+    if not dry_run and not use_litellm_proxy:
+        policy_refs = set()
+        _collect_policy_refs(target_config, policy_refs)
+        if policy_refs:
+            consumer_path = os.path.join(config_dir, "opencode.json")
+            try:
+                with open(consumer_path, "r", encoding="utf-8") as consumer_file:
+                    consumer_config = json.load(consumer_file)
+            except (OSError, json.JSONDecodeError) as error:
+                raise RuntimeError(
+                    "Policy-gated models require a readable opencode.json provider "
+                    "inventory; rerun configure-opencode.py with the matching "
+                    f"--allow-nonstandard-data-policy-models flag: {error}"
+                ) from error
+            providers = consumer_config.get("providers", {})
+            for ref in sorted(policy_refs):
+                provider, model_id = ref.split("/", 1)
+                models = (
+                    providers.get(provider, {}).get("models", {})
+                    if isinstance(providers.get(provider), dict)
+                    else {}
+                )
+                if not isinstance(models, dict) or model_id not in models:
+                    raise RuntimeError(
+                        f"Tier switch would reference policy-gated model {ref}, but "
+                        "opencode.json does not advertise it; rerun "
+                        "configure-opencode.py with the matching "
+                        "--allow-nonstandard-data-policy-models flag"
+                    )
 
     try:
         if dry_run:
