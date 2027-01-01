@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
+import subprocess  # nosec B404 - fixed gh api argv; no shell.
 import sys
 
 MAX_STACK_DEPTH = 32
@@ -21,14 +21,42 @@ class StackError(ValueError):
     """The PR base is not a valid default-branch or stacked review target."""
 
 
-def resolve_review_base(open_pulls, repository, base_ref, default_branch):
-    """Return the branch to use for rules readback, or raise StackError."""
+def _validate_inputs(open_pulls, base_ref, default_branch):
     if not isinstance(base_ref, str) or not base_ref:
         raise StackError("PR base ref is missing")
     if not isinstance(default_branch, str) or not default_branch:
         raise StackError("repository default branch is missing")
     if not isinstance(open_pulls, list):
         raise StackError("open pull request inventory is invalid")
+
+
+def _matching_parent_pulls(open_pulls, repository, ref):
+    matches = []
+    for pull in open_pulls:
+        if not isinstance(pull, dict):
+            continue
+        head = pull.get("head") or {}
+        base = pull.get("base") or {}
+        if (
+            isinstance(head, dict)
+            and head.get("ref") == ref
+            and (head.get("repo") or {}).get("full_name") == repository
+            and (base.get("repo") or {}).get("full_name") == repository
+        ):
+            matches.append(pull)
+    return matches
+
+
+def _parent_base_ref(pull):
+    parent_base = (pull.get("base") or {}).get("ref")
+    if not isinstance(parent_base, str) or not parent_base:
+        raise StackError("parent PR base ref is missing")
+    return parent_base
+
+
+def resolve_review_base(open_pulls, repository, base_ref, default_branch):
+    """Return the branch to use for rules readback, or raise StackError."""
+    _validate_inputs(open_pulls, base_ref, default_branch)
     if base_ref == default_branch:
         return default_branch
     current = base_ref
@@ -37,26 +65,12 @@ def resolve_review_base(open_pulls, repository, base_ref, default_branch):
         if current in seen:
             raise StackError(f"stacked PR base cycle at {current!r}")
         seen.add(current)
-        matches = []
-        for pull in open_pulls:
-            if not isinstance(pull, dict):
-                continue
-            head = pull.get("head") or {}
-            base = pull.get("base") or {}
-            if (
-                isinstance(head, dict)
-                and head.get("ref") == current
-                and (head.get("repo") or {}).get("full_name") == repository
-                and (base.get("repo") or {}).get("full_name") == repository
-            ):
-                matches.append(pull)
+        matches = _matching_parent_pulls(open_pulls, repository, current)
         if len(matches) != 1:
             raise StackError(
                 f"stacked base {current!r} has {len(matches)} matching open parent PRs"
             )
-        parent_base = (matches[0].get("base") or {}).get("ref")
-        if not isinstance(parent_base, str) or not parent_base:
-            raise StackError(f"parent PR base ref for {current!r} is missing")
+        parent_base = _parent_base_ref(matches[0])
         if parent_base == default_branch:
             return default_branch
         current = parent_base
@@ -64,18 +78,20 @@ def resolve_review_base(open_pulls, repository, base_ref, default_branch):
 
 
 def _open_pulls_via_gh(repository):
-    result = subprocess.run(
-        [
-            "gh",
-            "api",
-            "--paginate",
-            "--slurp",
-            f"repos/{repository}/pulls?state=open&per_page=100",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
+    result = (
+        subprocess.run(  # nosec B603 B607 - fixed gh api argv, operator PATH; no shell.
+            [
+                "gh",
+                "api",
+                "--paginate",
+                "--slurp",
+                f"repos/{repository}/pulls?state=open&per_page=100",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
     )
     if result.returncode != 0:
         raise StackError("could not read open pull requests")

@@ -1,7 +1,11 @@
 """Tests for stacked PR base validation used by App review."""
 
 import importlib.util
+import json
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
@@ -84,3 +88,63 @@ def test_cycle_and_depth_rejected():
         assert "depth" in str(exc)
     else:
         raise AssertionError("over-deep stack must fail closed")
+
+
+def test_open_pulls_via_gh_parses_paginated_pages(monkeypatch):
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps([[_pull(1, "a", "main")], [_pull(2, "b", "a")]]),
+        )
+
+    monkeypatch.setattr(STACK.subprocess, "run", fake_run)
+    pulls = STACK._open_pulls_via_gh(REPO)
+    assert [pull["number"] for pull in pulls] == [1, 2]
+    assert calls[0][:4] == ["gh", "api", "--paginate", "--slurp"]
+
+
+@pytest.mark.parametrize(
+    "result,message",
+    [
+        (SimpleNamespace(returncode=1, stdout=""), "could not read open pull requests"),
+        (SimpleNamespace(returncode=0, stdout="not-json"), "not JSON"),
+        (SimpleNamespace(returncode=0, stdout="{}"), "shape is invalid"),
+        (SimpleNamespace(returncode=0, stdout="[{}]"), "page shape is invalid"),
+    ],
+)
+def test_open_pulls_via_gh_failures(monkeypatch, result, message):
+    monkeypatch.setattr(STACK.subprocess, "run", lambda *args, **kwargs: result)
+    with pytest.raises(STACK.StackError, match=message):
+        STACK._open_pulls_via_gh(REPO)
+
+
+def test_main_prints_rules_branch(monkeypatch, capsys):
+    monkeypatch.setattr(
+        STACK, "_open_pulls_via_gh", lambda repo: [_pull(1, "feature", "main")]
+    )
+    assert (
+        STACK.main(["--repository", REPO, "--base", "feature", "--default", "main"])
+        == 0
+    )
+    assert capsys.readouterr().out.strip() == "main"
+
+
+def test_main_reports_stack_error(monkeypatch, capsys):
+    monkeypatch.setattr(STACK, "_open_pulls_via_gh", lambda repo: [])
+    assert (
+        STACK.main(["--repository", REPO, "--base", "missing", "--default", "main"])
+        == 1
+    )
+    assert "::error::" in capsys.readouterr().err
+
+
+def test_resolve_review_base_rejects_missing_base_and_default_and_inventory():
+    with pytest.raises(STACK.StackError, match="base ref is missing"):
+        STACK.resolve_review_base([], REPO, "", "main")
+    with pytest.raises(STACK.StackError, match="default branch is missing"):
+        STACK.resolve_review_base([], REPO, "main", "")
+    with pytest.raises(STACK.StackError, match="inventory is invalid"):
+        STACK.resolve_review_base({}, REPO, "main", "main")
