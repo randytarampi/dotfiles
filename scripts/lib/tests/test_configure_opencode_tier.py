@@ -1161,3 +1161,35 @@ def test_explicit_chatgpt_override_selects_consumer_preset_without_detection(
         configure_tier.orchestrate_tier_switch("chatgpt", False, [], dry_run=True)
     assert "Would write tier configuration" in caplog.text
     assert json.loads(target.read_text(encoding="utf-8"))["preset"] == "pro"
+
+
+def test_first_time_local_switch_without_models_creates_no_seed_config(
+    tmp_path, monkeypatch
+):
+    config = {
+        "preset": "pro",
+        "providers": {},
+        "presets": {
+            "pro": {"orchestrator": {"model": "ollama-cloud/glm-5.4"}},
+            "local": {"orchestrator": {"model": "_local:code-gen"}},
+        },
+        "_tiers": {
+            "pro": {"profile": {"name": "balanced"}},
+            "local": {"profile": {"name": "balanced"}},
+        },
+    }
+    target_dir = tmp_path / "fresh-target"
+    target_dir.mkdir()
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(target_dir)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        with pytest.raises(
+            RuntimeError, match="Local tier requires discovered local models"
+        ):
+            configure_tier.orchestrate_tier_switch("local", False, [], dry_run=False)
+    assert list(target_dir.iterdir()) == []

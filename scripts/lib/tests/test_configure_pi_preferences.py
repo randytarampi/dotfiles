@@ -1899,3 +1899,28 @@ def test_pi_main_persists_adapter_opt_out_and_package_filters(tmp_path, monkeypa
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_local_preset_without_discovered_models_preserves_existing_pi_files(
+    tmp_path, monkeypatch
+):
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir(parents=True)
+    settings = agent_dir / "settings.json"
+    models = agent_dir / "models.json"
+    auth = agent_dir / "auth.json"
+    settings.write_text('{"existing":"settings"}\n')
+    models.write_text('{"existing":"models"}\n')
+    auth.write_text('{"existing":"auth"}\n')
+    before = {path: path.read_bytes() for path in (settings, models, auth)}
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent_dir))
+    monkeypatch.setattr(configure_pi, "load_env", lambda: None)
+    monkeypatch.setattr(configure_pi, "list_local_ollama_models", lambda: [])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["configure-pi.py", "--preset", "local", "--no-local-fallbacks"],
+    )
+    assert configure_pi.main() == 1
+    assert {path: path.read_bytes() for path in (settings, models, auth)} == before

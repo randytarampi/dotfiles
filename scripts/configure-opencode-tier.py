@@ -358,15 +358,9 @@ def orchestrate_tier_switch(
                     "Failed to load or sanitize Slim source %s: %s", source_path, error
                 )
                 sys.exit(1)
-            config_dir_path = os.path.dirname(config_path)
-            if dry_run:
-                logger.info(f"Would write sanitized Slim config to {config_path}")
-            else:
-                os.makedirs(config_dir_path, exist_ok=True)
-                with open(config_path, "w", encoding="utf-8") as target_file:
-                    json.dump(source_registry, target_file, indent=2)
-                    target_file.write("\n")
-                logger.info(f"Wrote sanitized Slim config to {config_path}")
+            # Stage the sanitized seed in memory; write only after tier
+            # validation/discovery succeeds so a refused switch never creates
+            # a placeholder configuration on a fresh host.
         else:
             logger.critical(f"Config path does not exist: {config_path}")
             sys.exit(1)
@@ -823,6 +817,7 @@ def orchestrate_tier_switch(
         if dry_run:
             logger.info(f"Would write tier configuration to {config_path}")
         else:
+            os.makedirs(os.path.dirname(config_path), exist_ok=True)
             with open(config_path, "w", encoding="utf-8") as f:
                 json.dump(target_config, f, indent=2)
                 f.write("\n")
