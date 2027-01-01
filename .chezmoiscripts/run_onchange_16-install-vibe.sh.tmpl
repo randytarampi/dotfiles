@@ -96,7 +96,7 @@ verify_uv_vibe() {
       continue
     fi
     in_pkg=""
-  done <<< "$listing"
+  done <<<"$listing"
   if [[ -z "$listed_env" || -z "$listed_vibe" || -z "$listed_acp" ]]; then
     warn "uv tool reports mistral-vibe, but --show-paths did not include the package environment and both executable records; inspect uv tool list --show-paths before trusting this installation."
     return 1

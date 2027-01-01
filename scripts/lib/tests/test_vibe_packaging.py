@@ -271,7 +271,6 @@ def test_homebrew_path_shadowed_by_other_installation_fails(tmp_path):
         tool = shadow / name
         tool.write_text("#!/bin/sh\nexit 0\n")
         tool.chmod(0o755)
-    env = {"SHADOW": str(shadow)}
     result = _run(
         rendered,
         tmp_path,
