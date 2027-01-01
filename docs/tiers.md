@@ -24,7 +24,7 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 |------|-----------|----------|
 | **pro** | Ollama Cloud only (`glm-5.4` synthesizer) | Daily coding, budget mode |
 | **ollama** | Ollama Cloud only (same as `pro`) | Explicit Ollama-only preset |
-| **mistral** | Mistral Studio API (`mistral-large-4` (`mistral-large-4-0` alias), `mistral-small-latest`) | Mistral-first workflow; requires `MISTRAL_API_KEY` |
+| **mistral** | Mistral Studio API (`mistral-large-4` (`mistral-large-4-0` alias), `mistral-small-latest`) | Mistral-first workflow; requires `MISTRAL_API_KEY`; US rejects this preset until a region-specific map exists |
 | **ollama-mistral** | Ollama Cloud + Mistral Studio API | Ollama and Mistral workflow without OpenAI |
 | **ollama-chatgpt** | Ollama Cloud + OpenAI (`gpt-6.2-sol`, `gpt-6-luna`) | General development |
 | **ollama-chatgpt-anthropic** | Ollama Cloud + OpenAI + Anthropic | Heavy orchestration |

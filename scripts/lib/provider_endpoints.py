@@ -86,13 +86,50 @@ PROVIDER_ENDPOINTS = {
 }
 
 
-def provider_models(provider):
-    """Return sorted model IDs from a provider's checked-in allowlist."""
+def provider_models(provider, environ=None):
+    """Return sorted model IDs from a provider's checked-in allowlist.
+
+    Mistral entries may declare supported regions; callers inherit the
+    validated canonical Mistral region, which excludes region-absent models
+    such as ``mistral-large-4`` in the US.
+    """
     root = Path(__file__).resolve().parents[2]
     path = root / PROVIDER_ENDPOINTS[provider]["allowlist"]
     with path.open(encoding="utf-8") as file:
         models = json.load(file).get("models", {})
+    if provider == "mistral":
+        region = mistral_region(environ)
+        models = {
+            model_id: meta
+            for model_id, meta in models.items()
+            if not isinstance(meta, dict)
+            or not meta.get("regions")
+            or region in meta["regions"]
+        }
     return sorted(models)
+
+
+MISTRAL_PRESET_REQUIRED_MODELS = {
+    "mistral": ("mistral-large-4", "mistral-small-latest"),
+    "ollama-mistral": ("mistral-large-4", "mistral-small-latest"),
+}
+
+
+def mistral_preset_region_error(preset, environ=None):
+    """Return an actionable error when a Mistral preset is unavailable."""
+    required = MISTRAL_PRESET_REQUIRED_MODELS.get(preset)
+    if not required:
+        return None
+    region = mistral_region(environ)
+    available = set(provider_models("mistral", environ))
+    missing = [model_id for model_id in required if model_id not in available]
+    if missing:
+        return (
+            f"Preset '{preset}' requires {', '.join(missing)}, unavailable in "
+            f"DOTFILES_MISTRAL_REGION={region}; use DOTFILES_MISTRAL_REGION=global|eu "
+            "or select a preset that does not require those models"
+        )
+    return None
 
 
 OPTIONAL_INFERENCE_PROVIDERS = ("groq", "mistral", "cloudflare", "nvidia-nim")
@@ -144,11 +181,13 @@ def provider_base_url(provider, environ=None):
     return "https://api.cloudflare.com/client/v4/accounts/" f"{account}/ai/v1"
 
 
-def selected_optional_providers(environ=None):
+def selected_optional_providers(environ=None, *, preset=None):
     """Return explicitly selected, credentialed optional provider routes.
 
     Missing credentials are absent, not a deployment error. A malformed
     selection or Cloudflare account ID is an explicit configuration error.
+    First-class Mistral presets include their Mistral route when selected;
+    unrelated presets require explicit opt-in through the selector.
     """
     import os
 
@@ -162,10 +201,11 @@ def selected_optional_providers(environ=None):
         raise ValueError("unknown optional inference provider in selection")
     if len(set(names)) != len(names):
         raise ValueError("duplicate optional inference provider in selection")
-    # A Mistral Studio credential is an explicit opt-in for the first-class
-    # Mistral presets/optional route; other optional providers still require
-    # their name in DOTFILES_OPTIONAL_INFERENCE_PROVIDERS.
-    if str(env.get("MISTRAL_API_KEY", "")).strip() and "mistral" not in names:
+    if (
+        preset in MISTRAL_PRESET_REQUIRED_MODELS
+        and str(env.get("MISTRAL_API_KEY", "")).strip()
+        and "mistral" not in names
+    ):
         names.append("mistral")
     result = {}
     for name in names:

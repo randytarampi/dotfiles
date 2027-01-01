@@ -222,3 +222,49 @@ def test_explicit_env_override_reaches_opencode_tier_consumer(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert "Would write tier configuration" in result.stdout + result.stderr
+
+
+def test_us_region_withholds_mistral_presets_and_recommendations():
+    env = {
+        "DOTFILES_MISTRAL_REGION": "us",
+        "MISTRAL_API_KEY": "synthetic",
+        "OLLAMA_API_KEY": "synthetic",
+    }
+    assert READINESS.is_preset_ready("mistral", env) is False
+    assert READINESS.is_preset_ready("ollama-mistral", env) is False
+    assert READINESS.get_tier_recommendation(env) == "pro"
+    assert READINESS.get_tier_recommendation(env) != "ollama-mistral"
+    global_env = {**env, "DOTFILES_MISTRAL_REGION": "global"}
+    assert READINESS.get_tier_recommendation(global_env) == "ollama-mistral"
+    assert READINESS.is_preset_ready("ollama-mistral", global_env) is True
+
+
+def test_us_region_presets_rejected_by_direct_consumers(tmp_path):
+    env = {
+        "HOME": str(tmp_path),
+        "OPENCODE_DIR": str(tmp_path),
+        "PI_CODING_AGENT_DIR": str(tmp_path / "pi"),
+        "PYTHONPATH": str(ROOT / "scripts/lib"),
+        "DOTFILES_MISTRAL_REGION": "us",
+        "MISTRAL_API_KEY": "synthetic",
+        "DOTFILES_USE_LITELLM_PROXY": "0",
+    }
+    for script, args in (
+        ("configure-opencode.py", ["--preset", "mistral", "--mode", "global"]),
+        (
+            "configure-pi.py",
+            ["--preset", "mistral", "--mode", "global"],
+        ),
+    ):
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / script), *args],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert result.returncode == 1, result.stderr
+        assert "global|eu" in result.stdout + result.stderr
+    assert not (tmp_path / "opencode.json").exists()
+    assert not (tmp_path / "pi" / "models.json").exists()

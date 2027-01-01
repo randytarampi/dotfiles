@@ -4,7 +4,11 @@
       "name": "Mistral Small (current alias)"
     },
     "mistral-large-4": {
-      "name": "Mistral Large 4"
+      "name": "Mistral Large 4",
+      "regions": [
+        "global",
+        "eu"
+      ]
     }
   }
 }

@@ -25,11 +25,12 @@ def test_optional_providers_absent_without_opt_in():
     assert selected_optional_providers({}) == {}
     for provider in OPTIONAL_INFERENCE_PROVIDERS:
         assert provider_models(provider)
-    # A Mistral credential selects the first-class Mistral route; other
-    # optional providers still require the explicit selector.
-    assert selected_optional_providers({"MISTRAL_API_KEY": "synthetic"}) == {
-        "mistral": "https://api.mistral.ai/v1"
-    }
+    # A generic preset does not implicitly expose Mistral; first-class Mistral
+    # presets include the route when selected.
+    assert selected_optional_providers({"MISTRAL_API_KEY": "synthetic"}) == {}
+    assert selected_optional_providers(
+        {"MISTRAL_API_KEY": "synthetic"}, preset="mistral"
+    ) == {"mistral": "https://api.mistral.ai/v1"}
 
 
 def test_optional_providers_ignore_missing_credentials_without_poisoning_others():
@@ -508,3 +509,52 @@ def test_mistral_region_invalid_fails_junie_provider_config(monkeypatch):
                 }
             }
         )
+
+
+def test_mistral_region_filters_models_and_rejects_us_presets():
+    from provider_endpoints import (
+        mistral_preset_region_error,
+        provider_models as models_for_region,
+    )
+
+    for region in ("global", "eu"):
+        assert "mistral-large-4" in models_for_region(
+            "mistral", {"DOTFILES_MISTRAL_REGION": region}
+        )
+        assert (
+            mistral_preset_region_error("mistral", {"DOTFILES_MISTRAL_REGION": region})
+            is None
+        )
+    us_env = {"DOTFILES_MISTRAL_REGION": "us"}
+    assert "mistral-large-4" not in models_for_region("mistral", us_env)
+    assert "mistral-small-latest" in models_for_region("mistral", us_env)
+    error = mistral_preset_region_error("mistral", us_env)
+    assert error and "mistral-large-4" in error and "global|eu" in error
+    assert mistral_preset_region_error("ollama-mistral", us_env)
+    assert selected_optional_providers(
+        {"MISTRAL_API_KEY": "synthetic", **us_env}, preset="mistral"
+    ) == {"mistral": "https://api.us.mistral.ai/v1"}
+
+
+def test_litellm_gateway_withholds_large_on_us_region(monkeypatch):
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: [])
+    base = {
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+        "DOTFILES_LITELLM_CATALOGUE_SCOPE": "full",
+        "MISTRAL_API_KEY": "synthetic",
+    }
+    global_aliases = {
+        row["model_name"]
+        for row in litellm_config.compute_model_list(
+            {**base, "DOTFILES_MISTRAL_REGION": "global"}
+        )
+    }
+    us_aliases = {
+        row["model_name"]
+        for row in litellm_config.compute_model_list(
+            {**base, "DOTFILES_MISTRAL_REGION": "us"}
+        )
+    }
+    assert "mistral/mistral-large-4" in global_aliases
+    assert "mistral/mistral-large-4" not in us_aliases
+    assert "mistral/mistral-small-latest" in us_aliases

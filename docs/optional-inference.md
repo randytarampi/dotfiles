@@ -13,7 +13,7 @@ Place the selected credentials in private environment configuration (never commi
 | Provider | Secret names | Model examples | Direct API |
 |---|---|---|---|
 | Groq | `GROQ_API_KEY` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | `https://api.groq.com/openai/v1` |
-| Mistral | `MISTRAL_API_KEY` | `mistral-small-latest`, `mistral-large-4` | `https://api.mistral.ai/v1` |
+| Mistral | `MISTRAL_API_KEY` | `mistral-small-latest`, `mistral-large-4` (global/EU; US withholds Large 4) | `https://api.mistral.ai/v1` |
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `@cf/meta/llama-3.1-8b-instruct-fp8` | `https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1` |
 | NVIDIA NIM | `NVIDIA_NIM_API_KEY` | `openai/gpt-oss-20b`, `deepseek-ai/deepseek-v4-flash` | `https://integrate.api.nvidia.com/v1` |
 
@@ -25,7 +25,7 @@ Set a comma-separated list of provider *names*:
 DOTFILES_OPTIONAL_INFERENCE_PROVIDERS='groq,mistral,cloudflare,nvidia-nim'
 ```
 
-Omitting the setting (the default) enables only Mistral when `MISTRAL_API_KEY` is present: the first-class `mistral`/`ollama-mistral` presets require that credential and automatically activate the Mistral optional route. The other optional providers require their name in this selector. An unrecognised name or duplicate is an error; a missing provider key omits only that provider. For example, select `groq` when Cloudflare and NVIDIA have not been set up. Never put real values in `.env.example`.
+Omitting the setting (the default) enables no optional provider on unrelated presets; first-class `mistral`/`ollama-mistral` presets include their Mistral route when `MISTRAL_API_KEY` is present. Other optional providers require their name in this selector, and explicit selection exposes only that route, preserving strict-free and manual-egress boundaries. An unrecognised name or duplicate is an error; a missing provider key omits only that provider. For example, select `groq` when Cloudflare and NVIDIA have not been set up. Never put real values in `.env.example`.
 
 ## Direct and LiteLLM modes
 

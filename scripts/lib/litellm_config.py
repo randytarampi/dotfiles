@@ -1835,7 +1835,7 @@ def compute_model_list(environ=None, previous_entries=None, *, anthropic_bridges
         for provider, base_url in selected_optional_providers(environ).items():
             wire_provider = "nvidia_nim" if provider == "nvidia-nim" else provider
             key_env = PROVIDER_ENDPOINTS[provider]["apiKeyEnv"]
-            for model_id in provider_models(provider):
+            for model_id in provider_models(provider, environ):
                 entries.append(
                     _entry(
                         f"{provider}/{model_id}",

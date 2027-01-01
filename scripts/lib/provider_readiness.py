@@ -20,6 +20,8 @@ import argparse
 import os
 from typing import Optional
 
+from provider_endpoints import mistral_preset_region_error
+
 
 class ReadinessState:
     CONFIGURED = "CONFIGURED"
@@ -127,6 +129,8 @@ def is_preset_ready(
     requirements = PRESET_REQUIREMENTS.get(preset)
     if requirements is None:
         return False  # Unknown/unqualified preset is never assumed ready.
+    if mistral_preset_region_error(preset, environ):
+        return False
     ready = set(get_ready_providers(environ))
     return requirements.issubset(ready)
 
@@ -147,12 +151,13 @@ def get_tier_recommendation(
     has_openai = "openai" in ready
     has_anthropic = "anthropic" in ready
     has_mistral = "mistral" in ready
+    mistral_ready = not mistral_preset_region_error("mistral", environ)
 
     if has_ollama and has_openai and has_anthropic:
         return "ollama-chatgpt-anthropic"
     if has_ollama and has_openai:
         return "ollama-chatgpt"
-    if has_ollama and has_mistral and not has_openai:
+    if has_ollama and has_mistral and not has_openai and mistral_ready:
         return "ollama-mistral"
     if has_ollama and has_anthropic:
         # No existing combined preset without OpenAI; never claim the
@@ -166,7 +171,7 @@ def get_tier_recommendation(
         return "chatgpt"
     if has_anthropic:
         return "anthropic"
-    if has_mistral:
+    if has_mistral and mistral_ready:
         return "mistral"
     if has_local_ollama or has_omlx:
         return "local"
