@@ -697,6 +697,7 @@ def apply_litellm_client_gate(config: dict) -> None:
         "anthropic",
         "cohere",
         "poolside",
+        "mistral",
     ):
         allowlist_path = configs_root / f"{allowlist_provider}-models.json"
         if not allowlist_path.is_file():
@@ -705,6 +706,13 @@ def apply_litellm_client_gate(config: dict) -> None:
             allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))["models"]
         except (OSError, json.JSONDecodeError):
             continue
+        if allowlist_provider == "mistral":
+            allowed = set(provider_models("mistral", os.environ))
+            allowlist = {
+                model_id: model
+                for model_id, model in allowlist.items()
+                if model_id in allowed
+            }
         for model_id, model in allowlist.items():
             # Google allowlist keys are bare while the gateway aliases strip
             # the native 'models/' prefix; OpenRouter allowlist keys use the

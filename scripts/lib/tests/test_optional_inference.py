@@ -1,11 +1,13 @@
 """Optional inference boundaries: account binding, strict-free scope and aliases."""
 
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
 import textwrap
+from unittest.mock import patch
 from pathlib import Path
 
 import pytest
@@ -558,3 +560,154 @@ def test_litellm_gateway_withholds_large_on_us_region(monkeypatch):
     assert "mistral/mistral-large-4" in global_aliases
     assert "mistral/mistral-large-4" not in us_aliases
     assert "mistral/mistral-small-latest" in us_aliases
+
+
+def _load_configure_opencode():
+    path = ROOT / "scripts" / "configure-opencode.py"
+    spec = importlib.util.spec_from_file_location("configure_opencode_opt", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(
+    "region,expected",
+    [
+        ("global", {"mistral/mistral-large-4", "mistral/mistral-small-latest"}),
+        ("eu", {"mistral/mistral-large-4", "mistral/mistral-small-latest"}),
+        ("us", {"mistral/mistral-small-latest"}),
+    ],
+)
+def test_mistral_gateway_producer_needs_full_scope_and_region_filters(
+    monkeypatch, region, expected
+):
+    monkeypatch.setattr(litellm_config, "active_engines", lambda: [])
+    base = {
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+        "DOTFILES_LITELLM_CATALOGUE_SCOPE": "full",
+        "MISTRAL_API_KEY": "synthetic",
+        "DOTFILES_MISTRAL_REGION": region,
+    }
+    aliases = {
+        row["model_name"]: row["litellm_params"]
+        for row in litellm_config.compute_model_list(base)
+    }
+    assert {name for name in aliases if name.startswith("mistral/")} == expected
+    expected_base = {
+        "global": "https://api.mistral.ai/v1",
+        "eu": "https://api.eu.mistral.ai/v1",
+        "us": "https://api.us.mistral.ai/v1",
+    }[region]
+    for name in expected:
+        assert aliases[name]["api_base"] == expected_base
+
+    no_selector = {
+        key: value
+        for key, value in base.items()
+        if key != "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS"
+    }
+    assert not any(
+        row["model_name"].startswith("mistral/")
+        for row in litellm_config.compute_model_list(no_selector)
+    )
+    free_scope = {**base, "DOTFILES_LITELLM_CATALOGUE_SCOPE": "free"}
+    assert not any(
+        row["model_name"].startswith("mistral/")
+        for row in litellm_config.compute_model_list(free_scope)
+    )
+
+
+@pytest.mark.parametrize(
+    "region,expected",
+    [
+        ("global", {"mistral/mistral-large-4", "mistral/mistral-small-latest"}),
+        ("us", {"mistral/mistral-small-latest"}),
+    ],
+)
+def test_gateway_consumer_seeds_mistral_inventory_and_blocks_direct_egress(
+    tmp_path, monkeypatch, region, expected
+):
+    configure_opencode = _load_configure_opencode()
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("synthetic")
+    env = {
+        "HOME": str(tmp_path),
+        "DOTFILES_USE_LITELLM_PROXY": "1",
+        "DOTFILES_RUN_LITELLM_SETUP": "1",
+        "DOTFILES_MISTRAL_REGION": region,
+        "MISTRAL_API_KEY": "synthetic",
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+    }
+    monkeypatch.setattr(configure_opencode, "get_models", lambda *a, **k: set(expected))
+    monkeypatch.setattr(
+        configure_opencode,
+        "resolve_alias",
+        lambda identity, *a, **k: {
+            "model": identity,
+            "base_url": "http://127.0.0.1:4000/v1",
+            "api_key": "synthetic",
+        },
+    )
+    config = {
+        "providers": {
+            "omlx": {"name": "oMLX", "models": {"local": {"name": "local"}}},
+            "mistral": {"models": {"mistral-large-4": {"name": "large"}}},
+            "groq": {"models": {"g": {"name": "g"}}},
+        }
+    }
+    with patch.dict(os.environ, env, clear=False):
+        configure_opencode.apply_litellm_client_gate(config)
+    gateway = config["providers"]["litellm"]["models"]
+    assert set(gateway) == expected
+    assert "mistral" not in config["providers"]
+    assert "groq" not in config["providers"]
+    assert "omlx" in config["providers"]
+
+
+def test_gateway_consumer_without_served_alias_fails_preset_selection(
+    tmp_path, monkeypatch
+):
+    configure_opencode = _load_configure_opencode()
+    key = tmp_path / ".local/share/litellm/clients/opencode.key"
+    key.parent.mkdir(parents=True)
+    key.write_text("synthetic")
+    monkeypatch.setattr(
+        configure_opencode, "get_models", lambda *a, **k: {"openai/gpt-x"}
+    )
+    monkeypatch.setattr(
+        configure_opencode,
+        "resolve_alias",
+        lambda identity, *a, **k: {
+            "model": identity,
+            "base_url": "http://127.0.0.1:4000/v1",
+            "api_key": "synthetic",
+        },
+    )
+    config = {"providers": {}}
+    env = {
+        "HOME": str(tmp_path),
+        "DOTFILES_USE_LITELLM_PROXY": "1",
+        "DOTFILES_RUN_LITELLM_SETUP": "1",
+        "MISTRAL_API_KEY": "synthetic",
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS": "mistral",
+    }
+    with patch.dict(os.environ, env, clear=False):
+        configure_opencode.apply_litellm_client_gate(config)
+        assert not any(
+            name.startswith("mistral/")
+            for name in config["providers"]["litellm"]["models"]
+        )
+        with pytest.raises(RuntimeError, match="no LiteLLM gateway alias"):
+            configure_opencode.apply_litellm_slim_gate(
+                {
+                    "preset": "mistral",
+                    "presets": {
+                        "mistral": {
+                            "orchestrator": {"model": "mistral/mistral-large-4"}
+                        }
+                    },
+                },
+                config,
+            )
