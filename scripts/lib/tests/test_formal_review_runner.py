@@ -440,6 +440,59 @@ def test_connected_runner_publishes_and_reads_back_exact_review(tmp_path):
     assert (receipt_dir / "opencode-intent.json").is_file()
 
 
+def test_connected_runner_accepts_verified_stacked_pr_base(tmp_path):
+    api = FakeAPI()
+    pull = api.get_pull("randytarampi/dotfiles", 601)
+
+    def stacked_pull(_repository, _pr):
+        return {
+            **pull,
+            "base": {
+                "ref": "stack-parent",
+                "sha": BASE,
+                "repo": {"full_name": "randytarampi/dotfiles"},
+            },
+        }
+
+    api.get_pull = stacked_pull
+    api.open_pulls = [
+        {
+            "number": 600,
+            "head": {
+                "ref": "stack-parent",
+                "repo": {"full_name": "randytarampi/dotfiles"},
+            },
+            "base": {
+                "ref": "main",
+                "repo": {"full_name": "randytarampi/dotfiles"},
+            },
+        }
+    ]
+    receipt, _ = run_lane(tmp_path, api)
+    assert receipt["publication_confirmed"] is True
+    assert api.rule_calls >= 2
+
+
+def test_connected_runner_rejects_unresolved_stacked_base(tmp_path):
+    api = FakeAPI()
+    pull = api.get_pull("randytarampi/dotfiles", 601)
+
+    def stacked_pull(_repository, _pr):
+        return {
+            **pull,
+            "base": {
+                "ref": "missing-parent",
+                "sha": BASE,
+                "repo": {"full_name": "randytarampi/dotfiles"},
+            },
+        }
+
+    api.get_pull = stacked_pull
+    with pytest.raises(runner.GitHubAPIError, match="PR base is not reviewable"):
+        run_lane(tmp_path, api)
+    assert api.posted == []
+
+
 def test_lost_post_is_reconciled_without_automatic_retry(tmp_path):
     api = FakeAPI(fail_after_post=True)
     receipt, _ = run_lane(tmp_path, api)
