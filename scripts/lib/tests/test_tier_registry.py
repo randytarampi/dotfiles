@@ -348,12 +348,17 @@ class TierRegistryTests(unittest.TestCase):
 
     def test_catalogue_audit_keeps_free_observer_images_off_contributor_models(self):
         data = registry()
-        self.assertEqual(
-            data["presets"]["pro"]["fixer"]["model"], "ollama-cloud/kimi-k2.7-code"
-        )
+        self.assertEqual(data["presets"]["pro"]["fixer"]["model"], "openai/gpt-6.2-sol")
         self.assertEqual(
             data["_tiers"]["pro"]["fallback"]["fixer"],
-            ["ollama-cloud/deepseek-v4.1-flash"],
+            ["ollama-cloud/kimi-k3.2-flash"],
+        )
+        self.assertEqual(
+            data["presets"]["ollama"]["fixer"]["model"], "ollama-cloud/kimi-k2.7-code"
+        )
+        self.assertEqual(
+            data["_tiers"]["ollama"]["fallback"]["fixer"],
+            ["ollama-cloud/kimi-k3.2-flash"],
         )
         self.assertEqual(data["_tiers"]["free"]["fallback"]["observer"], [])
         self.assertEqual(
@@ -582,10 +587,14 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_ollama_cloud_only_classification_covers_pro_and_ollama():
+def test_ollama_cloud_only_classification_covers_ollama_only():
     import tier_registry
 
-    for tier in ("pro", "ollama"):
-        assert tier_registry.is_ollama_cloud_only_preset(tier)
-    for tier in ("chatgpt", "ollama-chatgpt", "anthropic", "local"):
+    assert tier_registry.is_ollama_cloud_only_preset("ollama")
+    assert tier_registry.is_pro_mixed_preset("pro")
+    assert not tier_registry.is_ollama_cloud_only_preset("pro")
+    for tier in ("chatgpt", "ollama-chatgpt", "anthropic", "local", "mistral"):
         assert not tier_registry.is_ollama_cloud_only_preset(tier)
+    for tier in ("pro", "ollama"):
+        assert tier_registry.uses_ollama_cloud_voice(tier)
+        assert tier_registry.excludes_local_ollama(tier)

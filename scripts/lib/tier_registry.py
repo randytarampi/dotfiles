@@ -17,12 +17,33 @@ PROFILE_NAMES = frozenset({"quiet", "balanced", "loud"})
 # Presets whose effective consumer policy is Ollama Cloud only.  Keep this
 # classification centralized so generated OpenCode configs and voice wiring
 # cannot drift apart when a preset is renamed or added.
-OLLAMA_CLOUD_ONLY_PRESETS = frozenset({"pro", "ollama"})
+OLLAMA_CLOUD_ONLY_PRESETS = frozenset({"ollama"})
+PRO_MIXED_PRESETS = frozenset({"pro"})
+OLLAMA_CLOUD_VOICE_PRESETS = frozenset({"pro", "ollama"})
 
 
 def is_ollama_cloud_only_preset(tier: str) -> bool:
-    """Return True for presets that isolate OpenAI/Anthropic/local Ollama."""
+    """Return True for presets that isolate OpenAI/Anthropic/Mistral/local."""
     return tier in OLLAMA_CLOUD_ONLY_PRESETS
+
+
+def is_pro_mixed_preset(tier: str) -> bool:
+    """Return True for the Ollama Cloud + OpenAI + Mistral pro preset."""
+    return tier in PRO_MIXED_PRESETS
+
+
+def excludes_local_ollama(tier: str) -> bool:
+    """Return True when a cloud preset must not register the local daemon."""
+    return (
+        tier in OLLAMA_CLOUD_ONLY_PRESETS
+        or tier in PRO_MIXED_PRESETS
+        or tier == "chatgpt"
+    )
+
+
+def uses_ollama_cloud_voice(tier: str) -> bool:
+    """Return True for tiers whose voice cleanup uses the Ollama Cloud route."""
+    return tier in OLLAMA_CLOUD_VOICE_PRESETS
 
 
 def get_profile_name(registry: Dict, tier: str) -> Optional[str]:

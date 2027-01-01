@@ -112,6 +112,7 @@ def provider_models(provider, environ=None):
 MISTRAL_PRESET_REQUIRED_MODELS = {
     "mistral": ("mistral-large-4", "mistral-small-latest"),
     "ollama-mistral": ("mistral-large-4", "mistral-small-latest"),
+    "pro": ("mistral-large-4", "mistral-small-latest"),
 }
 
 

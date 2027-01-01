@@ -22,8 +22,8 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 
 | Tier | Providers | Best For |
 |------|-----------|----------|
-| **pro** | Ollama Cloud only (`glm-5.4` synthesizer) | Daily coding, budget mode |
-| **ollama** | Ollama Cloud only (same as `pro`) | Explicit Ollama-only preset |
+| **pro** | Ollama Cloud + OpenAI + Mistral Studio API | Flagship mixed-provider workflow (`max` without Anthropic) |
+| **ollama** | Ollama Cloud only | Explicit Ollama-only preset |
 | **mistral** | Mistral Studio API (`mistral-large-4` (`mistral-large-4-0` alias), `mistral-small-latest`) | Mistral-first workflow; requires `MISTRAL_API_KEY`; US rejects this preset until a region-specific map exists |
 | **ollama-mistral** | Ollama Cloud + Mistral Studio API | Ollama and Mistral workflow without OpenAI |
 | **ollama-chatgpt** | Ollama Cloud + OpenAI (`gpt-6.2-sol`, `gpt-6-luna`) | General development |
@@ -199,8 +199,8 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-mistral` | `orchestrator` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
 | `omo-slim-forty-dollars` | `council` | `openai/gpt-6.2-sol` | `max` | — |
 | `omo-slim-forty-dollars` | `designer` | `anthropic/claude-opus-5-6` | `high` | — |
-| `omo-slim-forty-dollars` | `explorer` | `openai/gpt-6-luna` | `low` | — |
-| `omo-slim-forty-dollars` | `fixer` | `openai/gpt-6.2-sol` | `high` | — |
+| `omo-slim-forty-dollars` | `explorer` | `openai/gpt-6-luna` | `xhigh` | — |
+| `omo-slim-forty-dollars` | `fixer` | `openai/gpt-6.2-sol` | `xhigh` | — |
 | `omo-slim-forty-dollars` | `librarian` | `openai/gpt-6-luna` | `low` | — |
 | `omo-slim-forty-dollars` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
 | `omo-slim-forty-dollars` | `oracle` | `openai/gpt-6.3-astra` | `max` | — |
@@ -222,7 +222,7 @@ The generated block below is the single exhaustive mapping of static registry as
 | `omo-slim-opencode-zen-free` | `oracle` | `opencode/big-pickle` | `max` | `0.4` |
 | `omo-slim-opencode-zen-free` | `orchestrator` | `opencode/mimo-v2.6-flash-free` | `high` | `0.4` |
 | `omo-slim-thirty-dollars` | `council` | `openai/gpt-6.2-sol` | `high` | — |
-| `omo-slim-thirty-dollars` | `designer` | `google/models/gemini-3.5-flash` | — | — |
+| `omo-slim-thirty-dollars` | `designer` | `github-copilot/gemini-3.5-flash` | — | — |
 | `omo-slim-thirty-dollars` | `explorer` | `openai/gpt-6-luna` | `low` | — |
 | `omo-slim-thirty-dollars` | `fixer` | `openai/gpt-6-luna` | `medium` | — |
 | `omo-slim-thirty-dollars` | `librarian` | `openai/gpt-6-luna` | `low` | — |
@@ -237,13 +237,13 @@ The generated block below is the single exhaustive mapping of static registry as
 | `poolside` | `observer` | `poolside/laguna-xs-2.1` | — | — |
 | `poolside` | `oracle` | `poolside/laguna-s-2.1` | — | — |
 | `poolside` | `orchestrator` | `poolside/laguna-s-2.1` | — | — |
-| `pro` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
-| `pro` | `designer` | `ollama-cloud/glm-5.4` | `medium` | — |
-| `pro` | `explorer` | `ollama-cloud/gemma4:31b` | `low` | — |
-| `pro` | `fixer` | `ollama-cloud/kimi-k2.7-code` | `high` | — |
-| `pro` | `librarian` | `ollama-cloud/gemma4:31b` | `low` | — |
-| `pro` | `observer` | `ollama-cloud/gemma4:31b` | `low` | — |
-| `pro` | `oracle` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
+| `pro` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
+| `pro` | `designer` | `mistral/mistral-large-4` | `high` | — |
+| `pro` | `explorer` | `mistral/mistral-large-4` | `medium` | — |
+| `pro` | `fixer` | `openai/gpt-6.2-sol` | `high` | — |
+| `pro` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` | `low` | — |
+| `pro` | `observer` | `mistral/mistral-small-latest` | `high` | — |
+| `pro` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
 | `pro` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` | `max` | — |
 
 ### Generated council seats
@@ -325,10 +325,10 @@ The generated block below is the single exhaustive mapping of static registry as
 | `poolside` | `poolside` | `alpha` | `poolside/laguna-xs-2.1` | — |
 | `poolside` | `poolside` | `beta` | `poolside/laguna-s-2.1` | — |
 | `poolside` | `poolside` | `council` | `poolside/laguna-s-2.1` | — |
-| `pro` | `pro` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
-| `pro` | `pro` | `beta` | `ollama-cloud/glm-5.4` | `high` |
-| `pro` | `pro` | `council` | `ollama-cloud/glm-5.4` | `high` |
-| `pro` | `pro` | `gamma` | `ollama-cloud/kimi-k3.1-pro` | — |
+| `pro` | `pro` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | `max` |
+| `pro` | `pro` | `beta` | `openai/gpt-6.2-sol` | `high` |
+| `pro` | `pro` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` |
+| `pro` | `pro` | `gamma` | `mistral/mistral-large-4` | `high` |
 
 ### Generated ordered fallbacks
 
@@ -373,7 +373,7 @@ The generated block below is the single exhaustive mapping of static registry as
 | `mistral` | `orchestrator` | `mistral/mistral-small-latest` |
 | `ollama` | `designer` | `ollama-cloud/deepseek-v4.1-flash` |
 | `ollama` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `ollama` | `fixer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama` | `fixer` | `ollama-cloud/kimi-k3.2-flash` |
 | `ollama` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` |
 | `ollama` | `observer` | `ollama-cloud/glm-5.4` |
 | `ollama` | `oracle` | `ollama-cloud/glm-5.4` |
@@ -429,8 +429,8 @@ The generated block below is the single exhaustive mapping of static registry as
 | `poolside` | `orchestrator` | `poolside/laguna-xs-2.1` |
 | `pro` | `designer` | `ollama-cloud/deepseek-v4.1-flash` |
 | `pro` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `pro` | `fixer` | `ollama-cloud/deepseek-v4.1-flash` |
-| `pro` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` |
+| `pro` | `fixer` | `ollama-cloud/kimi-k3.2-flash` |
+| `pro` | `librarian` | `mistral/mistral-small-latest` |
 | `pro` | `observer` | `ollama-cloud/glm-5.4` |
 | `pro` | `oracle` | `ollama-cloud/glm-5.4` |
 | `pro` | `orchestrator` | `ollama-cloud/glm-5.4` |
@@ -468,7 +468,7 @@ The M3 Max Ornith-35B 131072 run is verified by its linked artifact; M5 Pro Orni
 
 OpenAI service-lane aliases are opt-in through `DOTFILES_USE_OPENAI_SERVICE_LANES` (default `0`) and are published only on the genuine direct `OPENAI_API_KEY` route, never OAuth or ChatGPT routes. Lane pricing starts from curated `gpt-6.2-sol` rates: Flex is 0.5× and Fast is 2×, with cached-input rate fields preserved. Spend reports identify the tier actually served. There is no automatic Flex-to-standard fallback. For lane configuration and operational details, see [docs/litellm.md](litellm.md).
 
-Cloud presets (pro, ollama-chatgpt, ollama-chatgpt-anthropic) use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, and `kimi-k2.7-code` as active Ollama Cloud assignments. `nemotron-3-ultra` is no longer used by these tiers; remaining catalogue entries are legacy or catalogue-only. The `chatgpt` preset uses OpenAI models exclusively. The `chatgpt-anthropic` preset uses OpenAI and Anthropic models without Ollama Cloud. The `anthropic` preset uses only Anthropic models. The `local` preset uses reasoning + code-gen + lightweight + vision for a balanced 3-party council. The `local-solo` preset uses a single omnicapable model (completion+thinking+tools+vision) for all roles, with council diversity from variants rather than different models. Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. The provider-named rename also migrates `plus` → `chatgpt`, `plus-anthropic` → `chatgpt-anthropic`, `pro-plus` → `ollama-chatgpt` and `pro-plus-anthropic` → `ollama-chatgpt-anthropic` through `make migrate`; an unmigrated retired selector fails early with a migration hint instead of silently aliasing at runtime.
+Cloud presets use `deepseek-v4.1-flash`, `gemma4:31b`, `glm-5.4`, `kimi-k3.1-pro`, `kimi-k3.2-flash`, and `kimi-k2.7-code` as Ollama Cloud assignments. `pro` mixes Ollama Cloud, OpenAI and Mistral Studio; `ollama` stays Ollama Cloud-only; `ollama-chatgpt` and `ollama-chatgpt-anthropic` remain OpenAI/Anthropic mixes. `kimi-k3.2-flash` is the new fast Flash tier: it is the Junie `ollama-cloud-kimi` faster model and the Ollama Cloud fallback for the `pro`/`ollama` fixers, while `kimi-k2.7-code` retains the coding-focused primary fixer role and `kimi-k3.1-pro` stays the 3T-class oracle/council choice pending live coding benchmarks. `nemotron-3-ultra` is no longer used by these tiers; remaining catalogue entries are legacy or catalogue-only. The `chatgpt` preset uses OpenAI models exclusively. The `chatgpt-anthropic` preset uses OpenAI and Anthropic models without Ollama Cloud. The `anthropic` preset uses only Anthropic models. The `local` preset uses reasoning + code-gen + lightweight + vision for a balanced 3-party council. The `local-solo` preset uses a single omnicapable model (completion+thinking+tools+vision) for all roles, with council diversity from variants rather than different models. Legacy local-pro, local-mini and local-nano names are **rejected at runtime** as of the [#380](https://github.com/randytarampi/dotfiles/issues/380) removal. Global persisted selectors migrate one-way to `local` through the shared migration mapping (`make migrate-preview`, then an explicitly authorized `make migrate`). For project selectors (`DOTFILES_PROJECT_PRESET`, `DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET`), preview and back up the applicable `.opencode/.env` or `.opencode/.env.local` and explicitly replace the retired literal with `local`; update exported selectors or CLI arguments likewise. The project entry point rejects these three retired values before configuration writes. The provider-named rename also migrates `plus` → `chatgpt`, `plus-anthropic` → `chatgpt-anthropic`, `pro-plus` → `ollama-chatgpt` and `pro-plus-anthropic` → `ollama-chatgpt-anthropic` through `make migrate`; an unmigrated retired selector fails early with a migration hint instead of silently aliasing at runtime.
 
 Every preset defines an explicit observer. `image_routing: "auto"` routes image attachments to the observer: the hook strips images from the main conversation and saves them to disk, so orchestrators never receive image bytes and accumulated-image payloads stay out of the main conversation (mitigating [anomalyco/opencode#43119](https://github.com/anomalyco/opencode/issues/43119)). Observers may be Ollama Cloud models.
 
@@ -516,9 +516,7 @@ Current static roles, seats, temperatures and the empty fallback chain are in th
 
 ### Pro Tier (`pro`)
 
-Ollama Cloud budget preset using the approved Anthropic-to-Ollama Cloud cost-tier alignment. The registry and generated reference define current specialist assignments, council seats and fallback chains; a source selection is not evidence of installed-client capability or superior task outcomes.
-
-Kimi K3.1 Pro is current in the registry while K3 remains catalogued for manual rollback. Ollama advertises 1M context, text/image input and tools, but installed OpenCode inference and gateway twins still require authenticated checks. Published pricing and capability claims are not spend or acceptance evidence.
+Mixed Ollama Cloud + OpenAI + Mistral Studio preset: the former `max` arrangement without Anthropic. Orchestration and council/support use Ollama Cloud, oracle/fixer use OpenAI, and explorer/designer/observer use Mistral vision models; council seats span Ollama Cloud, OpenAI and Mistral. It requires `OLLAMA_API_KEY`, `OPENAI_API_KEY`, and a Mistral Studio route available in the selected `DOTFILES_MISTRAL_REGION` (US withholds `mistral-large-4`, so `pro` is rejected on US until a region-specific map exists). The registry and generated reference define current assignments, council seats and fallbacks; a source selection is not installed-client capability evidence. Kimi K3.1 Pro remains the Ollama Cloud council model; Kimi K3.2 Flash is the fast fallback in the fixer chain while K3 remains catalogued for manual rollback.
 
 ### Pro-Plus Tier (`ollama-chatgpt`)
 
@@ -604,21 +602,22 @@ Additional classification rules (applied after name heuristics):
 
 **Runtime warnings**: `configure-opencode-tier.py` warns when council councillors resolve to the same model (limited diversity), and reports total distinct models available across categories. These warnings are generated from the shared tier registry via `scripts/lib/tier_registry.py`.
 
-Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, ollama-chatgpt, ollama-chatgpt-anthropic, plus, chatgpt-anthropic, anthropic, omo-slim-openai, omo-slim-thirty-dollars, omo-slim-forty-dollars, omo-slim-opencode-zen-free, cohere, poolside, free, local-quiet, local, local-loud, local-solo)
+Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, ollama, mistral, ollama-mistral, ollama-chatgpt, ollama-chatgpt-anthropic, chatgpt-anthropic, anthropic, omo-slim-openai, omo-slim-thirty-dollars, omo-slim-forty-dollars, omo-slim-opencode-zen-free, cohere, poolside, free, local-quiet, local, local-loud, local-solo)
 
 Local Ollama and, when enabled, oMLX models form the multi-provider local pool; oMLX wins engine-equivalent collisions by normalized identity, comparing the served alias **and** its canonical checkpoint id so an aliased oMLX model replaces the Ollama copy. oMLX metadata supplies context from `max_model_len`, and unknown model types fail closed rather than entering chat roles. Provider-prefixed assignments use `ollama/<model>` or `omlx/<model>`.
 
-Default preset: conservatively auto-detected by `scripts/lib/tier_detect.sh` using the shared `scripts/lib/provider_readiness.py` selector and healthy, opted-in local engines. An explicit `DOTFILES_OPENCODE_TIER` overrides detection. Only explicit environment credentials count as configured direct-provider signals; a CLI executable on `PATH`, an OAuth cache filename or a key-format heuristic is not authentication, entitlement or model-acceptance evidence. Unknown or newly proposed candidate presets are not assumed ready. Mistral is a first-class optional-preset family (`mistral` / `ollama-mistral`) selected only when `MISTRAL_API_KEY` is configured; unrelated presets do not gain a Mistral provider or route implicitly. In gateway proxy mode the shared LiteLLM catalogue still requires explicit `DOTFILES_OPTIONAL_INFERENCE_PROVIDERS=mistral` and `DOTFILES_LITELLM_CATALOGUE_SCOPE=full`; the default free scope is never silently widened. US region withholds `mistral-large-4`, so `mistral`/`ollama-mistral` readiness is false on US until a region-specific model map exists; global and EU are supported. See [optional-inference.md](optional-inference.md). The order below is authoritative:
+Default preset: conservatively auto-detected by `scripts/lib/tier_detect.sh` using the shared `scripts/lib/provider_readiness.py` selector and healthy, opted-in local engines. An explicit `DOTFILES_OPENCODE_TIER` overrides detection. Only explicit environment credentials count as configured direct-provider signals; a CLI executable on `PATH`, an OAuth cache filename or a key-format heuristic is not authentication, entitlement or model-acceptance evidence. Unknown or newly proposed candidate presets are not assumed ready. Mistral is a first-class preset family (`mistral`, `ollama-mistral`, and `pro`) selected only when `MISTRAL_API_KEY` is configured for the required Studio route (or an explicit gateway opt-in); unrelated presets do not gain a Mistral provider or route implicitly. In gateway proxy mode the shared LiteLLM catalogue still requires explicit `DOTFILES_OPTIONAL_INFERENCE_PROVIDERS=mistral` and `DOTFILES_LITELLM_CATALOGUE_SCOPE=full`; the default free scope is never silently widened. US region withholds `mistral-large-4`, so `mistral`/`ollama-mistral`/`pro` readiness is false on US until a region-specific model map exists; global and EU are supported. See [optional-inference.md](optional-inference.md). The order below is authoritative:
 
 | Available signals (first matching rule wins) | Selected preset |
 |---|---|
 | Ollama Cloud + OpenAI + Anthropic | `ollama-chatgpt-anthropic` |
-| Ollama Cloud + OpenAI | `ollama-chatgpt` |
+| Ollama Cloud + OpenAI + Mistral, without Anthropic | `pro` |
+| Ollama Cloud + OpenAI, without Mistral or Anthropic | `ollama-chatgpt` |
 | Ollama Cloud + Mistral, without OpenAI | `ollama-mistral` |
 | Ollama Cloud + Anthropic, without OpenAI or Mistral | `anthropic` |
-| Ollama Cloud alone | `pro` |
+| Ollama Cloud alone or Mistral unavailable in region | `ollama` |
 | OpenAI + Anthropic, without Ollama Cloud | `chatgpt-anthropic` |
-| OpenAI alone | `chatgpt` |
+| OpenAI alone or OpenAI + Mistral, without Ollama Cloud | `chatgpt` |
 | Anthropic alone | `anthropic` |
 | Mistral alone | `mistral` |
 | Eligible Ollama or gated oMLX local engine | `local` |
@@ -802,7 +801,7 @@ Variants control reasoning effort per agent role. They are set in `oh-my-opencod
 **Model-specific notes:**
 
 - `claude-fable-5-2` uses adaptive thinking (`xhigh`); avoid non-default sampling and forced tool choice, and check installed client requests and the migration acceptance above.
-- `kimi-k3.1-pro` defaults to `max`; `kimi-k2.7-code` has mandatory thinking that cannot be disabled; `kimi-k2.6` is a retained legacy fallback.
+- `kimi-k3.1-pro` defaults to `max`; `kimi-k3.2-flash` is the fast multimodal Flash-tier secondary; `kimi-k2.7-code` has mandatory thinking that cannot be disabled; `kimi-k2.6` is a retained legacy fallback.
 - `glm-5.4` forces thinking; council synthesis and the GLM councillor use `high` to reduce deliberation spend, with `max` available for targeted escalation.
 - `gpt-6.2-sol` tool and function calls require the Responses API; on Chat Completions use `reasoning_effort=none`.
 - Retired or legacy models remain only where the catalogues or registry explicitly retain them; see [model-updates.md](model-updates.md).

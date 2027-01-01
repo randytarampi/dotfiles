@@ -29,7 +29,9 @@ def test_paid_cloud_orchestration_promotes_deepseek_without_changing_specialists
         nested_council = slim["_tiers"][tier]["council"]["presets"][tier]
         assert council["alpha"]["model"] == candidate
         assert nested_council["alpha"]["model"] == candidate
-    assert slim["presets"]["pro"]["designer"]["model"] == "ollama-cloud/glm-5.4"
+    assert slim["presets"]["pro"]["designer"]["model"] == "mistral/mistral-large-4"
+    assert slim["presets"]["pro"]["oracle"]["model"] == "openai/gpt-6.2-sol"
+    assert slim["presets"]["ollama"]["designer"]["model"] == "ollama-cloud/glm-5.4"
     assert slim["presets"]["ollama-chatgpt"]["designer"]["model"] == "openai/gpt-6-luna"
     assert slim["_tiers"]["pro"]["fallback"]["orchestrator"] == ["ollama-cloud/glm-5.4"]
     assert slim["_tiers"]["ollama-chatgpt"]["fallback"]["orchestrator"] == [
@@ -52,6 +54,12 @@ def test_terra_and_upstream_translations():
     assert forty["orchestrator"]["model"] == "anthropic/claude-opus-5-6"
     assert forty["oracle"]["model"] == "openai/gpt-6.3-astra"
     assert forty["fixer"]["model"] == "openai/gpt-6.2-sol"
+    assert forty["explorer"]["variant"] == "xhigh"
+    assert forty["fixer"]["variant"] == "xhigh"
+    assert (
+        p["omo-slim-thirty-dollars"]["designer"]["model"]
+        == "github-copilot/gemini-3.5-flash"
+    )
     assert set(p) == set(slim["_tiers"])
     for name in p:
         nested = slim["_tiers"][name]["council"]["presets"][name]
@@ -64,10 +72,15 @@ def test_junie_candidates_and_allowlists():
     assert groups["ollama-cloud-mimo"]["primaryModel"] == "mimo-v2.6-pro"
     assert groups["ollama-cloud-mimo"]["fasterModel"] == "mimo-v2.6-flash"
     assert groups["ollama-cloud-kimi"]["primaryModel"] == "kimi-k3.1-pro"
-    assert groups["ollama-cloud-kimi"]["fasterModel"] == "kimi-k2.7-code"
+    assert groups["ollama-cloud-kimi"]["fasterModel"] == "kimi-k3.2-flash"
     for provider, models in {
         "openai": ("gpt-6.1-terra",),
-        "ollama-cloud": ("mimo-v2.6-pro", "mimo-v2.6-flash", "kimi-k3.1-pro"),
+        "ollama-cloud": (
+            "mimo-v2.6-pro",
+            "mimo-v2.6-flash",
+            "kimi-k3.1-pro",
+            "kimi-k3.2-flash",
+        ),
         "opencode": (
             "glm-5.3-flash-free",
             "deepseek-v4.1-flash-free",
@@ -94,17 +107,30 @@ def test_free_candidates_remain_fail_closed():
 def test_kimi_pro_replaces_only_paid_kimi_seats():
     slim = load("configs/opencode/oh-my-opencode-slim.json")
     pro_model = "ollama-cloud/kimi-k3.1-pro"
-    assert slim["presets"]["pro"]["oracle"]["model"] == pro_model
-    assert slim["council"]["presets"]["pro"]["gamma"]["model"] == pro_model
+    assert slim["presets"]["pro"]["oracle"]["model"] == "openai/gpt-6.2-sol"
+    assert slim["presets"]["pro"]["council"]["model"] == pro_model
+    assert slim["presets"]["ollama"]["oracle"]["model"] == pro_model
     assert (
-        slim["_tiers"]["pro"]["council"]["presets"]["pro"]["gamma"]["model"]
+        slim["_tiers"]["pro"]["council"]["presets"]["pro"]["council"]["model"]
+        == pro_model
+    )
+    assert (
+        slim["_tiers"]["ollama"]["council"]["presets"]["ollama"]["gamma"]["model"]
         == pro_model
     )
     assert "kimi-k3" in load("configs/opencode/ollama-cloud-models.json")["models"]
+    assert (
+        "kimi-k3.2-flash" in load("configs/opencode/ollama-cloud-models.json")["models"]
+    )
+    assert slim["_tiers"]["ollama"]["fallback"]["fixer"] == [
+        "ollama-cloud/kimi-k3.2-flash"
+    ]
     # Paid Ollama Cloud models must never enter the strict-free configurations.
     for name in ("free", "omo-slim-opencode-zen-free"):
         assert "kimi-k3.1-pro" not in json.dumps(slim["presets"][name])
         assert "kimi-k3.1-pro" not in json.dumps(slim["_tiers"][name])
+        assert "kimi-k3.2-flash" not in json.dumps(slim["presets"][name])
+        assert "kimi-k3.2-flash" not in json.dumps(slim["_tiers"][name])
 
 
 def test_gpt62_one_for_one_registry_migration_and_pricing():
@@ -196,7 +222,7 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
     for old in ("ollama-cloud/glm-5.3", "ollama-cloud/glm-5.3-flash"):
         assert old not in active
     assert "ollama-cloud/glm-5.4" in active
-    for tier in ("pro", "ollama-chatgpt", "ollama-chatgpt-anthropic"):
+    for tier in ("ollama-chatgpt", "ollama-chatgpt-anthropic"):
         assert registry["presets"][tier]["council"]["model"] == ("ollama-cloud/glm-5.4")
         assert registry["presets"][tier]["council"]["variant"] == "high"
         assert (
@@ -207,10 +233,15 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
             registry["_tiers"][tier]["council"]["presets"][tier]["council"]["variant"]
             == "high"
         )
-    assert registry["presets"]["pro"]["designer"]["model"] == "ollama-cloud/glm-5.4"
-    assert registry["presets"]["pro"]["designer"]["variant"] == "medium"
+    assert registry["presets"]["pro"]["designer"]["model"] == "mistral/mistral-large-4"
+    assert registry["presets"]["pro"]["designer"]["variant"] == "high"
+    assert (
+        registry["presets"]["pro"]["council"]["model"] == "ollama-cloud/kimi-k3.1-pro"
+    )
+    assert registry["presets"]["ollama"]["designer"]["model"] == "ollama-cloud/glm-5.4"
+    assert registry["presets"]["ollama"]["designer"]["variant"] == "medium"
     assert registry["council"]["presets"]["pro"]["beta"] == {
-        "model": "ollama-cloud/glm-5.4",
+        "model": "openai/gpt-6.2-sol",
         "variant": "high",
     }
     assert (
@@ -222,7 +253,7 @@ def test_paid_glm_refresh_is_complete_but_legacy_models_remain_selectable():
         {
             "presets": {
                 tier: registry["presets"][tier]["council"]
-                for tier in ("pro", "ollama-chatgpt", "ollama-chatgpt-anthropic")
+                for tier in ("ollama-chatgpt", "ollama-chatgpt-anthropic")
             }
         }
     )
