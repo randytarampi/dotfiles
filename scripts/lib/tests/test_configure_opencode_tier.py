@@ -1262,3 +1262,41 @@ def test_tier_switch_refuses_preview_refs_missing_from_direct_provider_inventory
         with pytest.raises(RuntimeError, match="policy-gated model"):
             configure_tier.orchestrate_tier_switch("max", False, [])
     assert json.loads(target.read_text(encoding="utf-8"))["preset"] == "ollama-chatgpt"
+
+
+def test_tier_switch_with_flag_and_non_mistral_active_preset_ignores_dormant_preview_refs(
+    tmp_path, monkeypatch
+):
+    source = json.loads(
+        (REPO_ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    target = tmp_path / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(source), encoding="utf-8")
+    (tmp_path / "opencode.json").write_text(
+        json.dumps(
+            {"providers": {"ollama-cloud": {"models": {"deepseek-v4.1-flash": {}}}}}
+        ),
+        encoding="utf-8",
+    )
+    with (
+        patch.dict(
+            os.environ,
+            {
+                "OPENCODE_DIR": str(tmp_path),
+                "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS": "1",
+            },
+        ),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=source
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        configure_tier.orchestrate_tier_switch("ollama", False, [])
+    written = json.loads(target.read_text(encoding="utf-8"))
+    assert written["preset"] == "ollama"
+    assert (
+        written["presets"]["ollama"]["oracle"]["model"] == "ollama-cloud/kimi-k3.1-pro"
+    )

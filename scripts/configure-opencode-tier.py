@@ -849,7 +849,15 @@ def orchestrate_tier_switch(
 
     if not dry_run and not use_litellm_proxy:
         policy_refs = set()
-        _collect_policy_refs(target_config, policy_refs)
+        active_section = {
+            "preset": target_config.get("presets", {}).get(tier, {}),
+            "council": target_config.get("council", {})
+            .get("presets", {})
+            .get(tier, {}),
+        }
+        if isinstance(target_config.get("fallback"), dict):
+            active_section["fallback"] = target_config["fallback"]
+        _collect_policy_refs(active_section, policy_refs)
         if policy_refs:
             consumer_path = os.path.join(config_dir, "opencode.json")
             try:
