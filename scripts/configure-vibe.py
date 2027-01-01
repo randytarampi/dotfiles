@@ -18,7 +18,6 @@ import importlib.util
 import json
 import os
 import re
-import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -34,7 +33,6 @@ if LIB_DIR not in sys.path:
 
 import logger  # noqa: E402
 from cli_helpers import add_common_args  # noqa: E402
-from file_utils import backup_file  # noqa: E402
 
 HOME = Path.home()
 VIBE_HOME = Path(os.environ.get("VIBE_HOME", HOME / ".vibe"))
@@ -88,6 +86,22 @@ For details, see docs/vibe.md in the dotfiles repository.
 
 class ConfigError(Exception):
     """A fail-closed configuration or ownership error."""
+
+
+class RecoveryError(Exception):
+    """The operation failed and rollback could not fully restore prior state."""
+
+
+START_BYTES = AGENTS_MARKER_START.encode("utf-8")
+END_BYTES = AGENTS_MARKER_END.encode("utf-8")
+
+
+def _agents_block_bytes(newline: bytes) -> bytes:
+    return AGENTS_BLOCK.encode("utf-8").replace(b"\n", newline)
+
+
+def _newline_for(data: bytes) -> bytes:
+    return b"\r\n" if b"\r\n" in data else b"\n"
 
 
 def sha256_file(path: Path) -> str:
@@ -189,18 +203,53 @@ def load_manifest() -> dict[str, dict[str, str]]:
     return validate_manifest(data)
 
 
-def _atomic_write(path: Path, content: str, mode: int) -> None:
+def _atomic_write(path: Path, content: str | bytes, mode: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    data = content.encode("utf-8") if isinstance(content, str) else content
     fd, temp_path = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
         os.fchmod(fd, mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(content)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
         os.replace(temp_path, path)
         os.chmod(path, mode)
     finally:
         if os.path.exists(temp_path):
             os.unlink(temp_path)
+
+
+def _safe_backup_destination(path: Path) -> Path:
+    destination = Path(str(path) + ".bak")
+    _assert_safe_path(destination, root=VIBE_HOME)
+    if destination.exists() or destination.is_symlink():
+        if _is_reparse(destination) or not destination.is_file():
+            raise ConfigError(
+                f"Refusing unsafe backup destination (symlink/non-file): {destination}"
+            )
+    return destination
+
+
+def _safe_backup(path: Path) -> Path:
+    """Atomically copy path to a validated non-reparse .bak destination."""
+    import shutil
+
+    destination = _safe_backup_destination(path)
+    if _is_reparse(path) or not path.is_file():
+        raise ConfigError(f"Refusing backup of unsafe source: {path}")
+    mode = path.stat().st_mode & 0o777
+    fd, temp_path = tempfile.mkstemp(
+        dir=destination.parent, prefix=f".{destination.name}."
+    )
+    try:
+        os.fchmod(fd, mode)
+        with open(path, "rb") as source, os.fdopen(fd, "wb") as handle:
+            shutil.copyfileobj(source, handle)
+        os.replace(temp_path, destination)
+        os.chmod(destination, mode)
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+    return destination
 
 
 def save_manifest(manifest: dict[str, dict[str, str]]) -> None:
@@ -418,65 +467,78 @@ def _fragment_content(filename: str, spec: dict) -> str:
     return content
 
 
-def _agents_new_text() -> tuple[bool, str]:
-    """Return (needs_change, text) after validating and updating AGENTS.md."""
+def _agents_new_text() -> tuple[bool, bytes]:
+    """Return (needs_change, bytes) after byte-preserving AGENTS.md surgery."""
     if not AGENTS_MD.exists() and not AGENTS_MD.is_symlink():
-        return True, AGENTS_BLOCK
+        return True, _agents_block_bytes(b"\n")
     _assert_safe_path(AGENTS_MD, root=VIBE_HOME)
     if not AGENTS_MD.is_file():
         raise ConfigError(f"AGENTS.md is not a regular file: {AGENTS_MD}")
     try:
-        text = AGENTS_MD.read_text(encoding="utf-8")
+        data = AGENTS_MD.read_bytes()
     except OSError as error:
         raise ConfigError(f"Could not read {AGENTS_MD}: {error}") from error
-    start_count = text.count(AGENTS_MARKER_START)
-    end_count = text.count(AGENTS_MARKER_END)
+    start_count = data.count(START_BYTES)
+    end_count = data.count(END_BYTES)
     if start_count == 0 and end_count == 0:
-        if not text:
-            new_text = AGENTS_BLOCK
-        elif text.endswith("\n"):
-            new_text = text + AGENTS_BLOCK
+        newline = _newline_for(data)
+        block = _agents_block_bytes(newline)
+        if not data:
+            new_data = block
+        elif data.endswith(b"\n"):
+            new_data = data + block
         else:
-            new_text = text + "\n" + AGENTS_BLOCK
-        return new_text != text, new_text
+            new_data = data + newline + block
+        return new_data != data, new_data
     if start_count != 1 or end_count != 1:
         raise ConfigError(
             "AGENTS.md has malformed or duplicate managed markers; refusing to edit"
         )
-    start = text.find(AGENTS_MARKER_START)
-    end = text.find(AGENTS_MARKER_END)
+    start = data.find(START_BYTES)
+    end = data.find(END_BYTES)
     if end < start:
         raise ConfigError("AGENTS.md managed markers are out of order")
-    end += len(AGENTS_MARKER_END)
-    remainder = text[end:]
-    if remainder.startswith("\n"):
+    end += len(END_BYTES)
+    existing_block = data[start:end]
+    newline = (
+        _newline_for(existing_block)
+        if b"\r\n" in existing_block
+        else _newline_for(data)
+    )
+    block = _agents_block_bytes(newline)
+    remainder = data[end:]
+    if remainder.startswith(b"\r\n"):
+        remainder = remainder[2:]
+    elif remainder.startswith(b"\n"):
         remainder = remainder[1:]
-    new_text = text[:start] + AGENTS_BLOCK + remainder
-    return new_text != text, new_text
+    new_data = data[:start] + block + remainder
+    return new_data != data, new_data
 
 
-def _strip_agents_text() -> tuple[bool, str | None]:
+def _strip_agents_text() -> tuple[bool, bytes | None]:
     if not AGENTS_MD.exists() and not AGENTS_MD.is_symlink():
         return False, None
     _assert_safe_path(AGENTS_MD, root=VIBE_HOME)
     if not AGENTS_MD.is_file():
         raise ConfigError(f"AGENTS.md is not a regular file: {AGENTS_MD}")
-    text = AGENTS_MD.read_text(encoding="utf-8")
-    start_count = text.count(AGENTS_MARKER_START)
-    end_count = text.count(AGENTS_MARKER_END)
+    data = AGENTS_MD.read_bytes()
+    start_count = data.count(START_BYTES)
+    end_count = data.count(END_BYTES)
     if start_count == 0 and end_count == 0:
         return False, None
     if start_count != 1 or end_count != 1:
         raise ConfigError("AGENTS.md has malformed or duplicate managed markers")
-    start = text.find(AGENTS_MARKER_START)
-    end = text.find(AGENTS_MARKER_END)
+    start = data.find(START_BYTES)
+    end = data.find(END_BYTES)
     if end < start:
         raise ConfigError("AGENTS.md managed markers are out of order")
-    end += len(AGENTS_MARKER_END)
-    remainder = text[end:]
-    if remainder.startswith("\n"):
+    end += len(END_BYTES)
+    remainder = data[end:]
+    if remainder.startswith(b"\r\n"):
+        remainder = remainder[2:]
+    elif remainder.startswith(b"\n"):
         remainder = remainder[1:]
-    return True, text[:start] + remainder
+    return True, data[:start] + remainder
 
 
 def _plan_install(force: bool) -> tuple[list[dict], dict[str, str], bool, str | None]:
@@ -564,6 +626,24 @@ def _plan_install(force: bool) -> tuple[list[dict], dict[str, str], bool, str | 
     return operations, new_manifest, agents_changed, None
 
 
+def _restore_snapshot(path: Path, previous: tuple[bytes, int] | None) -> None:
+    if previous is None:
+        if path.exists() or path.is_symlink():
+            path.unlink()
+        return
+    data, mode = previous
+    fd, temp_path = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.restore.")
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.replace(temp_path, path)
+        os.chmod(path, mode)
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
 def _apply_operations(
     operations: list[dict], manifest: dict[str, dict[str, str]]
 ) -> None:
@@ -580,40 +660,39 @@ def _apply_operations(
         if manifest_path.exists()
         else None
     )
-    backups_done: list[Path] = []
+    backup_targets = [
+        operation["path"]
+        for operation in operations
+        if operation["backup"] and not operation.get("no_backup")
+    ]
+    # Preflight and create every required backup before any mutation.
+    for path in backup_targets:
+        _safe_backup_destination(path)
+    try:
+        backups = [_safe_backup(path) for path in backup_targets]
+    except Exception as error:
+        raise ConfigError(f"Refusing mutation: backup failed: {error}") from error
     replaced: list[Path] = []
     try:
         for operation in operations:
-            if operation["backup"] and not operation.get("no_backup"):
-                backup_file(str(operation["path"]))
-                backups_done.append(operation["path"])
-        for operation in operations:
-            _atomic_write(operation["path"], operation["content"], operation["mode"])
             replaced.append(operation["path"])
-        save_manifest(manifest)
+            _atomic_write(operation["path"], operation["content"], operation["mode"])
         replaced.append(manifest_path)
-    except Exception:
+        save_manifest(manifest)
+    except Exception as error:
+        recovery_errors = []
         for path in reversed(replaced):
-            previous = snapshots.get(path)
             try:
-                if previous is None:
-                    if path.exists():
-                        path.unlink()
-                else:
-                    data, mode = previous
-                    fd, temp_path = tempfile.mkstemp(
-                        dir=path.parent, prefix=f".{path.name}.restore."
-                    )
-                    os.fchmod(fd, mode)
-                    with os.fdopen(fd, "wb") as handle:
-                        handle.write(data)
-                    os.replace(temp_path, path)
-                    os.chmod(path, mode)
+                _restore_snapshot(path, snapshots.get(path))
             except Exception as restore_error:
-                logger.error(f"Recovery failed for {path}: {restore_error}")
+                recovery_errors.append(f"{path}: {restore_error}")
+        if recovery_errors:
+            raise RecoveryError(
+                f"{error}; rollback incomplete: " + "; ".join(recovery_errors)
+            ) from error
         raise
-    if backups_done:
-        logger.info(f"Backed up {len(backups_done)} file(s) before replacement")
+    if backups:
+        logger.info(f"Backed up {len(backups)} file(s) before replacement")
 
 
 def _audit() -> int:
@@ -731,6 +810,9 @@ def main(argv=None) -> int:
         CONFIG_D_DIR.mkdir(parents=True, exist_ok=True)
         os.chmod(CONFIG_D_DIR, 0o700)
         _apply_operations(operations, manifest)
+    except RecoveryError as error:
+        logger.error(f"Vibe configuration failed and rollback was incomplete: {error}")
+        return 1
     except Exception as error:
         logger.error(f"Vibe configuration failed; previous state restored: {error}")
         return 1
@@ -776,43 +858,88 @@ def _retire(dry_run: bool, force: bool, no_backup: bool = False) -> int:
     if manifest is None:
         logger.warning("No manifest found — nothing to retire")
         return 0
+    manifest_path = _manifest_path()
+    agents_operation = None
+    if agents_changed:
+        mode = AGENTS_MD.stat().st_mode & 0o777 if AGENTS_MD.exists() else 0o600
+        agents_operation = {
+            "path": AGENTS_MD,
+            "content": agents_text,
+            "backup": AGENTS_MD.exists() and not no_backup,
+            "mode": mode,
+        }
     if dry_run:
         for removal in removals:
             logger.info(f"[dry-run] Would remove: {removal['path']}")
-        if agents_changed:
+        if agents_operation:
             logger.info(f"[dry-run] Would update: {AGENTS_MD}")
-        logger.info(f"[dry-run] Would remove manifest: {_manifest_path()}")
+        logger.info(f"[dry-run] Would remove manifest: {manifest_path}")
         return 0
-    operations = []
-    if agents_changed:
-        mode = AGENTS_MD.stat().st_mode & 0o777 if AGENTS_MD.exists() else 0o600
-        operations.append(
-            {
-                "path": AGENTS_MD,
-                "content": agents_text,
-                "backup": AGENTS_MD.exists() and not no_backup,
-                "mode": mode,
-            }
+    backup_targets = [removal["path"] for removal in removals if removal["backup"]]
+    if agents_operation and agents_operation["backup"]:
+        backup_targets.append(agents_operation["path"])
+    # Preflight every backup destination before any mutation.
+    try:
+        for path in backup_targets:
+            _safe_backup_destination(path)
+        backups = [_safe_backup(path) for path in backup_targets]
+    except Exception as error:
+        logger.error(f"Refusing retirement: backup failed: {error}")
+        return 1
+    fragment_snapshots = {
+        removal["path"]: (
+            removal["path"].read_bytes(),
+            removal["path"].stat().st_mode & 0o777,
         )
+        for removal in removals
+    }
+    agents_snapshot = (
+        (AGENTS_MD.read_bytes(), AGENTS_MD.stat().st_mode & 0o777)
+        if AGENTS_MD.exists()
+        else None
+    )
+    manifest_snapshot = (
+        (manifest_path.read_bytes(), manifest_path.stat().st_mode & 0o777)
+        if manifest_path.exists()
+        else None
+    )
+    changed_paths: list[Path] = []
     try:
         for removal in removals:
-            if removal["backup"]:
-                backup_file(str(removal["path"]))
-        for removal in removals:
+            changed_paths.append(removal["path"])
             removal["path"].unlink()
-        if operations:
-            for operation in operations:
-                if operation["backup"]:
-                    backup_file(str(operation["path"]))
-                _atomic_write(
-                    operation["path"], operation["content"], operation["mode"]
-                )
-        manifest_path = _manifest_path()
+        if agents_operation:
+            changed_paths.append(agents_operation["path"])
+            _atomic_write(
+                agents_operation["path"],
+                agents_operation["content"],
+                agents_operation["mode"],
+            )
         if manifest_path.exists():
+            changed_paths.append(manifest_path)
             manifest_path.unlink()
     except Exception as error:
-        logger.error(f"Retirement failed; manifest preserved: {error}")
+        recovery_errors = []
+        for path in reversed(changed_paths):
+            try:
+                if path in fragment_snapshots:
+                    _restore_snapshot(path, fragment_snapshots[path])
+                elif path == AGENTS_MD:
+                    _restore_snapshot(path, agents_snapshot)
+                elif path == manifest_path:
+                    _restore_snapshot(path, manifest_snapshot)
+            except Exception as restore_error:
+                recovery_errors.append(f"{path}: {restore_error}")
+        if recovery_errors:
+            logger.error(
+                f"Retirement failed and rollback was incomplete: {error}; "
+                + "; ".join(recovery_errors)
+            )
+        else:
+            logger.error(f"Retirement failed; previous state restored: {error}")
         return 1
+    if backups:
+        logger.info(f"Backed up {len(backups)} file(s) before retirement")
     logger.info(f"Retired {len(removals)} managed fragment(s); manifest removed.")
     return 0
 
