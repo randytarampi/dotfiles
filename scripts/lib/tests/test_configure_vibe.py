@@ -28,11 +28,6 @@ def vibe_home(tmp_path, monkeypatch):
     monkeypatch.setattr(configure_vibe, "VIBE_HOME", home)
     monkeypatch.setattr(configure_vibe, "CONFIG_D_DIR", home / "config.d")
     monkeypatch.setattr(configure_vibe, "AGENTS_MD", home / "AGENTS.md")
-    monkeypatch.setattr(
-        configure_vibe,
-        "backup_file",
-        lambda path: Path(str(path) + ".bak").write_bytes(Path(path).read_bytes()),
-    )
     return home
 
 
@@ -313,3 +308,134 @@ def test_mcp_projection_reports_missing_and_unsupported_entries(
 def test_project_mode_reports_unsupported_without_writes(vibe_home):
     assert _install(vibe_home, "--mode", "project") == 2
     _assert_clean_failure(vibe_home)
+
+
+def test_force_backup_symlink_cannot_write_through_user_config(vibe_home, tmp_path):
+    assert _install(vibe_home) == 0
+    fragment = vibe_home / "config.d" / "10-dotfiles-core.toml"
+    fragment.write_text("drift")
+    synthetic = tmp_path / "synthetic-user-config.toml"
+    synthetic.write_text("user-owned\n")
+    Path(str(fragment) + ".bak").symlink_to(synthetic)
+    assert _install(vibe_home, "--force") == 1
+    assert synthetic.read_text() == "user-owned\n"
+    assert fragment.read_text() == "drift"
+
+
+def test_agents_backup_symlink_cannot_write_through_user_config(vibe_home, tmp_path):
+    assert _install(vibe_home) == 0
+    agents = vibe_home / "AGENTS.md"
+    agents.write_text("changed by user\n")
+    synthetic = tmp_path / "synthetic-agents-config.md"
+    synthetic.write_text("user-owned\n")
+    Path(str(agents) + ".bak").symlink_to(synthetic)
+    assert _install(vibe_home, "--force") == 1
+    assert synthetic.read_text() == "user-owned\n"
+    assert agents.read_text() == "changed by user\n"
+
+
+def test_backup_failure_aborts_before_mutation(vibe_home, monkeypatch):
+    assert _install(vibe_home) == 0
+    fragment = vibe_home / "config.d" / "10-dotfiles-core.toml"
+    fragment.write_text("drift")
+    manifest_before = (vibe_home / ".dotfiles-manifest.json").read_bytes()
+    monkeypatch.setattr(
+        configure_vibe,
+        "_safe_backup",
+        lambda path: (_ for _ in ()).throw(OSError("backup denied")),
+    )
+    assert _install(vibe_home, "--force") == 1
+    assert fragment.read_text() == "drift"
+    assert (vibe_home / ".dotfiles-manifest.json").read_bytes() == manifest_before
+
+
+def test_retirement_failure_on_second_unlink_restores_everything(
+    vibe_home, monkeypatch
+):
+    assert _install(vibe_home) == 0
+    fragments = {
+        path.name: path.read_bytes() for path in (vibe_home / "config.d").iterdir()
+    }
+    agents_before = (vibe_home / "AGENTS.md").read_bytes()
+    manifest_before = (vibe_home / ".dotfiles-manifest.json").read_bytes()
+    original_unlink = Path.unlink
+    state = {"calls": 0}
+
+    def flaky_unlink(self, *args, **kwargs):
+        if (vibe_home / "config.d") in self.parents:
+            state["calls"] += 1
+            if state["calls"] == 2:
+                raise PermissionError("second unlink denied")
+        return original_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", flaky_unlink)
+    assert _install(vibe_home, "--retire") == 1
+    assert {
+        path.name: path.read_bytes() for path in (vibe_home / "config.d").iterdir()
+    } == fragments
+    assert (vibe_home / "AGENTS.md").read_bytes() == agents_before
+    assert (vibe_home / ".dotfiles-manifest.json").read_bytes() == manifest_before
+
+
+def test_retirement_manifest_unlink_failure_restores_fragments_and_agents(
+    vibe_home, monkeypatch
+):
+    assert _install(vibe_home) == 0
+    fragments = {
+        path.name: path.read_bytes() for path in (vibe_home / "config.d").iterdir()
+    }
+    agents_before = (vibe_home / "AGENTS.md").read_bytes()
+    manifest_before = (vibe_home / ".dotfiles-manifest.json").read_bytes()
+    original_unlink = Path.unlink
+
+    def flaky_unlink(self, *args, **kwargs):
+        if self.name == ".dotfiles-manifest.json":
+            raise PermissionError("manifest unlink denied")
+        return original_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", flaky_unlink)
+    assert _install(vibe_home, "--retire") == 1
+    assert {
+        path.name: path.read_bytes() for path in (vibe_home / "config.d").iterdir()
+    } == fragments
+    assert (vibe_home / "AGENTS.md").read_bytes() == agents_before
+    assert (vibe_home / ".dotfiles-manifest.json").read_bytes() == manifest_before
+
+
+def test_crlf_prefix_preserved_across_install_check_idempotence_and_retire(vibe_home):
+    vibe_home.mkdir(parents=True)
+    original = b"# User notes\r\n\r\nKeep these bytes.\r\n"
+    (vibe_home / "AGENTS.md").write_bytes(original)
+    assert _install(vibe_home) == 0
+    installed = (vibe_home / "AGENTS.md").read_bytes()
+    assert installed.startswith(original)
+    assert b"\r\n" in installed[len(original) :]
+    assert _install(vibe_home) == 0
+    assert (vibe_home / "AGENTS.md").read_bytes() == installed
+    assert _install(vibe_home, "--check") == 0
+    assert _install(vibe_home, "--retire") == 0
+    assert (vibe_home / "AGENTS.md").read_bytes() == original
+
+
+def test_chmod_failure_rolls_back_fragment_and_manifest(vibe_home, monkeypatch):
+    assert _install(vibe_home) == 0
+    fragment = vibe_home / "config.d" / "10-dotfiles-core.toml"
+    fragment.write_text("drift")
+    manifest_path = vibe_home / ".dotfiles-manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["10-dotfiles-core.toml"]["sha256"] = configure_vibe.sha256_text("drift")
+    manifest_path.write_text(json.dumps(manifest))
+    manifest_before = manifest_path.read_bytes()
+    original_chmod = configure_vibe.os.chmod
+    state = {"failed": False}
+
+    def flaky_chmod(path, mode):
+        if str(path) == str(fragment) and not state["failed"]:
+            state["failed"] = True
+            raise PermissionError("chmod denied")
+        return original_chmod(path, mode)
+
+    monkeypatch.setattr(configure_vibe.os, "chmod", flaky_chmod)
+    assert _install(vibe_home, "--force") == 1
+    assert fragment.read_text() == "drift"
+    assert manifest_path.read_bytes() == manifest_before
