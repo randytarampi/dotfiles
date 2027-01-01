@@ -83,6 +83,9 @@ check 'omlx selection 1' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SET
 check 'omlx selection true' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=true
 check 'omlx selection 0' local DOTFILES_USE_LOCAL_OLLAMA=0 DOTFILES_RUN_OMLX_SETUP=1 DOTFILES_USE_LOCAL_OMLX=0
 check 'cloud beats local' chatgpt OPENAI_API_KEY=x DOTFILES_USE_LOCAL_OLLAMA=1
+check 'cloud all keys US region falls back' ollama-chatgpt OPENAI_API_KEY=x OLLAMA_API_KEY=x MISTRAL_API_KEY=x DOTFILES_MISTRAL_REGION=us
+check 'ollama+mistral US region falls back' ollama OLLAMA_API_KEY=x MISTRAL_API_KEY=x DOTFILES_MISTRAL_REGION=us
+check 'invalid Mistral region does not select Mistral' local MISTRAL_API_KEY=x DOTFILES_MISTRAL_REGION=invalid
 check 'contradictory cloud signals' ollama-chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
 
 # Pin the branch distinction that would regress if these two rules swapped.
