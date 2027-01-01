@@ -28,7 +28,7 @@ The script does not edit `$VIBE_HOME/config.toml` or user-owned project `.vibe/c
 - `--dry-run` previews writes or removals without writing.
 - `--check` is a read-only audit and exits non-zero on missing, drifted, unowned or malformed state; it rejects `--retire` and `--force`.
 - `--retire` removes only unmodified manifest-owned fragments and the managed AGENTS block; a drifted fragment blocks the whole retirement unless `--force` is given.
-- `--force` permits replacing/retiring drifted or unowned targets after a backup (unless `--no-backup`).
+- `--force` permits replacing a drifted or unowned fragment during installation and retiring a drifted manifest-owned fragment; it never targets unowned paths during retirement. Required backups are preflighted to symlink-safe destinations, created atomically before mutation, and abort on failure unless `--no-backup` is explicit. Rollback restores replaced/removed files and the manifest, and AGENTS marker surgery preserves unowned bytes including CRLF line endings.
 - `--mode project` is explicitly unsupported: Vibe project configuration is the user-owned `.vibe/config.toml`, so this generator only manages global `config.d` fragments and reports project selection as unsupported. Project MCP templates from the registry are withheld from the global fragment.
 - MCP templates with unsupported runtime constructs (missing templates, multiple or stdio environment references Vibe does not interpolate, unsupported protocols) are reported and disabled in the generated fragment rather than silently dropped. HTTP headers using `${VAR}` are emitted as Vibe's static `api_key_env` auth instead of plaintext or dropped.
 
