@@ -1259,6 +1259,36 @@ def route_dynamic_free_registry(registry, audit, preset, config):
     return result
 
 
+def resolve_selected_council_default(slim_data, selected_preset):
+    """Align the active tier's authored council default before validation.
+
+    The shipped registry keeps a top-level council default for legacy
+    consumers; a tier switch must validate the selected tier's authored
+    council choice rather than an unrelated dormant default.
+    """
+    if not isinstance(slim_data, dict) or not selected_preset:
+        return
+    tiers = slim_data.get("_tiers")
+    council = slim_data.get("council")
+    if not isinstance(tiers, dict) or not isinstance(council, dict):
+        return
+    tier = tiers.get(selected_preset)
+    if not isinstance(tier, dict):
+        return
+    tier_council = tier.get("council")
+    if not isinstance(tier_council, dict):
+        return
+    authored = tier_council.get("default_preset")
+    if not isinstance(authored, str) or not authored:
+        return
+    council_presets = council.get("presets")
+    tier_presets = tier_council.get("presets")
+    if (isinstance(council_presets, dict) and authored in council_presets) or (
+        isinstance(tier_presets, dict) and authored in tier_presets
+    ):
+        council["default_preset"] = authored
+
+
 def prepare_config_candidates(
     config,
     slim_data,
@@ -1268,6 +1298,7 @@ def prepare_config_candidates(
     selected_preset=None,
 ):
     """Validate both generated payloads before the caller installs either."""
+    resolve_selected_council_default(slim_data, selected_preset)
     if not preserve_dynamic:
         slim_data = without_disabled_presets(slim_data)
     normalize_marketplace_activation(slim_data)
