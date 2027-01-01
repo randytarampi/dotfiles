@@ -6,8 +6,7 @@ ownership manifest for safe upgrades and retirement. Never mutates user-owned
 ~/.vibe/config.toml or unrelated user content.
 
 Usage:
-    configure-vibe.py [--dry-run] [--check] [--retire] [--force]
-                      [--mode global|project] [--project-dir PATH]
+    configure-vibe.py [options]
 """
 
 from __future__ import annotations
