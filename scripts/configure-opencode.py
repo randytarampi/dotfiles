@@ -60,6 +60,7 @@ from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
 )
 from tier_registry import (  # noqa: E402
     excludes_local_ollama,
+    is_max_mixed_preset,
     is_ollama_cloud_only_preset,
     is_pro_mixed_preset,
 )
@@ -91,10 +92,13 @@ from models_dev import (  # noqa: E402 -- local import follows bootstrap.
 )
 from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
     add_common_args,
+    add_data_policy_args,
     add_skip_arg,
     add_model_override_args,
     add_min_reasoning_embedding_arg,
+    enable_data_policy_cli,
     forward_common_args,
+    forward_data_policy_args,
     forward_model_override_args,
     forward_min_reasoning_embedding_arg,
     parse_skip,
@@ -109,6 +113,7 @@ from unavailable_presets import (  # noqa: E402
     without_disabled_presets,
 )
 from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap.
+    apply_policy_preset_balance,
     mistral_preset_region_error,
     POOLSIDE_ROUTED_CONTEXT,
     POOLSIDE_ROUTED_MODEL_ID,
@@ -1737,12 +1742,14 @@ def _register_ollama_cloud_routes(
 
 def isolate_mistral_preset_providers(config, preset, local_engine_providers):
     """Keep declared provider sets explicit after all route registration."""
-    if preset not in {"mistral", "ollama-mistral", "pro", "ollama"}:
+    if preset not in {"mistral", "ollama-mistral", "pro", "max", "ollama"}:
         return config
     if preset == "mistral":
         allowed = {"mistral"}
     elif preset == "pro":
         allowed = {"mistral", "ollama-cloud", "openai"}
+    elif preset == "max":
+        allowed = {"mistral", "ollama-cloud", "openai", "anthropic"}
     elif preset == "ollama":
         allowed = {"ollama-cloud"}
     else:
@@ -1762,6 +1769,7 @@ def main():
     )
     add_common_args(parser, no_backup=True)
     add_model_override_args(parser)
+    add_data_policy_args(parser)
     add_min_reasoning_embedding_arg(parser)
     available_tiers = [
         name
@@ -1776,6 +1784,7 @@ def main():
     parser.add_argument("--mode", default="global", choices=["global", "project"])
     add_skip_arg(parser, ["mcps", "acp-agents", "tier", "voice", "dcp", "marketplace"])
     args = parser.parse_args()
+    enable_data_policy_cli(args)
     # One-way migration gate: native v2 configuration is only written for
     # a compatible host. A v1 (or unprobeable) host keeps its last honest
     # v1-shaped config; nothing is written this run.
@@ -2199,6 +2208,7 @@ def main():
             "chatgpt-anthropic",
             "omo-slim-forty-dollars",
             "anthropic",
+            "max",
         ]
         or is_meridian_configured()
     )
@@ -2629,6 +2639,9 @@ def main():
             elif is_pro_mixed_preset(args.preset):
                 config["providers"].pop("anthropic", None)
                 config["disabled_providers"].extend(["anthropic", "ollama"])
+            elif is_max_mixed_preset(args.preset):
+                config["providers"].pop("ollama", None)
+                config["disabled_providers"].extend(["ollama"])
             elif args.preset == "chatgpt":
                 config["providers"].pop("anthropic", None)
                 config["disabled_providers"].extend(
@@ -2773,6 +2786,7 @@ def main():
             slim_data.setdefault("council", {})["default_preset"] = args.preset
         else:
             slim_data = without_disabled_presets(slim_data)
+        slim_data = apply_policy_preset_balance(slim_data, os.environ)
         previous_slim_path = os.path.join(config_dir_path, "oh-my-opencode-slim.json")
         previous_slim = None
         if os.path.isfile(previous_slim_path):
@@ -2853,6 +2867,7 @@ def main():
                     tier=args.preset, no_local_fallbacks=not with_local_ollama
                 )
                 + forward_model_override_args(args)
+                + forward_data_policy_args(args)
                 + forward_min_reasoning_embedding_arg(args)
             )
             tier_args = (

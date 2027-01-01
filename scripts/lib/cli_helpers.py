@@ -1,6 +1,7 @@
 """Shared argparse helpers for the dotfiles command-line contract."""
 
 import argparse
+import os
 
 import logger
 from preset_migration import retired_preset_message
@@ -149,3 +150,28 @@ def forward_local_fallback_args(args):
 def forward_model_override_args(args):
     """Forward model overrides using their canonical option names."""
     return forward_local_fallback_args(args)
+
+
+DATA_POLICY_ENV = "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS"
+
+
+def add_data_policy_args(parser):
+    """Add the provider-agnostic nonstandard data-policy opt-in flag."""
+    parser.add_argument(
+        "--allow-nonstandard-data-policy-models",
+        action="store_true",
+        help="Include models whose allowlist declares a nonstandard data policy (default: excluded)",
+    )
+    return parser
+
+
+def enable_data_policy_cli(args):
+    """Translate the CLI opt-in into the shared environment contract."""
+    if getattr(args, "allow_nonstandard_data_policy_models", False):
+        os.environ[DATA_POLICY_ENV] = "1"
+
+
+def forward_data_policy_args(args):
+    if getattr(args, "allow_nonstandard_data_policy_models", False):
+        return ["--allow-nonstandard-data-policy-models"]
+    return []

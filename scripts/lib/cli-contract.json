@@ -568,7 +568,8 @@
         "--role-model",
         "--local-fallback-role",
         "--category-model",
-        "--local-fallback-placeholder"
+        "--local-fallback-placeholder",
+        "--allow-nonstandard-data-policy-models"
       ],
       "positional_operand": null,
       "child_scripts": [
@@ -696,7 +697,8 @@
         "--local-fallback-placeholder",
         "--min-reasoning-embedding",
         "--model-evidence",
-        "--paired-writer"
+        "--paired-writer",
+        "--allow-nonstandard-data-policy-models"
       ],
       "positional_operand": null,
       "child_scripts": []
@@ -767,7 +769,8 @@
         "--category-model",
         "--local-fallback-placeholder",
         "--min-reasoning-embedding",
-        "--skip"
+        "--skip",
+        "--allow-nonstandard-data-policy-models"
       ],
       "positional_operand": null,
       "child_scripts": [
@@ -806,7 +809,8 @@
         "--local-fallback-placeholder",
         "--role-model",
         "--local-fallback-role",
-        "--min-reasoning-embedding"
+        "--min-reasoning-embedding",
+        "--allow-nonstandard-data-policy-models"
       ],
       "positional_operand": null,
       "child_scripts": [
@@ -1195,7 +1199,8 @@
         "--role-model",
         "--min-reasoning-embedding",
         "--ollama-base-url",
-        "--profiles-only"
+        "--profiles-only",
+        "--allow-nonstandard-data-policy-models"
       ],
       "positional_operand": null,
       "child_scripts": []
@@ -1363,7 +1368,8 @@
         "--dry-run",
         "--require-ready",
         "--config-only",
-        "--port"
+        "--port",
+        "--allow-nonstandard-data-policy-models"
       ],
       "positional_operand": null,
       "child_scripts": []

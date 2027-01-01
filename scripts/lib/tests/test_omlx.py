@@ -3951,7 +3951,7 @@ def test_standalone_tier_switch_wraps_selections_and_direct_mode_is_canonical(
     # selection count guards against partial deletion while the active-tier
     # assertions verify the intended producer-to-consumer model identities.
     # Every selectable preset now keeps its council definition too.
-    assert len(routed) == 167
+    assert len(routed) == 179
     assert unwrapped == []
     assert "pro" in output["presets"]
     assert "pro" in output["council"]["presets"]

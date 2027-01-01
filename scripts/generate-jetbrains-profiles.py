@@ -42,8 +42,10 @@ from ai_models import (  # noqa: E402 -- scripts/lib bootstrap.
     resolve_model,
 )  # noqa: E402 -- scripts/lib bootstrap.
 from cli_helpers import (  # noqa: E402 -- scripts/lib bootstrap.
+    add_data_policy_args,
     add_model_override_args,
     add_min_reasoning_embedding_arg,
+    enable_data_policy_cli,
 )  # noqa: E402 -- scripts/lib bootstrap.
 from constants import (  # noqa: E402 -- scripts/lib bootstrap.
     MERIDIAN_DEFAULT_HOST,
@@ -854,8 +856,10 @@ def main():
         "--dry-run", action="store_true", help="Preview without writing files"
     )
     add_model_override_args(parser)
+    add_data_policy_args(parser)
     add_min_reasoning_embedding_arg(parser)
     args = parser.parse_args()
+    enable_data_policy_cli(args)
     # Load ~/.env so standalone runs see gate/endpoint vars (OMLX_* etc.);
     # inside make deploy / configure-jetbrains-ai.py the parent already
     # carries them.

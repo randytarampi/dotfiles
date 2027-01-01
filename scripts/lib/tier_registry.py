@@ -19,7 +19,8 @@ PROFILE_NAMES = frozenset({"quiet", "balanced", "loud"})
 # cannot drift apart when a preset is renamed or added.
 OLLAMA_CLOUD_ONLY_PRESETS = frozenset({"ollama"})
 PRO_MIXED_PRESETS = frozenset({"pro"})
-OLLAMA_CLOUD_VOICE_PRESETS = frozenset({"pro", "ollama"})
+MAX_MIXED_PRESETS = frozenset({"max"})
+OLLAMA_CLOUD_VOICE_PRESETS = frozenset({"pro", "max", "ollama"})
 
 
 def is_ollama_cloud_only_preset(tier: str) -> bool:
@@ -32,11 +33,17 @@ def is_pro_mixed_preset(tier: str) -> bool:
     return tier in PRO_MIXED_PRESETS
 
 
+def is_max_mixed_preset(tier: str) -> bool:
+    """Return True for the four-provider max preset."""
+    return tier in MAX_MIXED_PRESETS
+
+
 def excludes_local_ollama(tier: str) -> bool:
     """Return True when a cloud preset must not register the local daemon."""
     return (
         tier in OLLAMA_CLOUD_ONLY_PRESETS
         or tier in PRO_MIXED_PRESETS
+        or tier in MAX_MIXED_PRESETS
         or tier == "chatgpt"
     )
 

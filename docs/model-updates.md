@@ -2,6 +2,12 @@
 
 > Update playbook and concise change history for coordinated model, provider and tier changes.
 
+## 2027-01-01 — Max preset, nonstandard-policy preview models, and pro mix
+
+- **Change:** Added the explicit opt-in `max` preset/tier (Ollama Cloud + Mistral Studio + OpenAI + Anthropic) from the recorded former `max` arrangement, using canonical `mistral-large-4`; kept `pro` as the Ollama Cloud + OpenAI + Mistral mix, and `ollama` Ollama-only. Added `mistral-5-0-flash` and `mistral-5-0-nano` allowlist metadata (`data_policy: nonstandard`, `regions: global/eu`, `replaces`, `variant_map`) and a provider-agnostic opt-in (`--allow-nonstandard-data-policy-models` / `DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS=1`). When enabled and available, the generic rebalancer swaps standard Mistral models for the preview equivalents in `pro`/`max` roles, councils and fallbacks; default excludes them entirely.
+- **Evidence:** SOURCE VERIFIED for repository configuration/tests; Studio `/v1/models` snapshot and bounded probes recorded in `.slim/deepwork/mistral-studio-qualification-2027-01-01/` (global/EU 71 models, US 23; both preview IDs global/EU only; large-4 and small-latest chat/tools/vision probes passed; preview catalog metadata shows 1M context and efforts low/high/max). Preview runtime inference, policy/legal acceptance, cost, tool/image acceptance on installed clients remain owner-host/UNKNOWN.
+- **Limits / compatibility:** Enabling the flag explicitly accepts nonstandard data-retention/processing terms for the preview models; do not enable it implicitly. `max` is never auto-selected and requires explicit opt-in; US withholds Large 4 and previews, so Mistral-dependent presets reject US. Roll back by removing the flag or allowlist entries and regenerating; standard models remain unchanged.
+
 ## Sources and scope
 
 Current assignments, variants, council seats and ordered fallbacks are defined in `configs/opencode/oh-my-opencode-slim.json` and reproduced by the generated reference in [tiers.md](tiers.md#generated-role-assignments). Provider allowlists own exact wire IDs; [junie.md](junie.md), [litellm.md](litellm.md), [opencode.md](opencode.md), [pi.md](pi.md) and [voice.md](voice.md) own their consumer projections. Upstream preset references are compared against `docs/presets/` in `alvinunreal/oh-my-opencode-slim`; this repository retains its own observer, librarian, three-seat council, credential and fallback contracts. This page owns the update procedure and the dated provenance trail, not a live assignment table.

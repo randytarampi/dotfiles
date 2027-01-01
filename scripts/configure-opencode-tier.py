@@ -35,12 +35,17 @@ from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
 )
 from cli_helpers import (  # noqa: E402 -- local import follows bootstrap.
     add_common_args,
+    add_data_policy_args,
     add_model_override_args,
+    enable_data_policy_cli,
     preset_choice_type,
 )
 from constants import get_litellm_proxy_mode  # noqa: E402
 import tier_registry  # noqa: E402 -- local import follows bootstrap.
-from provider_endpoints import mistral_preset_region_error  # noqa: E402
+from provider_endpoints import (  # noqa: E402
+    apply_policy_preset_balance,
+    mistral_preset_region_error,
+)
 from unavailable_presets import (  # noqa: E402 -- scripts/lib bootstrap above.
     DISABLED_PRESETS,
     reject_disabled_preset,
@@ -380,6 +385,7 @@ def orchestrate_tier_switch(
             if dynamic_source_registry is not None
             else without_disabled_presets(registry)
         )
+        registry = apply_policy_preset_balance(registry, os.environ)
     except Exception as e:
         logger.critical(f"Failed to load tiers source {tiers_source}: {e}")
         sys.exit(1)
@@ -847,6 +853,7 @@ def main():
         if name not in DISABLED_PRESETS or name in DYNAMIC_FREE_PRESETS
     ]
     add_model_override_args(parser, preset_choices=available_tiers)
+    add_data_policy_args(parser)
     parser.add_argument(
         "--min-reasoning-embedding",
         type=int,
@@ -874,6 +881,7 @@ def main():
         help=argparse.SUPPRESS,
     )
     args = parser.parse_args()
+    enable_data_policy_cli(args)
     load_env()
     evidence_mode = args.model_evidence or "off"
     if os.environ.get("DOTFILES_USE_MODEL_EVIDENCE_RANKING") == "1":

@@ -21,7 +21,11 @@ if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
 
 import logger  # noqa: E402 (sys.path must be set up first)
-from cli_helpers import add_common_args  # noqa: E402
+from cli_helpers import (  # noqa: E402
+    add_common_args,
+    add_data_policy_args,
+    enable_data_policy_cli,
+)
 from env import load_env  # noqa: E402
 from litellm_config import (  # noqa: E402
     APP_KEYS,
@@ -1048,6 +1052,7 @@ def main(argv=None):
         description="Configure the loopback LiteLLM gateway.", allow_abbrev=False
     )
     add_common_args(parser)
+    add_data_policy_args(parser)
     parser.add_argument(
         "--require-ready",
         action="store_true",
@@ -1065,6 +1070,7 @@ def main(argv=None):
         help="LiteLLM port for --require-ready (default: LITELLM_PORT or 4000)",
     )
     args = parser.parse_args(argv)
+    enable_data_policy_cli(args)
     if args.config_only and args.require_ready:
         parser.error("--config-only cannot be combined with --require-ready")
     if args.port is not None and not args.require_ready:

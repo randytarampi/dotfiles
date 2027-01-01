@@ -13,7 +13,7 @@ Place the selected credentials in private environment configuration (never commi
 | Provider | Secret names | Model examples | Direct API |
 |---|---|---|---|
 | Groq | `GROQ_API_KEY` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b` | `https://api.groq.com/openai/v1` |
-| Mistral | `MISTRAL_API_KEY` | `mistral-small-latest`, `mistral-large-4` (global/EU; US withholds Large 4) | `https://api.mistral.ai/v1` |
+| Mistral | `MISTRAL_API_KEY` | `mistral-small-latest`, `mistral-large-4` (global/EU; US withholds Large 4); previews `mistral-5-0-flash`, `mistral-5-0-nano` are opt-in nonstandard-policy models | `https://api.mistral.ai/v1` |
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `@cf/meta/llama-3.1-8b-instruct-fp8` | `https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1` |
 | NVIDIA NIM | `NVIDIA_NIM_API_KEY` | `openai/gpt-oss-20b`, `deepseek-ai/deepseek-v4-flash` | `https://integrate.api.nvidia.com/v1` |
 
@@ -26,6 +26,12 @@ DOTFILES_OPTIONAL_INFERENCE_PROVIDERS='groq,mistral,cloudflare,nvidia-nim'
 ```
 
 Omitting the setting (the default) enables no optional provider on unrelated presets; first-class `mistral`/`ollama-mistral`/`pro` presets include their Mistral direct route when `MISTRAL_API_KEY` is present. Other optional providers require their name in this selector, and explicit selection exposes only that route, preserving strict-free and manual-egress boundaries. Gateway proxy generation consumes the shared LiteLLM catalogue without a preset argument, so it requires explicit `DOTFILES_OPTIONAL_INFERENCE_PROVIDERS=mistral` (plus `MISTRAL_API_KEY`) together with `DOTFILES_LITELLM_CATALOGUE_SCOPE=full`; the default `free` scope does not silently expose Mistral or widen its egress. An unrecognised name or duplicate is an error; a missing provider key omits only that provider. For example, select `groq` when Cloudflare and NVIDIA have not been set up. Never put real values in `.env.example`. Mistral region note: Large 4 (`mistral-large-4` / alias `mistral-large-4-0`) is available on global and EU but withheld on US, so US exposes only `mistral-small-latest`; the `mistral`/`ollama-mistral`/`pro` presets reject US until a region-specific map exists.
+
+### Nonstandard data-policy models and preview opt-in
+
+Allowlist entries may declare `"data_policy": "nonstandard"` plus optional `"replaces"` and `"variant_map"` metadata. Nonstandard models are omitted by `provider_models()` by default. Enable them for one generation with `--allow-nonstandard-data-policy-models` on the OpenCode, OpenCode tier, Pi, LiteLLM, JetBrains/project generators, or with the provider-agnostic environment variable `DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS=1` (CLI sets this env for child generators). This is not Mistral-specific: any provider allowlist can mark a model with a policy class, and future classes map through `DATA_POLICY_ENV_FLAGS` in `scripts/lib/provider_endpoints.py` and stay excluded until their flag is enabled.
+
+For Mistral, `mistral-5-0-flash` and `mistral-5-0-nano` are nonstandard-policy preview models (global/EU only; US withholds them). When enabled and region-available, the generic policy rebalancer replaces `mistral-large-4` with `mistral-5-0-flash` and `mistral-small-latest` with `mistral-5-0-nano` in `pro` and `max` role/council/fallback entries (mapping the unsupported `medium` explorer variant to `high` for Flash); with the flag off, generated presets/providers contain only the standard models. Future policy-gated entries follow the same metadata path without preset-specific code. In gateway mode this flag only controls which model aliases enter the catalogue; explicit `DOTFILES_OPTIONAL_INFERENCE_PROVIDERS=mistral` and `DOTFILES_LITELLM_CATALOGUE_SCOPE=full` remain required.
 
 ## Direct and LiteLLM modes
 

@@ -86,17 +86,60 @@ PROVIDER_ENDPOINTS = {
 }
 
 
+NONSTANDARD_DATA_POLICY_ENV = "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS"
+# Provider-agnostic policy classes. Allowlist model metadata may declare
+# "data_policy": "<class>" (standard by default); a class requires its
+# corresponding operator opt-in and is excluded otherwise. Add future classes
+# here so presets and provider filters inherit the same gating.
+DATA_POLICY_ENV_FLAGS = {"nonstandard": NONSTANDARD_DATA_POLICY_ENV}
+POLICY_BALANCED_PRESETS = ("pro", "max")
+
+
+def env_truthy(value):
+    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def allows_nonstandard_data_policy(environ=None):
+    """Return whether nonstandard-data-policy models are explicitly allowed."""
+    import os
+
+    env = os.environ if environ is None else environ
+    return env_truthy(env.get(NONSTANDARD_DATA_POLICY_ENV, ""))
+
+
+def model_policy_allowed(meta, environ=None):
+    """Return whether a model's declared data-policy class is allowed."""
+    import os
+
+    env = os.environ if environ is None else environ
+    policy = (
+        str((meta or {}).get("data_policy", "standard") or "standard").strip().lower()
+    )
+    if policy in {"", "standard"}:
+        return True
+    flag = DATA_POLICY_ENV_FLAGS.get(policy)
+    if flag is None:
+        return False
+    return env_truthy(env.get(flag, ""))
+
+
+def _allowlist_models(provider):
+    root = Path(__file__).resolve().parents[2]
+    path = root / PROVIDER_ENDPOINTS[provider]["allowlist"]
+    with path.open(encoding="utf-8") as file:
+        return json.load(file).get("models", {})
+
+
 def provider_models(provider, environ=None):
     """Return sorted model IDs from a provider's checked-in allowlist.
 
     Mistral entries may declare supported regions; callers inherit the
     validated canonical Mistral region, which excludes region-absent models
-    such as ``mistral-large-4`` in the US.
+    such as ``mistral-large-4`` in the US. Any provider's entries may declare
+    a nonstandard ``data_policy`` class; such models stay excluded unless the
+    matching opt-in environment flag is set.
     """
-    root = Path(__file__).resolve().parents[2]
-    path = root / PROVIDER_ENDPOINTS[provider]["allowlist"]
-    with path.open(encoding="utf-8") as file:
-        models = json.load(file).get("models", {})
+    models = _allowlist_models(provider)
     if provider == "mistral":
         region = mistral_region(environ)
         models = {
@@ -106,13 +149,114 @@ def provider_models(provider, environ=None):
             or not meta.get("regions")
             or region in meta["regions"]
         }
+    models = {
+        model_id: meta
+        for model_id, meta in models.items()
+        if model_policy_allowed(meta, environ)
+    }
     return sorted(models)
+
+
+def policy_model_replacements(environ=None):
+    """Return allowed policy-variant replacements keyed by canonical ref.
+
+    Allowlist metadata may declare ``data_policy`` and ``replaces`` (same
+    provider). A replacement is offered only when the replacement model is
+    currently available and its policy is allowed; otherwise the standard
+    model remains in use.
+    """
+    replacements = {}
+    for provider in sorted(PROVIDER_ENDPOINTS):
+        if "allowlist" not in PROVIDER_ENDPOINTS[provider]:
+            continue
+        available = set(provider_models(provider, environ))
+        models = _allowlist_models(provider)
+        for model_id in sorted(models):
+            meta = models.get(model_id)
+            if not isinstance(meta, dict):
+                continue
+            replaced = meta.get("replaces")
+            if not isinstance(replaced, str) or not replaced:
+                continue
+            if model_id not in available:
+                continue
+            standard_ref = f"{provider}/{replaced}"
+            candidate = {
+                "model": f"{provider}/{model_id}",
+                "variant_map": (
+                    meta.get("variant_map")
+                    if isinstance(meta.get("variant_map"), dict)
+                    else {}
+                ),
+            }
+            replacements.setdefault(standard_ref, candidate)
+    return replacements
+
+
+def _rewrite_policy_entry(entry, replacements):
+    if not isinstance(entry, dict):
+        return
+    model = entry.get("model")
+    replacement = replacements.get(model) if isinstance(model, str) else None
+    if not replacement:
+        return
+    entry["model"] = replacement["model"]
+    variant = entry.get("variant")
+    variant_map = replacement.get("variant_map") or {}
+    if isinstance(variant, str) and variant in variant_map:
+        entry["variant"] = variant_map[variant]
+
+
+def _rewrite_policy_section(section, replacements):
+    def _walk(value):
+        if isinstance(value, dict):
+            _rewrite_policy_entry(value, replacements)
+            for nested in value.values():
+                _walk(nested)
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                if isinstance(item, str) and item in replacements:
+                    value[index] = replacements[item]["model"]
+                else:
+                    _walk(item)
+
+    _walk(section)
+
+
+def apply_policy_preset_balance(
+    registry, environ=None, presets=POLICY_BALANCED_PRESETS
+):
+    """Rebalance pro/max role, council and fallback refs to allowed variants.
+
+    Uses only allowlist-declared policy replacements and availability. When no
+    replacement is available (flag off, region absent, or model not listed) the
+    registry is returned unchanged so generated configurations omit those
+    models entirely. Generic across providers and future policy classes.
+    """
+    import copy
+
+    replacements = policy_model_replacements(environ)
+    if not replacements:
+        return registry
+    result = copy.deepcopy(registry)
+    for preset_name in presets:
+        preset = result.get("presets", {}).get(preset_name)
+        if isinstance(preset, dict):
+            _rewrite_policy_section(preset, replacements)
+        tier = result.get("_tiers", {}).get(preset_name)
+        if isinstance(tier, dict):
+            _rewrite_policy_section(tier, replacements)
+        top_council = result.get("council", {}).get("presets", {})
+        if isinstance(top_council, dict):
+            _rewrite_policy_section(top_council.get(preset_name), replacements)
+    return result
 
 
 MISTRAL_PRESET_REQUIRED_MODELS = {
     "mistral": ("mistral-large-4", "mistral-small-latest"),
     "ollama-mistral": ("mistral-large-4", "mistral-small-latest"),
     "pro": ("mistral-large-4", "mistral-small-latest"),
+    "max": ("mistral-large-4", "mistral-small-latest"),
 }
 
 
@@ -123,7 +267,17 @@ def mistral_preset_region_error(preset, environ=None):
         return None
     region = mistral_region(environ)
     available = set(provider_models("mistral", environ))
-    missing = [model_id for model_id in required if model_id not in available]
+    replacements = policy_model_replacements(environ)
+    missing = []
+    for model_id in required:
+        if model_id in available:
+            continue
+        replacement = replacements.get(f"mistral/{model_id}")
+        if replacement:
+            replacement_id = replacement["model"].split("/", 1)[-1]
+            if replacement_id in available:
+                continue
+        missing.append(model_id)
     if missing:
         return (
             f"Preset '{preset}' requires {', '.join(missing)}, unavailable in "

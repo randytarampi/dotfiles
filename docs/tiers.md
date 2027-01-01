@@ -23,6 +23,7 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 | Tier | Providers | Best For |
 |------|-----------|----------|
 | **pro** | Ollama Cloud + OpenAI + Mistral Studio API | Flagship mixed-provider workflow (`max` without Anthropic) |
+| **max** | Ollama Cloud + Mistral Studio API + OpenAI + Anthropic | Four-provider explicit opt-in workflow (`--preset max`; never auto-selected) |
 | **ollama** | Ollama Cloud only | Explicit Ollama-only preset |
 | **mistral** | Mistral Studio API (`mistral-large-4` (`mistral-large-4-0` alias), `mistral-small-latest`) | Mistral-first workflow; requires `MISTRAL_API_KEY`; US rejects this preset until a region-specific map exists |
 | **ollama-mistral** | Ollama Cloud + Mistral Studio API | Ollama and Mistral workflow without OpenAI |
@@ -69,6 +70,7 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-loud` | `local-loud` | `loud` |
 | `local-quiet` | `local-quiet` | `quiet` |
 | `local-solo` | `local-solo` | — |
+| `max` | `max` | — |
 | `mistral` | `mistral` | — |
 | `ollama` | `ollama` | — |
 | `ollama-chatgpt` | `ollama-chatgpt` | — |
@@ -157,6 +159,14 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `observer` | `_local:solo` | `low` | — |
 | `local-solo` | `oracle` | `_local:solo` | `max` | — |
 | `local-solo` | `orchestrator` | `_local:solo` | `medium` | — |
+| `max` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
+| `max` | `designer` | `anthropic/claude-sonnet-5-5` | `high` | — |
+| `max` | `explorer` | `mistral/mistral-large-4` | `medium` | — |
+| `max` | `fixer` | `openai/gpt-6.2-sol` | `high` | — |
+| `max` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` | `low` | — |
+| `max` | `observer` | `mistral/mistral-small-latest` | `low` | — |
+| `max` | `oracle` | `openai/gpt-6.2-sol` | `high` | — |
+| `max` | `orchestrator` | `anthropic/claude-sonnet-5-5` | `max` | — |
 | `mistral` | `council` | `mistral/mistral-large-4` | `high` | — |
 | `mistral` | `designer` | `mistral/mistral-small-latest` | `high` | — |
 | `mistral` | `explorer` | `mistral/mistral-small-latest` | `high` | — |
@@ -286,6 +296,10 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `local-solo` | `beta` | `_local:solo` | — |
 | `local-solo` | `local-solo` | `council` | `_local:solo` | `max` |
 | `local-solo` | `local-solo` | `gamma` | `_local:solo` | — |
+| `max` | `max` | `alpha` | `anthropic/claude-sonnet-5-5` | `max` |
+| `max` | `max` | `beta` | `openai/gpt-6.2-sol` | `high` |
+| `max` | `max` | `council` | `ollama-cloud/kimi-k3.1-pro` | `max` |
+| `max` | `max` | `gamma` | `mistral/mistral-large-4` | `high` |
 | `mistral` | `mistral` | `alpha` | `mistral/mistral-large-4` | `high` |
 | `mistral` | `mistral` | `beta` | `mistral/mistral-small-latest` | `high` |
 | `mistral` | `mistral` | `council` | `mistral/mistral-large-4` | `high` |
@@ -364,6 +378,13 @@ The generated block below is the single exhaustive mapping of static registry as
 | `free` | `librarian` | `google/gemini-3.8-flash` |
 | `free` | `oracle` | `google/gemini-3.8-flash` |
 | `free` | `orchestrator` | `google/gemini-3.8-flash` |
+| `max` | `designer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `max` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `max` | `fixer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `max` | `librarian` | `mistral/mistral-small-latest` |
+| `max` | `observer` | `ollama-cloud/glm-5.4` |
+| `max` | `oracle` | `ollama-cloud/glm-5.4` |
+| `max` | `orchestrator` | `ollama-cloud/glm-5.4` |
 | `mistral` | `designer` | `mistral/mistral-large-4` |
 | `mistral` | `explorer` | `mistral/mistral-large-4` |
 | `mistral` | `fixer` | `mistral/mistral-small-latest` |
@@ -518,6 +539,14 @@ Current static roles, seats, temperatures and the empty fallback chain are in th
 
 Mixed Ollama Cloud + OpenAI + Mistral Studio preset: the former `max` arrangement without Anthropic. Orchestration and council/support use Ollama Cloud, oracle/fixer use OpenAI, and explorer/designer/observer use Mistral vision models; council seats span Ollama Cloud, OpenAI and Mistral. It requires `OLLAMA_API_KEY`, `OPENAI_API_KEY`, and a Mistral Studio route available in the selected `DOTFILES_MISTRAL_REGION` (US withholds `mistral-large-4`, so `pro` is rejected on US until a region-specific map exists). The registry and generated reference define current assignments, council seats and fallbacks; a source selection is not installed-client capability evidence. Kimi K3.1 Pro remains the Ollama Cloud council model; Kimi K3.2 Flash is the fast fallback in the fixer chain while K3 remains catalogued for manual rollback.
 
+### Max Tier (`max`)
+
+Four-provider explicit opt-in preset combining Ollama Cloud, Mistral Studio, OpenAI and Anthropic (the former `max` arrangement). It is never auto-selected by `tier_detect.sh`; select it explicitly with `--preset max` or `DOTFILES_OPENCODE_TIER=max`. It requires `OLLAMA_API_KEY`, `MISTRAL_API_KEY` (with an allowed region and model), `OPENAI_API_KEY`, and an Anthropic or Meridian route, and is rejected on US while `mistral-large-4` is unavailable. Registry, generated reference and fallbacks own the exact assignments.
+
+#### Nonstandard-data-policy models (Mistral previews)
+
+Model allowlists may mark entries with `"data_policy": "nonstandard"` (currently `mistral-5-0-flash` and `mistral-5-0-nano`). These models are excluded by default because their data-retention/processing terms may differ from the configured standard routes. Opt in for one generation with `--allow-nonstandard-data-policy-models` on OpenCode/Pi/tier/LiteLLM/JetBrains generators or the provider-agnostic environment variable `DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS=1`. When allowed and available in the selected region, allowlist `replaces`/`variant_map` metadata rebalances `pro` and `max` roles, councils and fallbacks to the preview variants (for example Large 4 -> Mistral 5 Flash and Small Latest -> Mistral 5 Nano); with the flag off, generated configurations omit those models entirely. The mechanism is generic to any provider/allowlist entry and future policy classes, not Mistral-specific. Preview entries are global/EU only.
+
 ### Pro-Plus Tier (`ollama-chatgpt`)
 
 Ollama Cloud + OpenAI preset. Roles, variants, council seats and ordered fallbacks are in the generated reference; source selection is not installed-client or inference evidence.
@@ -602,7 +631,7 @@ Additional classification rules (applied after name heuristics):
 
 **Runtime warnings**: `configure-opencode-tier.py` warns when council councillors resolve to the same model (limited diversity), and reports total distinct models available across categories. These warnings are generated from the shared tier registry via `scripts/lib/tier_registry.py`.
 
-Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (pro, ollama, mistral, ollama-mistral, ollama-chatgpt, ollama-chatgpt-anthropic, chatgpt-anthropic, anthropic, omo-slim-openai, omo-slim-thirty-dollars, omo-slim-forty-dollars, omo-slim-opencode-zen-free, cohere, poolside, free, local-quiet, local, local-loud, local-solo)
+Switch tier: `scripts/configure-opencode-tier.py --preset <tier>` (max, pro, ollama, mistral, ollama-mistral, ollama-chatgpt, ollama-chatgpt-anthropic, chatgpt-anthropic, anthropic, omo-slim-openai, omo-slim-thirty-dollars, omo-slim-forty-dollars, omo-slim-opencode-zen-free, cohere, poolside, free, local-quiet, local, local-loud, local-solo)
 
 Local Ollama and, when enabled, oMLX models form the multi-provider local pool; oMLX wins engine-equivalent collisions by normalized identity, comparing the served alias **and** its canonical checkpoint id so an aliased oMLX model replaces the Ollama copy. oMLX metadata supplies context from `max_model_len`, and unknown model types fail closed rather than entering chat roles. Provider-prefixed assignments use `ollama/<model>` or `omlx/<model>`.
 
