@@ -1736,13 +1736,15 @@ def _register_ollama_cloud_routes(
 
 
 def isolate_mistral_preset_providers(config, preset, local_engine_providers):
-    """Keep the Mistral presets' declared provider sets explicit."""
-    if preset not in {"mistral", "ollama-mistral", "pro"}:
+    """Keep declared provider sets explicit after all route registration."""
+    if preset not in {"mistral", "ollama-mistral", "pro", "ollama"}:
         return config
     if preset == "mistral":
         allowed = {"mistral"}
     elif preset == "pro":
         allowed = {"mistral", "ollama-cloud", "openai"}
+    elif preset == "ollama":
+        allowed = {"ollama-cloud"}
     else:
         allowed = {"mistral", "ollama-cloud"}
     providers = config.get("providers", {})
