@@ -28,6 +28,7 @@ from model_catalogues import (  # noqa: E402 -- scripts/lib bootstrap.
     open_same_origin,
 )
 from provider_endpoints import (  # noqa: E402 -- scripts/lib bootstrap.
+    apply_policy_preset_balance,
     selected_optional_providers,
     OPTIONAL_INFERENCE_PROVIDERS,
 )
@@ -883,7 +884,9 @@ def main():
     try:
         with open(groups_path, encoding="utf-8") as file:
             cfg = json.load(file)
-        registry = tier_registry.load_registry()
+        registry = apply_policy_preset_balance(
+            tier_registry.load_registry(), os.environ
+        )
         requested_dynamic = {
             preset
             for preset in DYNAMIC_FREE_PRESETS
