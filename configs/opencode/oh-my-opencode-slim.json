@@ -1367,7 +1367,7 @@
     },
     "max": {
       "orchestrator": {
-        "model": "anthropic/claude-sonnet-5-5",
+        "model": "anthropic/claude-sonnet-5-6",
         "variant": "max",
         "skills": [
           "*"
@@ -1404,7 +1404,7 @@
         ]
       },
       "designer": {
-        "model": "anthropic/claude-sonnet-5-5",
+        "model": "anthropic/claude-sonnet-5-6",
         "variant": "high",
         "skills": [],
         "mcps": [
@@ -1634,7 +1634,7 @@
       },
       "max": {
         "alpha": {
-          "model": "anthropic/claude-sonnet-5-5",
+          "model": "anthropic/claude-sonnet-5-6",
           "variant": "max"
         },
         "beta": {
@@ -1828,10 +1828,10 @@
       },
       "fallback": {
         "orchestrator": [
-          "anthropic/claude-opus-5-5"
+          "anthropic/claude-opus-5-6"
         ],
         "oracle": [
-          "anthropic/claude-opus-5-5"
+          "anthropic/claude-opus-5-6"
         ],
         "observer": [],
         "council": []
@@ -2330,7 +2330,7 @@
           "openai/gpt-6.1-terra"
         ],
         "fixer": [
-          "anthropic/claude-sonnet-5-5"
+          "anthropic/claude-sonnet-5-6"
         ],
         "observer": [
           "openai/gpt-6.1-terra"
@@ -2489,7 +2489,7 @@
         "presets": {
           "max": {
             "alpha": {
-              "model": "anthropic/claude-sonnet-5-5",
+              "model": "anthropic/claude-sonnet-5-6",
               "variant": "max"
             },
             "beta": {

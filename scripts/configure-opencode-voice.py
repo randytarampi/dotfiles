@@ -981,7 +981,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
             voice_config,
             locators,
             "anthropic",
-            "claude-sonnet-5-5",
+            "claude-sonnet-5-6",
             endpoint,
             key_env,
             gateway_gate,

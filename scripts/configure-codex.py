@@ -111,7 +111,7 @@ def build_profiles_config(ollama_model, local_model="", preserved_litellm_profil
         litellm_profile = preserved_litellm_profile
     return f"""# BEGIN DOTFILES MANAGED PROFILES
 [profiles.meridian]
-model = "claude-sonnet-5-5"
+model = "claude-sonnet-5-6"
 model_provider = "meridian"
 model_reasoning_effort = "high"
 
@@ -131,7 +131,7 @@ def build_v2_profiles(ollama_model, local_model=""):
     provider, model = _model_parts(local_model) if local_model else ("ollama", "local")
     engine = resolve_engine(provider)
     profiles = {
-        "meridian": 'model = "claude-sonnet-5-5"\nmodel_provider = "meridian"\nmodel_reasoning_effort = "high"\n',
+        "meridian": 'model = "claude-sonnet-5-6"\nmodel_provider = "meridian"\nmodel_reasoning_effort = "high"\n',
         "ollama-cloud": f'model = "ollama-cloud/{ollama_model}"\nmodel_provider = "ollama-cloud"\n',
         "copilot": 'model = "copilot-model-id"\nmodel_provider = "github-copilot"\n',
         "local": f'model = "{model}"\nmodel_provider = "{engine["profile_provider"] if engine else "ollama"}"\n',
@@ -788,7 +788,7 @@ def build_summary_lines(
             f"  • ollama-cloud model: {ollama_cloud_model} ({note})",
             "",
             "Switch providers at runtime:",
-            "  codex -c model_provider=meridian -m claude-sonnet-5-5",
+            "  codex -c model_provider=meridian -m claude-sonnet-5-6",
             f"  codex -c model_provider=ollama-cloud -m {ollama_cloud_model}",
             f"  codex -c model_provider={provider} -m {model}",
             "",

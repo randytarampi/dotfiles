@@ -49,7 +49,7 @@ def test_v2_sidecars_keep_unowned_config_unchanged(tmp_path, monkeypatch):
         (config_dir / "meridian.config.toml").read_text()
     )
     assert meridian["model_provider"] == "meridian"
-    assert meridian["model"] == "claude-sonnet-5-5"
+    assert meridian["model"] == "claude-sonnet-5-6"
     assert "profiles" not in meridian
     assert "profiles.meridian" not in (config_dir / "meridian.config.toml").read_text()
     assert (

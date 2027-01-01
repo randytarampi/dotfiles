@@ -292,15 +292,15 @@ class TierRegistryTests(unittest.TestCase):
             data["council"]["presets"]["anthropic"]["gamma"]["model"],
             "anthropic/claude-opus-5-6",
         )
-        # The previous Opus generation is the documented orchestrator/oracle
-        # rollback for this tier.
+        # The current Opus generation is the orchestrator/oracle fallback;
+        # the previous generation stays allowlisted but is not auto-selected.
         self.assertEqual(
             data["_tiers"]["anthropic"]["fallback"]["orchestrator"],
-            ["anthropic/claude-opus-5-5"],
+            ["anthropic/claude-opus-5-6"],
         )
         self.assertEqual(
             data["_tiers"]["anthropic"]["fallback"]["oracle"],
-            ["anthropic/claude-opus-5-5"],
+            ["anthropic/claude-opus-5-6"],
         )
         groups = json.loads(
             (
