@@ -1,5 +1,6 @@
 """The new ollama preset must be the behavioural twin of the old pro preset."""
 
+import copy
 import importlib.util
 from pathlib import Path
 
@@ -86,3 +87,32 @@ def test_voice_resolution_treats_ollama_and_pro_identically(monkeypatch):
     pro = voice.get_voice_config("pro", state={})
     ollama = voice.get_voice_config("ollama", state={})
     assert pro == ollama
+
+
+def test_mistral_presets_keep_their_declared_provider_sets():
+    base = {
+        "providers": {
+            "openai": {},
+            "anthropic": {},
+            "ollama-cloud": {},
+            "ollama": {},
+            "github-copilot": {},
+            "omlx": {},
+            "mistral": {},
+        },
+        "disabled_providers": [],
+    }
+    mistral = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base), "mistral", {"omlx": {}}
+    )
+    assert set(mistral["providers"]) == {"mistral"}
+    assert "openai" in mistral["disabled_providers"]
+    assert "ollama-cloud" in mistral["disabled_providers"]
+
+    ollama_mistral = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base), "ollama-mistral", {"omlx": {}}
+    )
+    assert set(ollama_mistral["providers"]) == {"ollama-cloud", "mistral"}
+    assert "openai" in ollama_mistral["disabled_providers"]
+    assert "anthropic" in ollama_mistral["disabled_providers"]
+    assert "ollama" in ollama_mistral["disabled_providers"]

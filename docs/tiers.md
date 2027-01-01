@@ -24,6 +24,8 @@ The tier count is derived from the tier registry in `configs/opencode/oh-my-open
 |------|-----------|----------|
 | **pro** | Ollama Cloud only (`glm-5.4` synthesizer) | Daily coding, budget mode |
 | **ollama** | Ollama Cloud only (same as `pro`) | Explicit Ollama-only preset |
+| **mistral** | Mistral Studio API (`mistral-large-4` (`mistral-large-4-0` alias), `mistral-small-latest`) | Mistral-first workflow; requires `MISTRAL_API_KEY` |
+| **ollama-mistral** | Ollama Cloud + Mistral Studio API | Ollama and Mistral workflow without OpenAI |
 | **ollama-chatgpt** | Ollama Cloud + OpenAI (`gpt-6.2-sol`, `gpt-6-luna`) | General development |
 | **ollama-chatgpt-anthropic** | Ollama Cloud + OpenAI + Anthropic | Heavy orchestration |
 | **chatgpt** | OpenAI only (`gpt-6.2-sol`, `gpt-6-luna`) | OpenAI-first workflow |
@@ -67,9 +69,11 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-loud` | `local-loud` | `loud` |
 | `local-quiet` | `local-quiet` | `quiet` |
 | `local-solo` | `local-solo` | — |
+| `mistral` | `mistral` | — |
 | `ollama` | `ollama` | — |
 | `ollama-chatgpt` | `ollama-chatgpt` | — |
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | — |
+| `ollama-mistral` | `ollama-mistral` | — |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | — |
 | `omo-slim-openai` | `omo-slim-openai` | — |
 | `omo-slim-opencode-zen-free` | `omo-slim-opencode-zen-free` | — |
@@ -153,6 +157,14 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `observer` | `_local:solo` | `low` | — |
 | `local-solo` | `oracle` | `_local:solo` | `max` | — |
 | `local-solo` | `orchestrator` | `_local:solo` | `medium` | — |
+| `mistral` | `council` | `mistral/mistral-large-4` | `high` | — |
+| `mistral` | `designer` | `mistral/mistral-small-latest` | `high` | — |
+| `mistral` | `explorer` | `mistral/mistral-small-latest` | `high` | — |
+| `mistral` | `fixer` | `mistral/mistral-large-4` | `high` | — |
+| `mistral` | `librarian` | `mistral/mistral-small-latest` | `high` | — |
+| `mistral` | `observer` | `mistral/mistral-small-latest` | `high` | — |
+| `mistral` | `oracle` | `mistral/mistral-large-4` | `high` | — |
+| `mistral` | `orchestrator` | `mistral/mistral-large-4` | `high` | — |
 | `ollama` | `council` | `ollama-cloud/glm-5.4` | `high` | — |
 | `ollama` | `designer` | `ollama-cloud/glm-5.4` | `medium` | — |
 | `ollama` | `explorer` | `ollama-cloud/gemma4:31b` | `low` | — |
@@ -177,6 +189,14 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-chatgpt-anthropic` | `observer` | `anthropic/claude-haiku-5-5` | `low` | — |
 | `ollama-chatgpt-anthropic` | `oracle` | `anthropic/claude-fable-5-2` | `xhigh` | — |
 | `ollama-chatgpt-anthropic` | `orchestrator` | `anthropic/claude-sonnet-5-6` | — | — |
+| `ollama-mistral` | `council` | `mistral/mistral-large-4` | `high` | — |
+| `ollama-mistral` | `designer` | `mistral/mistral-small-latest` | `high` | — |
+| `ollama-mistral` | `explorer` | `ollama-cloud/gemma4:31b` | `low` | — |
+| `ollama-mistral` | `fixer` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
+| `ollama-mistral` | `librarian` | `ollama-cloud/deepseek-v4.1-flash` | `low` | — |
+| `ollama-mistral` | `observer` | `mistral/mistral-small-latest` | `high` | — |
+| `ollama-mistral` | `oracle` | `mistral/mistral-large-4` | `high` | — |
+| `ollama-mistral` | `orchestrator` | `ollama-cloud/kimi-k3.1-pro` | `max` | — |
 | `omo-slim-forty-dollars` | `council` | `openai/gpt-6.2-sol` | `max` | — |
 | `omo-slim-forty-dollars` | `designer` | `anthropic/claude-opus-5-6` | `high` | — |
 | `omo-slim-forty-dollars` | `explorer` | `openai/gpt-6-luna` | `low` | — |
@@ -266,6 +286,10 @@ The generated block below is the single exhaustive mapping of static registry as
 | `local-solo` | `local-solo` | `beta` | `_local:solo` | — |
 | `local-solo` | `local-solo` | `council` | `_local:solo` | `max` |
 | `local-solo` | `local-solo` | `gamma` | `_local:solo` | — |
+| `mistral` | `mistral` | `alpha` | `mistral/mistral-large-4` | `high` |
+| `mistral` | `mistral` | `beta` | `mistral/mistral-small-latest` | `high` |
+| `mistral` | `mistral` | `council` | `mistral/mistral-large-4` | `high` |
+| `mistral` | `mistral` | `gamma` | `mistral/mistral-small-latest` | `high` |
 | `ollama` | `ollama` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | — |
 | `ollama` | `ollama` | `beta` | `ollama-cloud/glm-5.4` | `high` |
 | `ollama` | `ollama` | `council` | `ollama-cloud/glm-5.4` | `high` |
@@ -278,6 +302,10 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `beta` | `openai/gpt-6.2-sol` | — |
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `council` | `ollama-cloud/glm-5.4` | `high` |
 | `ollama-chatgpt-anthropic` | `ollama-chatgpt-anthropic` | `gamma` | `anthropic/claude-sonnet-5-6` | — |
+| `ollama-mistral` | `ollama-mistral` | `alpha` | `ollama-cloud/deepseek-v4.1-flash` | `max` |
+| `ollama-mistral` | `ollama-mistral` | `beta` | `ollama-cloud/kimi-k3.1-pro` | `max` |
+| `ollama-mistral` | `ollama-mistral` | `council` | `mistral/mistral-large-4` | `high` |
+| `ollama-mistral` | `ollama-mistral` | `gamma` | `mistral/mistral-large-4` | `high` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `alpha` | `openai/gpt-6.3-astra` | `max` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `beta` | `anthropic/claude-opus-5-6` | `max` |
 | `omo-slim-forty-dollars` | `omo-slim-forty-dollars` | `council` | `openai/gpt-6.2-sol` | `max` |
@@ -336,6 +364,13 @@ The generated block below is the single exhaustive mapping of static registry as
 | `free` | `librarian` | `google/gemini-3.8-flash` |
 | `free` | `oracle` | `google/gemini-3.8-flash` |
 | `free` | `orchestrator` | `google/gemini-3.8-flash` |
+| `mistral` | `designer` | `mistral/mistral-large-4` |
+| `mistral` | `explorer` | `mistral/mistral-large-4` |
+| `mistral` | `fixer` | `mistral/mistral-small-latest` |
+| `mistral` | `librarian` | `mistral/mistral-large-4` |
+| `mistral` | `observer` | `mistral/mistral-large-4` |
+| `mistral` | `oracle` | `mistral/mistral-small-latest` |
+| `mistral` | `orchestrator` | `mistral/mistral-small-latest` |
 | `ollama` | `designer` | `ollama-cloud/deepseek-v4.1-flash` |
 | `ollama` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
 | `ollama` | `fixer` | `ollama-cloud/deepseek-v4.1-flash` |
@@ -357,6 +392,13 @@ The generated block below is the single exhaustive mapping of static registry as
 | `ollama-chatgpt-anthropic` | `observer` | `openai/gpt-5.6-luna`, `ollama-cloud/glm-5.4` |
 | `ollama-chatgpt-anthropic` | `oracle` | `openai/gpt-5.6-sol`, `ollama-cloud/glm-5.4` |
 | `ollama-chatgpt-anthropic` | `orchestrator` | `openai/gpt-6.2-sol`, `ollama-cloud/glm-5.4` |
+| `ollama-mistral` | `designer` | `ollama-cloud/glm-5.4` |
+| `ollama-mistral` | `explorer` | `ollama-cloud/deepseek-v4.1-flash` |
+| `ollama-mistral` | `fixer` | `ollama-cloud/kimi-k2.7-code` |
+| `ollama-mistral` | `librarian` | `mistral/mistral-small-latest` |
+| `ollama-mistral` | `observer` | `ollama-cloud/glm-5.4` |
+| `ollama-mistral` | `oracle` | `ollama-cloud/glm-5.4` |
+| `ollama-mistral` | `orchestrator` | `ollama-cloud/deepseek-v4.1-flash` |
 | `omo-slim-forty-dollars` | `designer` | `openai/gpt-6.1-terra` |
 | `omo-slim-forty-dollars` | `explorer` | `anthropic/claude-haiku-5-5` |
 | `omo-slim-forty-dollars` | `fixer` | `anthropic/claude-sonnet-5-5` |
@@ -572,11 +614,13 @@ Default preset: conservatively auto-detected by `scripts/lib/tier_detect.sh` usi
 |---|---|
 | Ollama Cloud + OpenAI + Anthropic | `ollama-chatgpt-anthropic` |
 | Ollama Cloud + OpenAI | `ollama-chatgpt` |
-| Ollama Cloud + Anthropic, without OpenAI | `anthropic` |
+| Ollama Cloud + Mistral, without OpenAI | `ollama-mistral` |
+| Ollama Cloud + Anthropic, without OpenAI or Mistral | `anthropic` |
 | Ollama Cloud alone | `pro` |
 | OpenAI + Anthropic, without Ollama Cloud | `chatgpt-anthropic` |
 | OpenAI alone | `chatgpt` |
 | Anthropic alone | `anthropic` |
+| Mistral alone | `mistral` |
 | Eligible Ollama or gated oMLX local engine | `local` |
 | No qualifying signals | `local` |
 
