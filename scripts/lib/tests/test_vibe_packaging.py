@@ -92,10 +92,11 @@ def _uv_stub(bindir, log, *, owns=False, install_creates=(True, True)):
         "#!/usr/bin/env bash\n"
         f'printf "uv %s\\n" "$*" >> "$VIBE_TEST_LOG"\n'
         'if [[ "$1" == "tool" && "$2" == "list" ]]; then\n'
-        f'  [[ {str(owns).lower()} == "true" ]] && printf "mistral-vibe v1.0.0\\n- vibe\\n- vibe-acp\\n"\n'
+        f'  [[ {str(owns).lower()} == "true" || -f "{bindir}/.uv-installed" ]] && printf "mistral-vibe v1.0.0 (%s/tools/mistral-vibe)\\n- vibe (%s/vibe)\\n- vibe-acp (%s/vibe-acp)\\n" "{bindir}" "{bindir}" "{bindir}"\n'
         "  exit 0\n"
         "fi\n"
         'if [[ "$1" == "tool" && "$2" == "install" ]]; then\n'
+        f'  touch "{bindir}/.uv-installed"\n'
         f'  [[ {str(install_creates[0]).lower()} == "true" ]] && printf "#!/bin/sh\\n" > "{bindir}/vibe" && chmod +x "{bindir}/vibe"\n'
         f'  [[ {str(install_creates[1]).lower()} == "true" ]] && printf "#!/bin/sh\\n" > "{bindir}/vibe-acp" && chmod +x "{bindir}/vibe-acp"\n'
         "  exit 0\n"
@@ -289,3 +290,36 @@ def test_missing_brew_install_fails_when_gate_enabled(tmp_path):
     result = _run(rendered, tmp_path, bindir, log, uname="Darwin")
     assert result.returncode == 1
     assert "not installed via Homebrew" in result.stdout + result.stderr
+
+
+def test_unowned_lone_vibe_acp_is_not_silently_ignored(tmp_path):
+    rendered, bindir, log = _render(tmp_path)
+    _brew_stub(bindir, log, owns=False)
+    _uv_stub(bindir, log, owns=False)
+    _write(bindir, "vibe-acp", "#!/bin/sh\nexit 0\n")
+    result = _run(rendered, tmp_path, bindir, log, uname="Linux")
+    assert result.returncode == 1
+    assert "vibe-acp=" in result.stdout + result.stderr
+    assert "uv tool install" not in log.read_text()
+
+
+def test_uv_tool_provenance_mismatch_is_rejected(tmp_path):
+    rendered, bindir, log = _render(tmp_path)
+    other = tmp_path / "other-bin"
+    other.mkdir()
+    _write(other, "vibe", "#!/bin/sh\nexit 0\n")
+    _write(other, "vibe-acp", "#!/bin/sh\nexit 0\n")
+    _uv_stub(bindir, log, owns=True)
+    result = _run(
+        rendered,
+        tmp_path,
+        bindir,
+        log,
+        uname="Linux",
+        extra={"PATH": f"{other}:{bindir}:/usr/bin:/bin"},
+    )
+    assert result.returncode == 1
+    assert (
+        "differently from the uv tool package installation"
+        in result.stdout + result.stderr
+    )
