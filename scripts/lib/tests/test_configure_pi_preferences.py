@@ -1924,3 +1924,37 @@ def test_local_preset_without_discovered_models_preserves_existing_pi_files(
     )
     assert configure_pi.main() == 1
     assert {path: path.read_bytes() for path in (settings, models, auth)} == before
+
+
+def test_optional_local_fallback_skips_without_masking_active_failure(
+    tmp_path, monkeypatch
+):
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir(parents=True)
+    settings = agent_dir / "settings.json"
+    settings.write_text('{"existing":"settings"}\n')
+    before = settings.read_bytes()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent_dir))
+    monkeypatch.setattr(configure_pi, "load_env", lambda: None)
+    monkeypatch.setattr(configure_pi, "list_local_ollama_models", lambda: [])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "configure-pi.py",
+            "--preset",
+            "local",
+            "--no-local-fallbacks",
+            "--optional-local-fallback",
+        ],
+    )
+    assert configure_pi.main() == 0
+    assert settings.read_bytes() == before
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["configure-pi.py", "--preset", "local", "--no-local-fallbacks"],
+    )
+    assert configure_pi.main() == 1
+    assert settings.read_bytes() == before
