@@ -483,3 +483,17 @@ def test_manifest_only_repair_is_saved_and_audit_passes(vibe_home):
         configure_vibe.FRAGMENTS["10-dotfiles-core.toml"]["content"]
     )
     assert _install(vibe_home, "--check") == 0
+
+
+def test_failure_removes_nested_created_ancestors(tmp_path, monkeypatch):
+    home = tmp_path / "nested" / "deep" / ".vibe"
+    monkeypatch.setattr(configure_vibe, "VIBE_HOME", home)
+    monkeypatch.setattr(configure_vibe, "CONFIG_D_DIR", home / "config.d")
+    monkeypatch.setattr(configure_vibe, "AGENTS_MD", home / "AGENTS.md")
+    monkeypatch.setattr(
+        configure_vibe,
+        "save_manifest",
+        lambda manifest: (_ for _ in ()).throw(OSError("manifest write denied")),
+    )
+    assert configure_vibe.main([]) == 1
+    assert not (tmp_path / "nested").exists()
