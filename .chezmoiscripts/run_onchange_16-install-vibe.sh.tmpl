@@ -72,9 +72,42 @@ verify_brew_vibe() {
 }
 
 verify_uv_vibe() {
-  local bin_dir
-  bin_dir="$(uv tool dir --bin 2>/dev/null || echo "$HOME/.local/bin")"
-  verify_vibe_provenance "uv tool" "$bin_dir/vibe" "$bin_dir/vibe-acp"
+  local listing in_pkg="" listed_vibe="" listed_acp="" actual_vibe actual_acp
+  listing="$(uv tool list --show-paths 2>/dev/null || true)"
+  while IFS= read -r line; do
+    if [[ "$line" == mistral-vibe\ * ]]; then
+      in_pkg=1
+      continue
+    fi
+    if [[ "$line" == -* ]]; then
+      [[ "$in_pkg" == 1 ]] || continue
+      if [[ "$line" == "- vibe ("* ]]; then
+        listed_vibe="${line#*- vibe (}"
+        listed_vibe="${listed_vibe%)}"
+      elif [[ "$line" == "- vibe-acp ("* ]]; then
+        listed_acp="${line#*- vibe-acp (}"
+        listed_acp="${listed_acp%)}"
+      fi
+      continue
+    fi
+    in_pkg=""
+  done <<< "$listing"
+  if [[ -z "$listed_vibe" || -z "$listed_acp" ]]; then
+    warn "uv tool reports mistral-vibe, but --show-paths did not list both vibe and vibe-acp executables; inspect uv tool list --show-paths before trusting this installation."
+    return 1
+  fi
+  actual_vibe="$(command -v vibe 2>/dev/null || true)"
+  actual_acp="$(command -v vibe-acp 2>/dev/null || true)"
+  if [[ -z "$actual_vibe" || -z "$actual_acp" ]]; then
+    warn "uv tool owns mistral-vibe, but both CLIs are not usable on PATH (vibe=${actual_vibe:-missing}, vibe-acp=${actual_acp:-missing}). Repair with: uv tool install --force --python 3.14 mistral-vibe"
+    return 1
+  fi
+  if [[ "$(canonical_path "$actual_vibe")" != "$(canonical_path "$listed_vibe")" || "$(canonical_path "$actual_acp")" != "$(canonical_path "$listed_acp")" ]]; then
+    warn "PATH resolves Mistral Vibe differently from the uv tool package installation (uv lists vibe=$listed_vibe vibe-acp=$listed_acp; PATH gives vibe=$actual_vibe vibe-acp=$actual_acp). Repair PATH or reinstall with uv tool."
+    return 1
+  fi
+  ok "Mistral Vibe (uv tool) package provenance verified: vibe=$actual_vibe vibe-acp=$actual_acp"
+  return 0
 }
 
 brew_owned=false
@@ -98,8 +131,8 @@ if [[ "$OS" == "Darwin" ]]; then
     warn "uv owns mistral-vibe on macOS, but Homebrew is the supported owner. Remove the uv install (uv tool uninstall mistral-vibe) and run brew bundle --file Brewfile.dev."
     exit 1
   fi
-  if command -v vibe >/dev/null 2>&1; then
-    warn "vibe is present at $(command -v vibe) but is not Homebrew-owned; this repo supports Homebrew as the single macOS owner. Remove or uninstall the alternate installation, then run brew bundle --file Brewfile.dev."
+  if command -v vibe >/dev/null 2>&1 || command -v vibe-acp >/dev/null 2>&1; then
+    warn "vibe/vibe-acp is present (vibe=$(command -v vibe 2>/dev/null || echo missing), vibe-acp=$(command -v vibe-acp 2>/dev/null || echo missing)) but is not Homebrew-owned; this repo supports Homebrew as the single macOS owner. Remove or uninstall the alternate installation, then run brew bundle --file Brewfile.dev."
   else
     warn "vibe not installed via Homebrew — run brew bundle --file Brewfile.dev (the desktop app cask lives in Brewfile.desktop.dev)."
   fi
@@ -122,8 +155,8 @@ if [[ "$uv_owned" == true ]]; then
   exit 0
 fi
 
-if command -v vibe >/dev/null 2>&1; then
-  warn "vibe is present at $(command -v vibe) but is not owned by Homebrew or uv tool; refusing to create a second owner. Uninstall the alternate installation or install with uv tool."
+if command -v vibe >/dev/null 2>&1 || command -v vibe-acp >/dev/null 2>&1; then
+  warn "vibe/vibe-acp is present (vibe=$(command -v vibe 2>/dev/null || echo missing), vibe-acp=$(command -v vibe-acp 2>/dev/null || echo missing)) but is not owned by Homebrew or uv tool; refusing to create a second owner. Uninstall the alternate installation or install with uv tool."
   exit 1
 fi
 
