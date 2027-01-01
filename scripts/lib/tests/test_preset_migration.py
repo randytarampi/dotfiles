@@ -1137,6 +1137,9 @@ class PresetMigrationTests(unittest.TestCase):
             self.assertIn(old_value, message)
             self.assertIn("make migrate", message)
             self.assertIn(replacement, message)
+            if old_value == "plus":
+                self.assertNotIn("cross-provider Pro tier", message)
+                self.assertIn("ollama-chatgpt", message)
         self.assertIsNone(preset_migration.retired_preset_message("chatgpt"))
 
     def test_renamed_preset_values_migrate_across_tier_keys(self):

@@ -20,7 +20,7 @@ TIER_VALUE_MIGRATIONS = {
 }
 
 _RETIRED_PRESET_HINTS = {
-    "plus": "'chatgpt' (OpenAI-only) or 'pro' (cross-provider Pro tier)",
+    "plus": "'chatgpt' (OpenAI-only) or 'ollama-chatgpt' (cross-provider)",
     "plus-anthropic": "'chatgpt-anthropic'",
     "pro-plus": "'ollama-chatgpt'",
     "pro-plus-anthropic": "'ollama-chatgpt-anthropic'",

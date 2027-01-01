@@ -2899,7 +2899,7 @@ def main():
         "     configure-opencode-tier.py --preset pro",
         "     configure-opencode-tier.py --preset ollama-chatgpt",
         "     configure-opencode-tier.py --preset ollama-chatgpt-anthropic",
-        "     configure-opencode-tier.py --preset plus",
+        "     configure-opencode-tier.py --preset chatgpt",
         "     configure-opencode-tier.py --preset anthropic",
         "     configure-opencode-tier.py --preset omo-slim-openai",
         "     configure-opencode-tier.py --preset omo-slim-thirty-dollars",
