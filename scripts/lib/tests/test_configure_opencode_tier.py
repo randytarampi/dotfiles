@@ -1097,3 +1097,67 @@ def test_tier_script_rejects_deprecated_alias_preset():
     )
     assert result.returncode == 2, result.stderr[-2000:]
     assert "invalid choice" in result.stderr.lower()
+
+
+def test_active_local_switch_without_discovered_models_preserves_target(tmp_path):
+    config = {
+        "preset": "pro",
+        "providers": {},
+        "presets": {
+            "pro": {"orchestrator": {"model": "ollama-cloud/glm-5.4"}},
+            "local": {"orchestrator": {"model": "_local:code-gen"}},
+        },
+        "_tiers": {
+            "pro": {"profile": {"name": "balanced"}},
+            "local": {"profile": {"name": "balanced"}},
+        },
+    }
+    target = tmp_path / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(config), encoding="utf-8")
+    before = target.read_bytes()
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(tmp_path)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        with pytest.raises(
+            RuntimeError, match="Local tier requires discovered local models"
+        ):
+            configure_tier.orchestrate_tier_switch("local", False, [], dry_run=False)
+    assert target.read_bytes() == before
+
+
+def test_explicit_chatgpt_override_selects_consumer_preset_without_detection(
+    tmp_path, caplog
+):
+    config = {
+        "preset": "pro",
+        "providers": {},
+        "presets": {
+            "pro": {"orchestrator": {"model": "ollama-cloud/glm-5.4"}},
+            "chatgpt": {"orchestrator": {"model": "openai/gpt-6.2-sol"}},
+            "local": {"orchestrator": {"model": "_local:code-gen"}},
+        },
+        "_tiers": {
+            "pro": {"profile": {"name": "balanced"}},
+            "chatgpt": {},
+            "local": {"profile": {"name": "balanced"}},
+        },
+    }
+    target = tmp_path / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(config), encoding="utf-8")
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(tmp_path)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=config
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+        caplog.at_level("INFO"),
+    ):
+        configure_tier.orchestrate_tier_switch("chatgpt", False, [], dry_run=True)
+    assert "Would write tier configuration" in caplog.text
+    assert json.loads(target.read_text(encoding="utf-8"))["preset"] == "pro"

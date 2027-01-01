@@ -454,6 +454,15 @@ def orchestrate_tier_switch(
             gateway_aliases = _dynamic_gateway_aliases(os.environ, dynamic_audit)
     if not fallback_role_models:
         logger.warning("No local Ollama models discovered; skipping local fallbacks")
+    if (
+        tier_registry.uses_local_placeholders(registry, tier)
+        and not dynamic_free
+        and not fallback_role_models
+    ):
+        raise RuntimeError(
+            "Local tier requires discovered local models; refusing to overwrite "
+            "working configuration with unresolved _local: placeholders"
+        )
     candidate_pools = classification_report.get("candidate_pools") or {}
     active_role_chains = None
     if local_preset and not dynamic_free and fallback_role_models:

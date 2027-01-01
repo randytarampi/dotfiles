@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import os
-from pathlib import Path
 from typing import Optional
 
 
@@ -67,10 +66,10 @@ def check_oauth(provider: str, environ: Optional[dict] = None) -> str:
     """OAuth cache/existence is not proof of authentication; report UNKNOWN."""
     if provider not in OAUTH_PROVIDERS:
         return ReadinessState.UNKNOWN
-    env = os.environ if environ is None else environ
     # An absent cache is unavailable; a present cache is still UNKNOWN because
     # expiry, adapter acceptance and model entitlement require live/provider
-    # receipts rather than filename presence. No path is inspected.
+    # receipts rather than filename presence. No path or environment heuristic
+    # is inspected here.
     return ReadinessState.UNKNOWN
 
 
