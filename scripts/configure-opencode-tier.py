@@ -650,6 +650,7 @@ def orchestrate_tier_switch(
     # enabled in an earlier generation do not linger after opt-in is removed.
     advertised_refs = _consumer_advertised_model_refs(config_dir, use_litellm_proxy)
     standard_presets = standard_registry.get("presets", {})
+    dormant_standard_presets = set()
     for preset_name in POLICY_BALANCED_PRESETS:
         if preset_name in source_presets_data:
             candidate = source_presets_data[preset_name]
@@ -658,6 +659,8 @@ def orchestrate_tier_switch(
                 standard_candidate = standard_presets.get(preset_name)
                 if isinstance(standard_candidate, dict):
                     candidate = standard_candidate
+                    if preset_name != tier:
+                        dormant_standard_presets.add(preset_name)
             target_config.setdefault("presets", {})[preset_name] = json.loads(
                 json.dumps(candidate)
             )
@@ -782,6 +785,17 @@ def orchestrate_tier_switch(
         other_presets = other_tier_config.get("council", {}).get("presets", {})
         for preset_name, preset_value in (other_presets or {}).items():
             source_presets.setdefault(preset_name, json.loads(json.dumps(preset_value)))
+
+    standard_tiers = standard_registry.get("_tiers", {})
+    for preset_name in dormant_standard_presets:
+        standard_council = (
+            standard_tiers.get(preset_name, {})
+            .get("council", {})
+            .get("presets", {})
+            .get(preset_name)
+        )
+        if isinstance(standard_council, dict):
+            source_presets[preset_name] = json.loads(json.dumps(standard_council))
 
     target_config["council"]["presets"] = source_presets
 
