@@ -673,18 +673,33 @@ def _apply_operations(
     except Exception as error:
         raise ConfigError(f"Refusing mutation: backup failed: {error}") from error
     directory_snapshots: list[tuple[Path, bool, int | None]] = []
-    created_dirs: list[Path] = []
+    seen_dirs: set[Path] = set()
+
+    def _add_missing_chain(directory: Path) -> None:
+        missing = []
+        current = directory
+        while not current.exists() and not current.is_symlink():
+            missing.append(current)
+            if current.parent == current:
+                break
+            current = current.parent
+        for missing_dir in reversed(missing):
+            if missing_dir not in seen_dirs:
+                directory_snapshots.append((missing_dir, False, None))
+                seen_dirs.add(missing_dir)
+
     for directory in (VIBE_HOME, CONFIG_D_DIR):
         if directory.exists() or directory.is_symlink():
             if _is_reparse(directory) or not directory.is_dir():
                 raise ConfigError(
                     f"Refusing unsafe configuration directory: {directory}"
                 )
-            directory_snapshots.append(
-                (directory, True, directory.stat().st_mode & 0o777)
-            )
-        else:
-            directory_snapshots.append((directory, False, None))
+        _add_missing_chain(directory)
+    if CONFIG_D_DIR.exists() and CONFIG_D_DIR not in seen_dirs:
+        directory_snapshots.append(
+            (CONFIG_D_DIR, True, CONFIG_D_DIR.stat().st_mode & 0o777)
+        )
+        seen_dirs.add(CONFIG_D_DIR)
 
     def _restore_directories() -> list[str]:
         directory_errors: list[str] = []
@@ -704,12 +719,9 @@ def _apply_operations(
         return directory_errors
 
     try:
-        if not directory_snapshots[0][1]:
-            VIBE_HOME.mkdir(parents=True)
-            created_dirs.append(VIBE_HOME)
-        if not directory_snapshots[1][1]:
-            CONFIG_D_DIR.mkdir(parents=True)
-            created_dirs.append(CONFIG_D_DIR)
+        for directory, existed, _ in directory_snapshots:
+            if not existed:
+                directory.mkdir()
         os.chmod(CONFIG_D_DIR, 0o700)
     except Exception as error:
         recovery_errors = _restore_directories()
