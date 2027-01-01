@@ -3,7 +3,6 @@
 import importlib.util
 import json
 import os
-import sys
 import tomllib
 from pathlib import Path
 from unittest.mock import patch
