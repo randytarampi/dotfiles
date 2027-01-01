@@ -42,6 +42,10 @@ Common flags follow the [CLI Capability Contract](conventions.md). `make doctor`
 | `DOTFILES_MISTRAL_REGION` | `global` | Host-generated Mistral route region: `global`, `eu` or `us` |
 | `VIBE_HOME` | `~/.vibe` | Vibe configuration directory used by `configure-vibe.py` |
 
+### Mistral Pro subscription versus Studio API
+
+Mistral Pro (Vibe) OIDC sign-in and the Mistral Studio API key (`MISTRAL_API_KEY`) are separate credentials, consumers and billing routes. Mistral Pro exposes its live model catalog to the Vibe CLI and `vibe-acp`; `mistral/*` routes in generated OpenCode, Pi, Junie and LiteLLM configuration require a valid Studio API key and are not qualified by a Vibe subscription alone. A cached OAuth/path or an invalid/rejected `MISTRAL_API_KEY` (HTTP 401) is not availability evidence. Do not copy an OIDC token into `MISTRAL_API_KEY` or generated configuration; re-authenticate Vibe for subscription use or provision a valid Studio key for direct API routes.
+
 ### Mistral regional endpoints
 
 `scripts/lib/provider_endpoints.py` validates `DOTFILES_MISTRAL_REGION` with a `global` default and rejects invalid values before writes. The single canonical `mistral` provider resolves to the selected global/EU/US endpoint and drives generated Pi, OpenCode, Junie and LiteLLM optional-provider routes; canonical provider/model IDs do not change. Regional pricing uplift is informational metadata only until accounting consumes it. Vibe's own subscription/backend configuration is independent and is not constrained by these presets; `20-dotfiles-providers.toml` is comments-only. See [docs/optional-inference.md](optional-inference.md) and [docs/tiers.md](tiers.md).
