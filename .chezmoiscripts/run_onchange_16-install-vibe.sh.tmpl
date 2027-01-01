@@ -78,8 +78,9 @@ verify_uv_vibe() {
   while IFS= read -r line; do
     if [[ "$line" == mistral-vibe\ * ]]; then
       in_pkg=1
-      if [[ "$line" =~ \(([^()]*)\)$ ]]; then
-        listed_env="${BASH_REMATCH[1]}"
+      if [[ "$line" == *" ("*")" ]]; then
+        listed_env="${line#* (}"
+        listed_env="${listed_env%)}"
       fi
       continue
     fi
