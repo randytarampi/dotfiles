@@ -276,3 +276,142 @@ def test_validate_base_allows_only_default_or_verified_stacked_chain():
     assert '--base "$base"' in text
     assert '--default "$default_branch"' in text
     assert "neither ${default_branch} nor a unique open stacked PR chain" in text
+
+
+def _run_submit_precheck(tmp_path, *, base_ref, open_pulls):
+    import json
+    import os
+    import subprocess
+
+    steps = workflow_steps()
+    submit = next(step for step in steps if step.get("name") == "Submit review")
+    run = submit["run"]
+    scripts_lib = tmp_path / "scripts" / "lib"
+    scripts_lib.mkdir(parents=True)
+    (scripts_lib / "review_stack.py").write_text(
+        (ROOT / "scripts" / "lib" / "review_stack.py").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    head = "a" * 40
+    base_sha = "b" * 40
+    marker = f"<!-- woofbot-review-intent:v1 key=fixture head={head} base={base_sha} run=1 attempt=1 -->"
+    (tmp_path / "woofbot-intent-marker.txt").write_text(marker + "\n", encoding="utf-8")
+    (tmp_path / "review-payload.json").write_text(
+        json.dumps(
+            {"commit_id": head, "event": "APPROVE", "body": "fixture", "comments": []}
+        ),
+        encoding="utf-8",
+    )
+    post_marker = tmp_path / "post-called"
+    fake_gh = tmp_path / "gh"
+    fake_gh.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        "if args[:2] == ['api', '--paginate'] and 'pulls?state=open' in args[-1]:\n"
+        "    print(json.dumps([json.loads(os.environ['FAKE_OPEN_PULLS'])]))\n"
+        "    sys.exit(0)\n"
+        "if len(args) >= 2 and args[1].endswith('/pulls/7'):\n"
+        "    print(os.environ['FAKE_PR_JSON'])\n"
+        "    sys.exit(0)\n"
+        "if 'comments/99' in ' '.join(args):\n"
+        "    print(json.dumps({'user': {'login': 'woofbot-randytarampi-ca[bot]', 'id': 353209076}, 'body': Path('woofbot-intent-marker.txt').read_text()}))\n"
+        "    sys.exit(0)\n"
+        "if '-X' in args and 'POST' in args and any('/reviews' in item for item in args):\n"
+        "    Path('post-called').write_text('yes')\n"
+        "    print(json.dumps({'id': 123}))\n"
+        "    sys.exit(0)\n"
+        "print('unexpected gh args: ' + ' '.join(args), file=sys.stderr)\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    fake_gh.chmod(0o755)
+    pr_json = {
+        "state": "open",
+        "head": {"sha": head},
+        "base": {"sha": base_sha, "ref": base_ref},
+    }
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ.get('PATH', '')}",
+        "GITHUB_REPOSITORY": "randytarampi/dotfiles",
+        "PR_NUMBER": "7",
+        "HEAD_SHA": head,
+        "BASE_SHA": base_sha,
+        "BASE_REF": "feature",
+        "DEFAULT_BRANCH": "main",
+        "EVENT": "APPROVE",
+        "INTENT_COMMENT_ID": "99",
+        "APP_SLUG": "woofbot-randytarampi-ca",
+        "GITHUB_RUN_ID": "1",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_ENV": str(tmp_path / "github-env"),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "step-summary"),
+        "FAKE_PR_JSON": json.dumps(pr_json),
+        "FAKE_OPEN_PULLS": json.dumps(open_pulls),
+    }
+    result = subprocess.run(
+        ["bash", "-c", run],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    return result, post_marker.exists()
+
+
+def test_submit_review_refuses_when_parent_stack_closes_before_post(tmp_path):
+    result, posted = _run_submit_precheck(
+        tmp_path,
+        base_ref="feature",
+        open_pulls=[],
+    )
+    assert result.returncode != 0
+    assert not posted
+    assert "stack base chain changed before POST" in result.stdout + result.stderr
+
+
+def test_submit_review_refuses_same_commit_base_ref_retarget_before_post(tmp_path):
+    result, posted = _run_submit_precheck(
+        tmp_path,
+        base_ref="other-feature",
+        open_pulls=[
+            {
+                "head": {
+                    "ref": "other-feature",
+                    "repo": {"full_name": "randytarampi/dotfiles"},
+                },
+                "base": {
+                    "ref": "main",
+                    "repo": {"full_name": "randytarampi/dotfiles"},
+                },
+            }
+        ],
+    )
+    assert result.returncode != 0
+    assert not posted
+    assert "PR state or base changed before POST" in result.stdout + result.stderr
+
+
+def test_submit_review_posts_when_fresh_stack_chain_remains_valid(tmp_path):
+    result, posted = _run_submit_precheck(
+        tmp_path,
+        base_ref="feature",
+        open_pulls=[
+            {
+                "head": {
+                    "ref": "feature",
+                    "repo": {"full_name": "randytarampi/dotfiles"},
+                },
+                "base": {
+                    "ref": "main",
+                    "repo": {"full_name": "randytarampi/dotfiles"},
+                },
+            }
+        ],
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert posted

@@ -104,7 +104,7 @@ Set per repo (Settings → Secrets and variables → Actions):
 
 Controls:
 
-- The workflow requires `github.ref == refs/heads/main`, the original actor and rerun initiator to be `github.repository_owner`, an exact PR head, an open PR based on the default branch or a uniquely resolved open stacked-PR parent chain ending at that default branch, and `vars.WOOFBOT_REVIEW_ENABLED == 'true'`. Stack validation rejects missing, ambiguous, cross-repository, cyclic or over-deep chains.
+- The workflow requires `github.ref == refs/heads/main`, the original actor and rerun initiator to be `github.repository_owner`, an exact PR head, an open PR based on the default branch or a uniquely resolved open stacked-PR parent chain ending at that default branch, and `vars.WOOFBOT_REVIEW_ENABLED == 'true'`. Stack validation rejects missing, ambiguous, cross-repository, cyclic or over-deep chains; the admitted base ref is bound for the run and the open-PR stack chain is re-resolved immediately before review POST so parent closure/retarget or same-commit base retargeting cannot publish.
 - The App key remains a repository-level secret by owner decision. The `woofbot` and `model-catalogue-publish` environments are restricted to the `main` deployment branch, but a repository secret is readable by any workflow in the repo; the `main`/owner guards are code-level, not a key boundary. Environment-secret migration is deferred hardening.
 - Key-bearing actions are SHA-pinned; the default `GITHUB_TOKEN` is read-only; the workflow never checks out or executes PR code.
 - After minting the App token, the workflow verifies the returned App slug is exactly `woofbot-randytarampi-ca` and its bot user ID is `353209076`; another installed App fails closed before any review write.
