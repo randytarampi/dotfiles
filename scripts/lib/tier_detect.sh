@@ -44,6 +44,18 @@ detect_tier() {
   if [[ -n "${MISTRAL_API_KEY:-}" ]]; then
     _has_mistral=true
   fi
+  local mistral_ready=false
+  if [[ "$_has_mistral" == true ]]; then
+    local _mistral_region
+    _mistral_region="$(printf '%s' "${DOTFILES_MISTRAL_REGION:-global}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+    [[ -z "$_mistral_region" ]] && _mistral_region="global"
+    if [[ "$_mistral_region" == "global" || "$_mistral_region" == "eu" || "$_mistral_region" == "us" ]]; then
+      # US lacks mistral-large-4 required by mistral/pro/ollama-mistral presets.
+      if [[ "$_mistral_region" != "us" ]]; then
+        mistral_ready=true
+      fi
+    fi
+  fi
 
   if [[ "${DOTFILES_USE_LOCAL_OLLAMA:-1}" == "1" ]] && command -v ollama >/dev/null 2>&1 && ollama list >/dev/null 2>&1; then
     _has_ollama=true
@@ -79,11 +91,11 @@ detect_tier() {
       # Conservative shell fallback; no PATH-executable OAuth fiction.
       if [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
         TIER="ollama-chatgpt-anthropic"
-      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_mistral" == true ]]; then
+      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_mistral" == true ]] && [[ "$mistral_ready" == true ]]; then
         TIER="pro"
       elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]]; then
         TIER="ollama-chatgpt"
-      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_mistral" == true ]] && [[ "$_has_openai" != true ]]; then
+      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_mistral" == true ]] && [[ "$mistral_ready" == true ]] && [[ "$_has_openai" != true ]]; then
         TIER="ollama-mistral"
       elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_anthropic" == true ]]; then
         TIER="anthropic"
@@ -95,7 +107,7 @@ detect_tier() {
         TIER="chatgpt"
       elif [[ "$_has_anthropic" == true ]]; then
         TIER="anthropic"
-      elif [[ "$_has_mistral" == true ]]; then
+      elif [[ "$_has_mistral" == true ]] && [[ "$mistral_ready" == true ]]; then
         TIER="mistral"
       else
         TIER="local"
