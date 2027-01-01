@@ -1,0 +1,15 @@
+{
+    "version": "0.1.0",
+    "id": "8b680b2f-e69b-4d1e-9d4d-c8a106307178",
+    "timestamp": "2027-01-01T15:04:05.016370Z",
+    "vcs": {
+        "type": "git",
+        "revision": "0af118b3fbf8e934aa5891be9a8267d30c334337",
+        "origin": "github",
+        "repository": "git@github.com:randytarampi/dotfiles.git"
+    },
+    "tool": {
+        "name": "chatter-cli"
+    },
+    "files": []
+}
