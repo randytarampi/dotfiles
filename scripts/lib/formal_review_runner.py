@@ -27,6 +27,7 @@ import review_attestation
 import review_publication as publication
 import review_receipt_origin
 import review_rules_readback
+import review_stack
 import woofbot_review_guard as guard
 import review_publisher as publisher
 from review_envelope import REQUIRED_CHECKS
@@ -197,6 +198,9 @@ class GitHubClient:
 
     def get_pull(self, repository: str, pr_number: int) -> dict:
         return self._json("GET", f"/repos/{repository}/pulls/{pr_number}")
+
+    def list_open_pulls(self, repository: str) -> list[dict]:
+        return self._paginated(f"/repos/{repository}/pulls?state=open&per_page=100")
 
     def get_files(self, repository: str, pr_number: int) -> list[dict]:
         return self._paginated(
@@ -590,11 +594,19 @@ def publish_lane(
     if pull.get("state") != "open":
         raise GitHubAPIError("PR is not open")
     base_ref = (pull.get("base") or {}).get("ref")
-    if base_ref != repo.get("default_branch"):
-        raise GitHubAPIError("PR base is not the repository default branch")
+    default_branch = repo.get("default_branch")
+    try:
+        rules_branch = review_stack.resolve_review_base(
+            api.list_open_pulls(repository),
+            repository,
+            base_ref,
+            default_branch,
+        )
+    except review_stack.StackError as exc:
+        raise GitHubAPIError("PR base is not reviewable: " + str(exc)) from exc
     try:
         rules_snapshot = review_rules_readback.read_and_verify_rules(
-            rules_client, repository, base_ref
+            rules_client, repository, rules_branch
         )
     except review_rules_readback.RulesReadbackError as exc:
         raise GitHubAPIError("target rule readback failed: " + str(exc)) from exc
@@ -1004,8 +1016,19 @@ def publish_lane(
     fresh_diff = api.get_diff(repository, pr_number)
     fresh_checks, fresh_enforced = _check_map(api.get_check_runs(repository, head_sha))
     try:
+        try:
+            fresh_rules_branch = review_stack.resolve_review_base(
+                api.list_open_pulls(repository),
+                repository,
+                base_ref,
+                default_branch,
+            )
+        except review_stack.StackError as exc:
+            raise GitHubAPIError(
+                "PR base is no longer reviewable: " + str(exc)
+            ) from exc
         fresh_rules = review_rules_readback.read_and_verify_rules(
-            rules_client, repository, base_ref
+            rules_client, repository, fresh_rules_branch
         )
     except review_rules_readback.RulesReadbackError as exc:
         raise GitHubAPIError(

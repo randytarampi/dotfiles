@@ -108,6 +108,12 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      - name: Checkout trusted default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
       - name: Validate request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -145,8 +151,10 @@ jobs:
             exit 1
           fi
           if [[ "$base" != "$default_branch" ]]; then
-            echo "::error::pull request #${PR_NUMBER} targets ${base}, not ${default_branch}"
-            exit 1
+            if ! python3 scripts/lib/review_stack.py --repository "$GITHUB_REPOSITORY" --base "$base" --default "$default_branch" >/dev/null; then
+              echo "::error::pull request #${PR_NUMBER} targets ${base}, which is neither ${default_branch} nor a unique open stacked PR chain to ${default_branch}"
+              exit 1
+            fi
           fi
           if [[ "$head" != "$HEAD_SHA" ]]; then
             echo "::error::stale review: requested ${HEAD_SHA}, current head is ${head}"
@@ -187,12 +195,6 @@ jobs:
             fi
           fi
           echo "CHANGED_FILES_FILE=${changed}" >> "$GITHUB_ENV"
-
-      - name: Checkout trusted default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
 
       - name: Fetch PR diff
         env:
