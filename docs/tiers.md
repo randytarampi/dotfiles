@@ -489,7 +489,7 @@ Adapted from [upstream's $40 preset](https://github.com/alvinunreal/oh-my-openco
 - `plus` and `chatgpt-anthropic` use Terra orchestration; the generated reference owns the exact roles, council seats and fallbacks. Do not infer assignments from model names.
 - `omo-slim-openai` keeps explicit observer and gateway fallback conventions. `omo-slim-thirty-dollars` keeps the working Copilot designer ID instead of changing a Copilot wire spelling without evidence.
 - The Zen-free static preferences are **candidates**, not verified requests. Dynamic materialization requires fresh endpoint-scoped provenance, free classification, role capabilities and expiry; do not select them from Console screenshots alone. Images and confidential data must not go to contributor endpoints without explicit acceptance. See the generated reference for current static selections.
-- MiMo V2.6 Pro/Flash and Kimi K3.1 Pro/K2.7 Code groups are selectable from Junie only where the exact Ollama Cloud wire IDs and credentials qualify. `fasterModel` is a selection hint, not proven latency. LiteLLM twins are generated only for authenticated aliases.
+- MiMo V2.6 Pro/Flash and Kimi K3.1 Pro/K3.2 Flash groups are selectable from Junie only where the exact Ollama Cloud wire IDs and credentials qualify. K2.7 Code remains the coding-focused rollback/catalogue option, not the faster hint. `fasterModel` is a selection hint, not proven latency. LiteLLM twins are generated only for authenticated aliases.
 - Catalogue availability is not inference evidence. Verify provider wire IDs, tools, image input, rate limits, spending and rollback on the exact installed consumer before claiming qualification.
 
 ### Cohere Tier (`cohere`)

@@ -137,6 +137,15 @@ def test_mistral_presets_keep_their_declared_provider_sets():
     assert "ollama" in pro["disabled_providers"]
     assert "github-copilot" in pro["disabled_providers"]
 
+    ollama = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base), "ollama", {"omlx": {}}
+    )
+    assert set(ollama["providers"]) == {"ollama-cloud"}
+    assert "mistral" in ollama["disabled_providers"]
+    assert "openai" in ollama["disabled_providers"]
+    assert "anthropic" in ollama["disabled_providers"]
+    assert "groq" in ollama["disabled_providers"]
+
 
 def test_unrelated_preset_does_not_implicitly_expose_mistral_route():
     from provider_endpoints import selected_optional_providers

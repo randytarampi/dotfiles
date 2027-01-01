@@ -91,6 +91,29 @@ check 'contradictory cloud signals' ollama-chatgpt-anthropic OPENAI_API_KEY=x AN
 # Pin the branch distinction that would regress if these two rules swapped.
 check 'ollama-chatgpt negative regression' ollama-chatgpt OPENAI_API_KEY=x OLLAMA_API_KEY=x
 
+# Exercise the shell fallback when python3 is unavailable (e.g. minimal PATH).
+NOPY="$TMP/nopy"
+mkdir -p "$NOPY"
+for tool in dirname readlink tr; do
+  tool_path="$(command -v "$tool" || true)"
+  [[ -n "$tool_path" ]] && ln -s "$tool_path" "$NOPY/$tool"
+done
+check_shell_fallback() {
+  name="$1"
+  expected="$2"
+  shift 2
+  env -i PATH="$NOPY" HOME="$TMP" "$@" /bin/bash -c 'source "$1"; info() { :; }; detect_tier TEST_OVERRIDE; printf "%s" "$TIER"' _ "$DETECTOR" >"$TMP/fallback-result"
+  actual="$(cat "$TMP/fallback-result")"
+  if [ "$actual" != "$expected" ]; then
+    printf 'FAIL shell fallback %s: expected %s, got %s\n' "$name" "$expected" "$actual" >&2
+    exit 1
+  fi
+  passed=$((passed + 1))
+}
+check_shell_fallback 'no-python pro' pro OPENAI_API_KEY=x MISTRAL_API_KEY=x OLLAMA_API_KEY=x
+check_shell_fallback 'no-python pro US fallback' ollama-chatgpt OPENAI_API_KEY=x MISTRAL_API_KEY=x OLLAMA_API_KEY=x DOTFILES_MISTRAL_REGION=us
+check_shell_fallback 'no-python ollama+mistral US fallback' ollama OLLAMA_API_KEY=x MISTRAL_API_KEY=x DOTFILES_MISTRAL_REGION=us
+
 check_table() {
   table="$1"
   awk -F '|' '/Available signals \(first matching rule wins\)/ { in_table=1; next } in_table && /^\|---/ { next } in_table && /^\|/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 != "") { print $2 "\t" $3; count++; if (count == 12) exit } }' "$table" >"$TMP/rows"
