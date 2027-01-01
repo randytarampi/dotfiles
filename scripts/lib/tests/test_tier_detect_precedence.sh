@@ -53,10 +53,13 @@ check() {
 }
 
 check 'cloud all' ollama-chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
+check 'cloud pro' pro OPENAI_API_KEY=x MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa OLLAMA_API_KEY=x
 check 'cloud openai' ollama-chatgpt OPENAI_API_KEY=x OLLAMA_API_KEY=x
 check 'cloud mistral' ollama-mistral MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa OLLAMA_API_KEY=x
 check 'cloud anthropic' anthropic ANTHROPIC_API_KEY=x OLLAMA_API_KEY=x
-check 'cloud alone' pro OLLAMA_API_KEY=x
+check 'cloud alone' ollama OLLAMA_API_KEY=x
+check 'cloud pro us fallback' ollama-chatgpt OPENAI_API_KEY=x MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa OLLAMA_API_KEY=x DOTFILES_MISTRAL_REGION=us
+check 'cloud mistral us fallback' ollama MISTRAL_API_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa OLLAMA_API_KEY=x DOTFILES_MISTRAL_REGION=us
 check 'openai anthropic' chatgpt-anthropic OPENAI_API_KEY=x ANTHROPIC_API_KEY=x
 check 'openai alone' chatgpt OPENAI_API_KEY=x
 check 'anthropic alone' anthropic ANTHROPIC_API_KEY=x
@@ -87,23 +90,25 @@ check 'ollama-chatgpt negative regression' ollama-chatgpt OPENAI_API_KEY=x OLLAM
 
 check_table() {
   table="$1"
-  awk -F '|' '/Available signals \(first matching rule wins\)/ { in_table=1; next } in_table && /^\|---/ { next } in_table && /^\|/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 != "") { print $2 "\t" $3; count++; if (count == 11) exit } }' "$table" >"$TMP/rows"
+  awk -F '|' '/Available signals \(first matching rule wins\)/ { in_table=1; next } in_table && /^\|---/ { next } in_table && /^\|/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); gsub(/^[[:space:]]+|[[:space:]]+$/, "", $3); if ($2 != "") { print $2 "\t" $3; count++; if (count == 12) exit } }' "$table" >"$TMP/rows"
   expected_labels='Ollama Cloud + OpenAI + Anthropic
-Ollama Cloud + OpenAI
+Ollama Cloud + OpenAI + Mistral, without Anthropic
+Ollama Cloud + OpenAI, without Mistral or Anthropic
 Ollama Cloud + Mistral, without OpenAI
 Ollama Cloud + Anthropic, without OpenAI or Mistral
-Ollama Cloud alone
+Ollama Cloud alone or Mistral unavailable in region
 OpenAI + Anthropic, without Ollama Cloud
-OpenAI alone
+OpenAI alone or OpenAI + Mistral, without Ollama Cloud
 Anthropic alone
 Mistral alone
 Eligible Ollama or gated oMLX local engine
 No qualifying signals'
   expected_tiers='ollama-chatgpt-anthropic
+pro
 ollama-chatgpt
 ollama-mistral
 anthropic
-pro
+ollama
 chatgpt-anthropic
 chatgpt
 anthropic
@@ -120,8 +125,8 @@ local'
       return 1
     fi
   done <"$TMP/rows"
-  if [ "$index" -ne 11 ]; then
-    printf 'FAIL docs table: expected 11 rows, actual %s\n' "$index" >&2
+  if [ "$index" -ne 12 ]; then
+    printf 'FAIL docs table: expected 12 rows, actual %s\n' "$index" >&2
     return 1
   fi
 }
@@ -133,7 +138,7 @@ check_table "$ROOT/docs/tiers.md"
 } >"$TMP/tiers-shifted.md"
 check_table "$TMP/tiers-shifted.md"
 # shellcheck disable=SC2016
-sed 's/^| Ollama Cloud + OpenAI | `ollama-chatgpt` |$/| Ollama Cloud + OpenAI | `ollama-chatgpt-anthropic` |/' "$ROOT/docs/tiers.md" >"$TMP/tiers-mutated.md"
+sed 's/^| Ollama Cloud + OpenAI, without Mistral or Anthropic | `ollama-chatgpt` |$/| Ollama Cloud + OpenAI, without Mistral or Anthropic | `ollama-chatgpt-anthropic` |/' "$ROOT/docs/tiers.md" >"$TMP/tiers-mutated.md"
 if cmp -s "$ROOT/docs/tiers.md" "$TMP/tiers-mutated.md"; then
   printf 'FAIL table mutation did not change the labelled row\n' >&2
   exit 1
@@ -142,5 +147,5 @@ if check_table "$TMP/tiers-mutated.md" >"$TMP/mutation.out" 2>&1; then
   printf 'FAIL table mutation was not detected\n' >&2
   exit 1
 fi
-grep -F "docs row 2 (Ollama Cloud + OpenAI): expected ollama-chatgpt, actual \`ollama-chatgpt-anthropic\`" "$TMP/mutation.out" >/dev/null
+grep -F "docs row 3 (Ollama Cloud + OpenAI, without Mistral or Anthropic): expected ollama-chatgpt, actual \`ollama-chatgpt-anthropic\`" "$TMP/mutation.out" >/dev/null
 printf 'PASS: %s tier precedence cases\n' "$passed"

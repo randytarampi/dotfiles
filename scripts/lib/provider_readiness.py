@@ -94,7 +94,7 @@ def get_ready_providers(environ: Optional[dict] = None) -> list:
 # here until their model IDs and variant/tool/image acceptance are shown.
 PRESET_REQUIREMENTS = {
     "ollama": {"ollama"},
-    "pro": {"ollama"},
+    "pro": {"ollama", "openai", "mistral"},
     "chatgpt": {"openai"},
     "anthropic": {"anthropic"},
     "ollama-chatgpt": {"ollama", "openai"},
@@ -155,6 +155,8 @@ def get_tier_recommendation(
 
     if has_ollama and has_openai and has_anthropic:
         return "ollama-chatgpt-anthropic"
+    if has_ollama and has_openai and has_mistral and mistral_ready:
+        return "pro"
     if has_ollama and has_openai:
         return "ollama-chatgpt"
     if has_ollama and has_mistral and not has_openai and mistral_ready:
@@ -164,7 +166,7 @@ def get_tier_recommendation(
         # three-provider preset is ready when OpenAI is unavailable.
         return "anthropic"
     if has_ollama:
-        return "pro"
+        return "ollama"
     if has_openai and has_anthropic:
         return "chatgpt-anthropic"
     if has_openai:

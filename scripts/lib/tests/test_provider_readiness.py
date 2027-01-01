@@ -68,6 +68,17 @@ def test_unknown_preset_is_not_ready_and_max_is_not_supported():
     assert READINESS.is_preset_ready("mistral", {"MISTRAL_API_KEY": "a" * 32}) is True
     assert (
         READINESS.is_preset_ready(
+            "pro",
+            {
+                "OLLAMA_API_KEY": "x",
+                "OPENAI_API_KEY": "x",
+                "MISTRAL_API_KEY": "a" * 32,
+            },
+        )
+        is True
+    )
+    assert (
+        READINESS.is_preset_ready(
             "ollama-mistral", {"OLLAMA_API_KEY": "x", "MISTRAL_API_KEY": "a" * 32}
         )
         is True
@@ -80,11 +91,19 @@ def test_unknown_preset_is_not_ready_and_max_is_not_supported():
         ({}, "local"),
         ({"MISTRAL_API_KEY": "a" * 32}, "mistral"),
         ({"OLLAMA_API_KEY": "x", "MISTRAL_API_KEY": "a" * 32}, "ollama-mistral"),
-        ({"OLLAMA_API_KEY": "x"}, "pro"),
+        ({"OLLAMA_API_KEY": "x"}, "ollama"),
         ({"OPENAI_API_KEY": "x"}, "chatgpt"),
         ({"ANTHROPIC_API_KEY": "x"}, "anthropic"),
         ({"OPENAI_API_KEY": "x", "ANTHROPIC_API_KEY": "x"}, "chatgpt-anthropic"),
         ({"OLLAMA_API_KEY": "x", "OPENAI_API_KEY": "x"}, "ollama-chatgpt"),
+        (
+            {
+                "OLLAMA_API_KEY": "x",
+                "OPENAI_API_KEY": "x",
+                "MISTRAL_API_KEY": "a" * 32,
+            },
+            "pro",
+        ),
         ({"OLLAMA_API_KEY": "x", "ANTHROPIC_API_KEY": "x"}, "anthropic"),
         (
             {
@@ -232,11 +251,18 @@ def test_us_region_withholds_mistral_presets_and_recommendations():
     }
     assert READINESS.is_preset_ready("mistral", env) is False
     assert READINESS.is_preset_ready("ollama-mistral", env) is False
-    assert READINESS.get_tier_recommendation(env) == "pro"
+    assert READINESS.is_preset_ready("pro", env) is False
+    assert READINESS.get_tier_recommendation(env) == "ollama"
     assert READINESS.get_tier_recommendation(env) != "ollama-mistral"
     global_env = {**env, "DOTFILES_MISTRAL_REGION": "global"}
     assert READINESS.get_tier_recommendation(global_env) == "ollama-mistral"
     assert READINESS.is_preset_ready("ollama-mistral", global_env) is True
+    pro_env = {**global_env, "OPENAI_API_KEY": "synthetic"}
+    assert READINESS.is_preset_ready("pro", pro_env) is True
+    assert READINESS.get_tier_recommendation(pro_env) == "pro"
+    pro_us = {**pro_env, "DOTFILES_MISTRAL_REGION": "us"}
+    assert READINESS.is_preset_ready("pro", pro_us) is False
+    assert READINESS.get_tier_recommendation(pro_us) == "ollama-chatgpt"
 
 
 def test_us_region_presets_rejected_by_direct_consumers(tmp_path):

@@ -193,7 +193,7 @@
     "ollama-cloud-kimi": {
       "provider": "ollama-cloud",
       "primaryModel": "kimi-k3.1-pro",
-      "fasterModel": "kimi-k2.7-code",
+      "fasterModel": "kimi-k3.2-flash",
       "fasterProvider": "ollama-cloud"
     },
     "ollama-cloud-inkling": {

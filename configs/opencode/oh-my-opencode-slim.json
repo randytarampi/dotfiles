@@ -15,8 +15,8 @@
         ]
       },
       "oracle": {
-        "model": "ollama-cloud/kimi-k3.1-pro",
-        "variant": "max",
+        "model": "openai/gpt-6.2-sol",
+        "variant": "high",
         "skills": [
           "simplify"
         ],
@@ -25,7 +25,7 @@
         ]
       },
       "librarian": {
-        "model": "ollama-cloud/gemma4:31b",
+        "model": "ollama-cloud/deepseek-v4.1-flash",
         "variant": "low",
         "skills": [],
         "mcps": [
@@ -33,38 +33,43 @@
         ]
       },
       "explorer": {
-        "model": "ollama-cloud/gemma4:31b",
-        "variant": "low",
-        "skills": [
-          "codemap"
-        ],
+        "model": "mistral/mistral-large-4",
+        "variant": "medium",
+        "skills": [],
         "mcps": [
-          "codegraph"
+          "*"
         ]
       },
       "designer": {
-        "model": "ollama-cloud/glm-5.4",
-        "variant": "medium",
-        "skills": [
-          "agent-browser"
-        ],
-        "mcps": []
-      },
-      "fixer": {
-        "model": "ollama-cloud/kimi-k2.7-code",
+        "model": "mistral/mistral-large-4",
         "variant": "high",
         "skills": [],
         "mcps": [
-          "codegraph"
+          "*"
+        ]
+      },
+      "fixer": {
+        "model": "openai/gpt-6.2-sol",
+        "variant": "high",
+        "skills": [
+          "*"
+        ],
+        "mcps": [
+          "*",
+          "!context7"
         ]
       },
       "observer": {
-        "model": "ollama-cloud/gemma4:31b",
-        "variant": "low"
+        "model": "mistral/mistral-small-latest",
+        "variant": "high"
       },
       "council": {
-        "model": "ollama-cloud/glm-5.4",
-        "variant": "high"
+        "model": "ollama-cloud/kimi-k3.1-pro",
+        "variant": "max",
+        "skills": [],
+        "mcps": [
+          "*"
+        ]
       },
       "marketplace": {
         "agents": [
@@ -828,7 +833,7 @@
         "variant": "low"
       },
       "designer": {
-        "model": "google/models/gemini-3.5-flash"
+        "model": "github-copilot/gemini-3.5-flash"
       },
       "fixer": {
         "model": "openai/gpt-6-luna",
@@ -1078,7 +1083,7 @@
       },
       "explorer": {
         "model": "openai/gpt-6-luna",
-        "variant": "low",
+        "variant": "xhigh",
         "skills": [
           "codemap"
         ],
@@ -1096,7 +1101,7 @@
       },
       "fixer": {
         "model": "openai/gpt-6.2-sol",
-        "variant": "high",
+        "variant": "xhigh",
         "skills": [],
         "mcps": [
           "codegraph"
@@ -1373,14 +1378,20 @@
     "presets": {
       "pro": {
         "alpha": {
-          "model": "ollama-cloud/deepseek-v4.1-flash"
+          "model": "ollama-cloud/deepseek-v4.1-flash",
+          "variant": "max"
         },
         "beta": {
-          "model": "ollama-cloud/glm-5.4",
+          "model": "openai/gpt-6.2-sol",
           "variant": "high"
         },
         "gamma": {
-          "model": "ollama-cloud/kimi-k3.1-pro"
+          "model": "mistral/mistral-large-4",
+          "variant": "high"
+        },
+        "council": {
+          "model": "ollama-cloud/kimi-k3.1-pro",
+          "variant": "max"
         }
       },
       "ollama-chatgpt": {
@@ -1551,18 +1562,20 @@
         "presets": {
           "pro": {
             "alpha": {
-              "model": "ollama-cloud/deepseek-v4.1-flash"
+              "model": "ollama-cloud/deepseek-v4.1-flash",
+              "variant": "max"
             },
             "beta": {
-              "model": "ollama-cloud/glm-5.4",
+              "model": "openai/gpt-6.2-sol",
               "variant": "high"
             },
             "gamma": {
-              "model": "ollama-cloud/kimi-k3.1-pro"
+              "model": "mistral/mistral-large-4",
+              "variant": "high"
             },
             "council": {
-              "model": "ollama-cloud/glm-5.4",
-              "variant": "high"
+              "model": "ollama-cloud/kimi-k3.1-pro",
+              "variant": "max"
             }
           }
         }
@@ -1575,13 +1588,13 @@
           "ollama-cloud/glm-5.4"
         ],
         "librarian": [
-          "ollama-cloud/deepseek-v4.1-flash"
+          "mistral/mistral-small-latest"
         ],
         "explorer": [
           "ollama-cloud/deepseek-v4.1-flash"
         ],
         "fixer": [
-          "ollama-cloud/deepseek-v4.1-flash"
+          "ollama-cloud/kimi-k3.2-flash"
         ],
         "designer": [
           "ollama-cloud/deepseek-v4.1-flash"
@@ -2260,7 +2273,7 @@
           "ollama-cloud/deepseek-v4.1-flash"
         ],
         "fixer": [
-          "ollama-cloud/deepseek-v4.1-flash"
+          "ollama-cloud/kimi-k3.2-flash"
         ],
         "designer": [
           "ollama-cloud/deepseek-v4.1-flash"

@@ -795,7 +795,7 @@ def get_voice_config(tier: str, options=None, state=None) -> dict:
         "omo-slim-thirty-dollars",
     )
     is_local_tier = tier.startswith("local")
-    is_pro_tier = tier_registry.is_ollama_cloud_only_preset(tier)
+    is_pro_tier = tier_registry.uses_ollama_cloud_voice(tier)
     unresolved = False
     no_local_models = False
     registry = tier_registry.load_registry()

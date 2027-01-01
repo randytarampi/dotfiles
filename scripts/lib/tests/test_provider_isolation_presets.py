@@ -43,7 +43,7 @@ def _generated(preset, monkeypatch):
     return combined, direct, config
 
 
-@pytest.mark.parametrize("preset", ["pro", "ollama"])
+@pytest.mark.parametrize("preset", ["ollama"])
 def test_ollama_cloud_only_presets_registry_identical_routes(monkeypatch, preset):
     combined, direct, config = _generated(preset, monkeypatch)
     assert combined == {}
@@ -55,10 +55,19 @@ def test_ollama_cloud_only_presets_registry_identical_routes(monkeypatch, preset
     assert "ollama" in config["disabled_providers"]
 
 
-def test_new_ollama_and_old_pro_generate_identical_provider_sets(monkeypatch):
-    _, _, pro_config = _generated("pro", monkeypatch)
+def test_ollama_stays_cloud_only_while_pro_is_mixed(monkeypatch):
     _, _, ollama_config = _generated("ollama", monkeypatch)
-    assert pro_config == ollama_config
+    assert "ollama" not in ollama_config["providers"]
+    combined, direct, pro_config = _generated("pro", monkeypatch)
+    assert combined == {}
+    assert set(direct) == {"ollama-cloud/glm"}
+    assert "ollama" not in pro_config["providers"]
+    assert "ollama-cloud" in pro_config["providers"]
+    pro_config["providers"]["anthropic"] = {}
+    pro_config["providers"]["ollama"] = _local_ollama()
+    configure.isolate_mistral_preset_providers(pro_config, "pro", {})
+    assert "anthropic" in pro_config["disabled_providers"]
+    assert "ollama" in pro_config["disabled_providers"]
 
 
 def test_voice_resolution_treats_ollama_and_pro_identically(monkeypatch):
@@ -120,6 +129,13 @@ def test_mistral_presets_keep_their_declared_provider_sets():
     assert "anthropic" in ollama_mistral["disabled_providers"]
     assert "ollama" in ollama_mistral["disabled_providers"]
     assert "cloudflare" in ollama_mistral["disabled_providers"]
+    pro = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base), "pro", {"omlx": {}}
+    )
+    assert set(pro["providers"]) == {"ollama-cloud", "openai", "mistral"}
+    assert "anthropic" in pro["disabled_providers"]
+    assert "ollama" in pro["disabled_providers"]
+    assert "github-copilot" in pro["disabled_providers"]
 
 
 def test_unrelated_preset_does_not_implicitly_expose_mistral_route():

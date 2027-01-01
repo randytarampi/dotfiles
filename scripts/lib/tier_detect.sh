@@ -79,18 +79,24 @@ detect_tier() {
       # Conservative shell fallback; no PATH-executable OAuth fiction.
       if [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
         TIER="ollama-chatgpt-anthropic"
+      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]] && [[ "$_has_mistral" == true ]]; then
+        TIER="pro"
       elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_openai" == true ]]; then
         TIER="ollama-chatgpt"
+      elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_mistral" == true ]] && [[ "$_has_openai" != true ]]; then
+        TIER="ollama-mistral"
       elif [[ "$_has_ollama_cloud" == true ]] && [[ "$_has_anthropic" == true ]]; then
         TIER="anthropic"
       elif [[ "$_has_ollama_cloud" == true ]]; then
-        TIER="pro"
+        TIER="ollama"
       elif [[ "$_has_openai" == true ]] && [[ "$_has_anthropic" == true ]]; then
         TIER="chatgpt-anthropic"
       elif [[ "$_has_openai" == true ]]; then
         TIER="chatgpt"
       elif [[ "$_has_anthropic" == true ]]; then
         TIER="anthropic"
+      elif [[ "$_has_mistral" == true ]]; then
+        TIER="mistral"
       else
         TIER="local"
       fi
