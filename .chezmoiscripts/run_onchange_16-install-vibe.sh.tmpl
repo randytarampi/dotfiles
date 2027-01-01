@@ -72,11 +72,15 @@ verify_brew_vibe() {
 }
 
 verify_uv_vibe() {
-  local listing in_pkg="" listed_vibe="" listed_acp="" actual_vibe actual_acp
+  local listing in_pkg="" listed_env="" listed_vibe="" listed_acp=""
+  local actual_vibe actual_acp canonical_env canonical_vibe canonical_acp
   listing="$(uv tool list --show-paths 2>/dev/null || true)"
   while IFS= read -r line; do
     if [[ "$line" == mistral-vibe\ * ]]; then
       in_pkg=1
+      if [[ "$line" =~ \(([^()]*)\)$ ]]; then
+        listed_env="${BASH_REMATCH[1]}"
+      fi
       continue
     fi
     if [[ "$line" == -* ]]; then
@@ -92,8 +96,8 @@ verify_uv_vibe() {
     fi
     in_pkg=""
   done <<< "$listing"
-  if [[ -z "$listed_vibe" || -z "$listed_acp" ]]; then
-    warn "uv tool reports mistral-vibe, but --show-paths did not list both vibe and vibe-acp executables; inspect uv tool list --show-paths before trusting this installation."
+  if [[ -z "$listed_env" || -z "$listed_vibe" || -z "$listed_acp" ]]; then
+    warn "uv tool reports mistral-vibe, but --show-paths did not include the package environment and both executable records; inspect uv tool list --show-paths before trusting this installation."
     return 1
   fi
   actual_vibe="$(command -v vibe 2>/dev/null || true)"
@@ -103,10 +107,17 @@ verify_uv_vibe() {
     return 1
   fi
   if [[ "$(canonical_path "$actual_vibe")" != "$(canonical_path "$listed_vibe")" || "$(canonical_path "$actual_acp")" != "$(canonical_path "$listed_acp")" ]]; then
-    warn "PATH resolves Mistral Vibe differently from the uv tool package installation (uv lists vibe=$listed_vibe vibe-acp=$listed_acp; PATH gives vibe=$actual_vibe vibe-acp=$actual_acp). Repair PATH or reinstall with uv tool."
+    warn "PATH resolves Mistral Vibe differently from the uv tool executable records (uv lists vibe=$listed_vibe vibe-acp=$listed_acp; PATH gives vibe=$actual_vibe vibe-acp=$actual_acp). Repair PATH or reinstall with uv tool."
     return 1
   fi
-  ok "Mistral Vibe (uv tool) package provenance verified: vibe=$actual_vibe vibe-acp=$actual_acp"
+  canonical_env="$(canonical_path "$listed_env")"
+  canonical_vibe="$(canonical_path "$actual_vibe")"
+  canonical_acp="$(canonical_path "$actual_acp")"
+  if [[ "$canonical_vibe" != "$canonical_env"/* || "$canonical_acp" != "$canonical_env"/* ]]; then
+    warn "uv tool reports package environment $listed_env, but PATH executables resolve to vibe=$canonical_vibe vibe-acp=$canonical_acp outside it; shared bin files may have been overwritten. Reinstall with: uv tool install --force --python 3.14 mistral-vibe"
+    return 1
+  fi
+  ok "Mistral Vibe (uv tool) package provenance verified in $listed_env: vibe=$actual_vibe vibe-acp=$actual_acp"
   return 0
 }
 
