@@ -289,6 +289,7 @@ def main():
     root = os.path.abspath(args.workspace_root)
     opencode_dir = os.path.join(root, ".opencode")
     load_project_env(opencode_dir)
+    enable_data_policy_cli(args)
     if args.preset is None:
         args.preset = os.environ.get("DOTFILES_PROJECT_PRESET")
     if args.skip is None:

@@ -74,6 +74,7 @@ def main():
     # Load environment variables
     if not load_env():
         logger.warning("~/.env not found, skipping env load")
+    enable_data_policy_cli(args)
 
     project_root = os.path.abspath(os.path.expanduser(args.project_dir))
     groups_json = os.path.join(

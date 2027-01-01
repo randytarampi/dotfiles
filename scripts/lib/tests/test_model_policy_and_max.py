@@ -1,7 +1,9 @@
 """Generic nonstandard-policy gating and the explicit max preset."""
 
+import argparse
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import cli_helpers
@@ -181,9 +183,6 @@ def test_max_and_provider_isolation_in_configure_opencode():
 
 
 def test_data_policy_cli_helper_sets_env_and_forwards():
-    import argparse
-    import os
-
     parser = argparse.ArgumentParser()
     cli_helpers.add_data_policy_args(parser)
     args = parser.parse_args(["--allow-nonstandard-data-policy-models"])

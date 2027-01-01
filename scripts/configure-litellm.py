@@ -1077,6 +1077,7 @@ def main(argv=None):
         parser.error("--port requires --require-ready")
     if not load_env():
         logger.warning("~/.env not found")
+    enable_data_policy_cli(args)
     if os.environ.get(GATE_ENV, "0") != "1":
         logger.info("%s is not enabled; skipping LiteLLM setup", GATE_ENV)
         return 0

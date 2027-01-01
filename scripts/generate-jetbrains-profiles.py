@@ -865,6 +865,7 @@ def main():
     # inside make deploy / configure-jetbrains-ai.py the parent already
     # carries them.
     load_env()
+    enable_data_policy_cli(args)
     args.local_fallback_preset = args.local_fallback_preset or os.environ.get(
         "DOTFILES_LOCAL_FALLBACK_PRESET"
     )

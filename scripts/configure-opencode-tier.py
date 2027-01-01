@@ -83,7 +83,7 @@ def _collect_policy_refs(node, refs=None):
     return refs
 
 
-def _consumer_advertised_model_refs(config_dir, use_gateway):
+def _consumer_advertised_model_refs(config_dir):
     path = os.path.join(config_dir, "opencode.json")
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -648,7 +648,7 @@ def orchestrate_tier_switch(
     source_presets_data = registry.get("presets", {})
     # Refresh dormant policy-balanced presets from the source so previews
     # enabled in an earlier generation do not linger after opt-in is removed.
-    advertised_refs = _consumer_advertised_model_refs(config_dir, use_litellm_proxy)
+    advertised_refs = _consumer_advertised_model_refs(config_dir)
     standard_presets = standard_registry.get("presets", {})
     dormant_standard_presets = set()
     for preset_name in POLICY_BALANCED_PRESETS:
@@ -994,6 +994,7 @@ def main():
     args = parser.parse_args()
     enable_data_policy_cli(args)
     load_env()
+    enable_data_policy_cli(args)
     evidence_mode = args.model_evidence or "off"
     if os.environ.get("DOTFILES_USE_MODEL_EVIDENCE_RANKING") == "1":
         logger.info(
