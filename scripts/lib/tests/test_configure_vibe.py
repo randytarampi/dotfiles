@@ -439,3 +439,47 @@ def test_chmod_failure_rolls_back_fragment_and_manifest(vibe_home, monkeypatch):
     assert _install(vibe_home, "--force") == 1
     assert fragment.read_text() == "drift"
     assert manifest_path.read_bytes() == manifest_before
+
+
+def test_fresh_install_failure_removes_new_directories(vibe_home, monkeypatch):
+    monkeypatch.setattr(
+        configure_vibe,
+        "save_manifest",
+        lambda manifest: (_ for _ in ()).throw(OSError("manifest write denied")),
+    )
+    assert _install(vibe_home) == 1
+    assert not vibe_home.exists()
+
+
+def test_existing_directory_mode_is_restored_on_failure(vibe_home, monkeypatch):
+    config_d = vibe_home / "config.d"
+    config_d.mkdir(parents=True)
+    config_d.chmod(0o755)
+    monkeypatch.setattr(
+        configure_vibe,
+        "save_manifest",
+        lambda manifest: (_ for _ in ()).throw(OSError("manifest write denied")),
+    )
+    assert _install(vibe_home) == 1
+    assert config_d.stat().st_mode & 0o777 == 0o755
+    assert list(config_d.iterdir()) == []
+    assert not (vibe_home / ".dotfiles-manifest.json").exists()
+
+
+def test_manifest_only_repair_is_saved_and_audit_passes(vibe_home):
+    assert _install(vibe_home) == 0
+    manifest_path = vibe_home / ".dotfiles-manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["10-dotfiles-core.toml"]["sha256"] = "0" * 64
+    manifest_path.write_text(json.dumps(manifest))
+    fragment = vibe_home / "config.d" / "10-dotfiles-core.toml"
+    mtime = fragment.stat().st_mtime_ns
+    assert _install(vibe_home, "--check") == 1
+    assert _install(vibe_home) == 0
+    assert fragment.stat().st_mtime_ns == mtime
+    assert configure_vibe.load_manifest()["10-dotfiles-core.toml"][
+        "sha256"
+    ] == configure_vibe.sha256_text(
+        configure_vibe.FRAGMENTS["10-dotfiles-core.toml"]["content"]
+    )
+    assert _install(vibe_home, "--check") == 0
