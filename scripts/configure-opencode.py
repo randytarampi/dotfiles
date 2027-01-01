@@ -114,6 +114,7 @@ from unavailable_presets import (  # noqa: E402
 )
 from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap.
     apply_policy_preset_balance,
+    filter_allowlist_models,
     mistral_preset_region_error,
     POOLSIDE_ROUTED_CONTEXT,
     POOLSIDE_ROUTED_MODEL_ID,
@@ -716,13 +717,7 @@ def apply_litellm_client_gate(config: dict) -> None:
             allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))["models"]
         except (OSError, json.JSONDecodeError):
             continue
-        if allowlist_provider == "mistral":
-            allowed = set(provider_models("mistral", os.environ))
-            allowlist = {
-                model_id: model
-                for model_id, model in allowlist.items()
-                if model_id in allowed
-            }
+        allowlist = filter_allowlist_models(allowlist_provider, allowlist, os.environ)
         for model_id, model in allowlist.items():
             # Google allowlist keys are bare while the gateway aliases strip
             # the native 'models/' prefix; OpenRouter allowlist keys use the
@@ -2143,6 +2138,31 @@ def main():
     if os.path.exists(openrouter_models_path):
         with open(openrouter_models_path, "r", encoding="utf-8") as f:
             openrouter_models = json.load(f).get("models", {})
+
+    for provider_name, model_map in (
+        ("openai", openai_models),
+        ("ollama-cloud", ollama_cloud_models),
+        ("anthropic", anthropic_models),
+        ("opencode", opencode_models),
+        ("github-copilot", github_copilot_models),
+        ("google", google_models),
+        ("openrouter", openrouter_models),
+    ):
+        filtered = filter_allowlist_models(provider_name, model_map, os.environ)
+        if provider_name == "openai":
+            openai_models = filtered
+        elif provider_name == "ollama-cloud":
+            ollama_cloud_models = filtered
+        elif provider_name == "anthropic":
+            anthropic_models = filtered
+        elif provider_name == "opencode":
+            opencode_models = filtered
+        elif provider_name == "github-copilot":
+            github_copilot_models = filtered
+        elif provider_name == "google":
+            google_models = filtered
+        elif provider_name == "openrouter":
+            openrouter_models = filtered
 
     models_dev_data = fetch_models_dev()
 

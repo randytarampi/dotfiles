@@ -1193,3 +1193,72 @@ def test_first_time_local_switch_without_models_creates_no_seed_config(
         ):
             configure_tier.orchestrate_tier_switch("local", False, [], dry_run=False)
     assert list(target_dir.iterdir()) == []
+
+
+def test_tier_switch_refreshes_dormant_pro_max_policy_variants(tmp_path, monkeypatch):
+    source = json.loads(
+        (REPO_ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    target_data = json.loads(json.dumps(source))
+    target_data["presets"]["pro"]["explorer"]["model"] = "mistral/mistral-5-0-flash"
+    target_data["presets"]["pro"]["explorer"]["variant"] = "high"
+    target = tmp_path / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(target_data), encoding="utf-8")
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(tmp_path)}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=source
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        configure_tier.orchestrate_tier_switch("max", False, [])
+    written = json.loads(target.read_text(encoding="utf-8"))
+    assert written["presets"]["pro"]["explorer"]["model"] == "mistral/mistral-large-4"
+    assert written["presets"]["max"]["explorer"]["model"] == "mistral/mistral-large-4"
+
+
+def test_tier_switch_refuses_preview_refs_missing_from_direct_provider_inventory(
+    tmp_path, monkeypatch
+):
+    source = json.loads(
+        (REPO_ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    target = tmp_path / "oh-my-opencode-slim.json"
+    target.write_text(json.dumps(source), encoding="utf-8")
+    (tmp_path / "opencode.json").write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "mistral": {
+                        "models": {
+                            "mistral-large-4": {"name": "large"},
+                            "mistral-small-latest": {"name": "small"},
+                        }
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    with (
+        patch.dict(
+            os.environ,
+            {
+                "OPENCODE_DIR": str(tmp_path),
+                "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS": "1",
+            },
+        ),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=source
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        with pytest.raises(RuntimeError, match="policy-gated model"):
+            configure_tier.orchestrate_tier_switch("max", False, [])
+    assert json.loads(target.read_text(encoding="utf-8"))["preset"] == "ollama-chatgpt"

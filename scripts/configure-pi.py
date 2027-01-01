@@ -72,7 +72,9 @@ from opencode_config import (  # noqa: E402 -- local import follows bootstrap.
 )
 from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap.
     apply_policy_preset_balance,
+    filter_allowed_model_refs,
     mistral_preset_region_error,
+    model_ref_policy_allowed,
     PROVIDER_ENDPOINTS,
     provider_models,
     provider_base_url,
@@ -885,7 +887,9 @@ def main():
             )
         if unsupported:
             p.error("--profiles-only does not support: " + ", ".join(unsupported))
-        registry = tier_registry.load_registry(SLIM)
+        registry = apply_policy_preset_balance(
+            tier_registry.load_registry(SLIM), os.environ
+        )
         if args.preset in DYNAMIC_FREE_PRESETS:
             registry, _ = prepare_dynamic_free_registry(
                 registry, [args.preset], os.environ
@@ -1221,9 +1225,8 @@ def main():
         # Pi deployment is never asked to hold the OpenCode key. The
         # advertisement set is the one `litellm_cloud_aliases` just read, so
         # this does not repeat the catalogue request.
-        authorization = authorize_gateway_client(
-            "pi", catalogue=set(cloud_routes.get("_available", {}))
-        )
+        raw_available = cloud_routes.get("_available", {})
+        authorization = authorize_gateway_client("pi", catalogue=set(raw_available))
         if not authorization.permitted:
             logger.critical(
                 "Refusing gateway-only Pi configuration (%s): %s "
@@ -1234,8 +1237,11 @@ def main():
                 authorization.reason,
             )
             return 1
-        # Every advertised gateway identity belongs in Pi's model list —
-        # users pick from /model, not just preset role selections.
+        # Every policy-allowed advertised gateway identity belongs in Pi's
+        # model list — users pick from /model, not just preset role selections.
+        cloud_routes["_available"] = filter_allowed_model_refs(
+            raw_available, os.environ
+        )
         gateway_models.update(cloud_routes.get("_available", {}))
         if preset in DYNAMIC_FREE_PRESETS and dynamic_audit:
             selected_refs = dynamic_audit["presets"][preset]["selected"]
@@ -1259,6 +1265,13 @@ def main():
                 or model_ref.startswith("_local:")
             ):
                 resolved[role] = model_ref
+                continue
+            if not model_ref_policy_allowed(model_ref, os.environ):
+                logger.warning(
+                    "Pi model %s is excluded by its data-policy/region gate",
+                    model_ref,
+                )
+                resolved[role] = None
                 continue
             provider, model_id = model_ref.split("/", 1)
             if model_ref in cloud_routes.get("_available", {}):
