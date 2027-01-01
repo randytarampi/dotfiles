@@ -623,7 +623,7 @@ def _plan_install(force: bool) -> tuple[list[dict], dict[str, str], bool, str | 
                 "mode": existing_mode,
             }
         )
-    return operations, new_manifest, agents_changed, None
+    return operations, new_manifest, agents_changed, new_manifest != manifest
 
 
 def _restore_snapshot(path: Path, previous: tuple[bytes, int] | None) -> None:
@@ -647,7 +647,7 @@ def _restore_snapshot(path: Path, previous: tuple[bytes, int] | None) -> None:
 def _apply_operations(
     operations: list[dict], manifest: dict[str, dict[str, str]]
 ) -> None:
-    """Apply writes atomically with rollback of files and manifest on failure."""
+    """Apply writes atomically with rollback of files, directories and manifest."""
     snapshots: dict[Path, tuple[bytes, int] | None] = {}
     for operation in operations:
         path = operation["path"]
@@ -665,13 +665,62 @@ def _apply_operations(
         for operation in operations
         if operation["backup"] and not operation.get("no_backup")
     ]
-    # Preflight and create every required backup before any mutation.
+    # Preflight every backup destination before creating any directory or file.
     for path in backup_targets:
         _safe_backup_destination(path)
     try:
         backups = [_safe_backup(path) for path in backup_targets]
     except Exception as error:
         raise ConfigError(f"Refusing mutation: backup failed: {error}") from error
+    directory_snapshots: list[tuple[Path, bool, int | None]] = []
+    created_dirs: list[Path] = []
+    for directory in (VIBE_HOME, CONFIG_D_DIR):
+        if directory.exists() or directory.is_symlink():
+            if _is_reparse(directory) or not directory.is_dir():
+                raise ConfigError(
+                    f"Refusing unsafe configuration directory: {directory}"
+                )
+            directory_snapshots.append(
+                (directory, True, directory.stat().st_mode & 0o777)
+            )
+        else:
+            directory_snapshots.append((directory, False, None))
+
+    def _restore_directories() -> list[str]:
+        directory_errors: list[str] = []
+        for directory, existed, mode in reversed(directory_snapshots):
+            try:
+                if existed and mode is not None:
+                    if not directory.is_dir():
+                        raise OSError("expected directory is missing")
+                    os.chmod(directory, mode)
+                else:
+                    if directory.exists() and directory.is_dir():
+                        directory.rmdir()
+                    elif directory.exists():
+                        raise OSError("unexpected non-directory path")
+            except OSError as restore_error:
+                directory_errors.append(f"{directory}: {restore_error}")
+        return directory_errors
+
+    try:
+        if not directory_snapshots[0][1]:
+            VIBE_HOME.mkdir(parents=True)
+            created_dirs.append(VIBE_HOME)
+        if not directory_snapshots[1][1]:
+            CONFIG_D_DIR.mkdir(parents=True)
+            created_dirs.append(CONFIG_D_DIR)
+        os.chmod(CONFIG_D_DIR, 0o700)
+    except Exception as error:
+        recovery_errors = _restore_directories()
+        if recovery_errors:
+            raise RecoveryError(
+                f"{error}; directory rollback incomplete: " + "; ".join(recovery_errors)
+            ) from error
+        raise ConfigError(
+            f"Could not prepare Vibe config directory: {error}"
+        ) from error
+
     replaced: list[Path] = []
     try:
         for operation in operations:
@@ -686,6 +735,7 @@ def _apply_operations(
                 _restore_snapshot(path, snapshots.get(path))
             except Exception as restore_error:
                 recovery_errors.append(f"{path}: {restore_error}")
+        recovery_errors.extend(_restore_directories())
         if recovery_errors:
             raise RecoveryError(
                 f"{error}; rollback incomplete: " + "; ".join(recovery_errors)
@@ -790,33 +840,40 @@ def main(argv=None) -> int:
     if args.retire:
         return _retire(args.dry_run, args.force, args.no_backup)
     try:
-        operations, manifest, _, _ = _plan_install(args.force)
+        operations, manifest, _, manifest_changed = _plan_install(args.force)
     except ConfigError as error:
         logger.error(str(error))
         return 1
     if args.dry_run:
         for operation in operations:
             logger.info(f"[dry-run] Would write: {operation['path']}")
-        if not operations:
+        if manifest_changed:
+            logger.info(f"[dry-run] Would update manifest: {_manifest_path()}")
+        if not operations and not manifest_changed:
             logger.info("[dry-run] No changes needed")
         return 0
-    if not operations:
+    if not operations and not manifest_changed:
         logger.info("Vibe configuration already current.")
         return 0
     if args.no_backup:
         for operation in operations:
             operation["no_backup"] = True
     try:
-        CONFIG_D_DIR.mkdir(parents=True, exist_ok=True)
-        os.chmod(CONFIG_D_DIR, 0o700)
         _apply_operations(operations, manifest)
     except RecoveryError as error:
         logger.error(f"Vibe configuration failed and rollback was incomplete: {error}")
         return 1
+    except ConfigError as error:
+        logger.error(
+            f"Vibe configuration failed; no configuration changes were written: {error}"
+        )
+        return 1
     except Exception as error:
         logger.error(f"Vibe configuration failed; previous state restored: {error}")
         return 1
-    logger.info(f"Vibe configuration complete ({len(operations)} file(s) updated).")
+    logger.info(
+        f"Vibe configuration complete ({len(operations)} file(s) updated; manifest {'updated' if manifest_changed else 'unchanged'})."
+    )
     return 0
 
 
