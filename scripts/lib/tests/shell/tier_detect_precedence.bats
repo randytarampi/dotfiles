@@ -8,5 +8,5 @@ setup() {
   run "$REPO_ROOT/scripts/lib/tests/test_tier_detect_precedence.sh"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"PASS: 27 tier precedence cases"* ]]
+  [[ "$output" == *"PASS: 30 tier precedence cases"* ]]
 }
