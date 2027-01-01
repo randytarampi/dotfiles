@@ -1855,6 +1855,7 @@ def main():
             logger.warning(
                 f"{env_path} not found — run configure-secrets.py first for MCP server configs"
             )
+    enable_data_policy_cli(args)
 
     # Validate after env loading but before any managed configuration write.
     try:

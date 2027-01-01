@@ -918,6 +918,7 @@ def main():
     # Load ~/.env so standalone runs see gate/endpoint vars (OMLX_* etc.);
     # inside make deploy the parent environment already carries them.
     load_env()
+    enable_data_policy_cli(args)
     _missing_context_warned.clear()
     # Refuse explicitly unusable limits before writing any managed output.
     try:
