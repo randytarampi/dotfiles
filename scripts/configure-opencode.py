@@ -60,6 +60,7 @@ from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
 )
 from tier_registry import (  # noqa: E402
     excludes_local_ollama,
+    filter_role_overrides,
     is_max_mixed_preset,
     is_ollama_cloud_only_preset,
     is_pro_mixed_preset,
@@ -1870,28 +1871,54 @@ def _register_ollama_cloud_routes(
     )
 
 
-def _selected_model_providers(args):
-    providers = set()
-    for item in list(getattr(args, "role_models", None) or []) + list(
-        getattr(args, "category_models", None) or []
-    ):
+def _selected_model_providers(args, preset):
+    providers = {}
+    role_models = filter_role_overrides(
+        getattr(args, "role_models", None) or [], preset
+    )
+    for item in list(role_models) + list(getattr(args, "category_models", None) or []):
         if not isinstance(item, str) or "=" not in item:
             continue
         model = item.split("=", 1)[1]
-        if "/" in model:
-            providers.add(model.split("/", 1)[0])
+        if "/" not in model:
+            continue
+        provider, model_id = model.split("/", 1)
+        providers.setdefault(provider, set()).add(model_id)
     return providers
 
 
 def isolate_mistral_preset_providers(
-    config, preset, local_engine_providers, explicit_providers=None
+    config,
+    preset,
+    local_engine_providers,
+    explicit_providers=None,
+    local_ollama=None,
 ):
     """Keep declared provider sets explicit after all route registration."""
     allowed = set(ISOLATED_PRESET_PROVIDERS.get(preset, ()))
     if not allowed:
         return config
-    allowed.update(set(explicit_providers or ()) & set(local_engine_providers or {}))
     providers = config.get("providers", {})
+    explicit = explicit_providers or {}
+    if not isinstance(explicit, dict):
+        explicit = {provider: set() for provider in explicit}
+    for provider, models in explicit.items():
+        if provider in (local_engine_providers or {}):
+            allowed.add(provider)
+            continue
+        if provider == "ollama":
+            block = providers.get("ollama") or local_ollama
+            block_models = block.get("models") if isinstance(block, dict) else None
+            if isinstance(block_models, dict) and any(
+                model in block_models for model in models or ()
+            ):
+                providers["ollama"] = block
+                allowed.add("ollama")
+                config["disabled_providers"] = [
+                    item
+                    for item in config.get("disabled_providers", [])
+                    if item != "ollama"
+                ]
     removed = [provider for provider in list(providers) if provider not in allowed]
     for provider in removed:
         providers.pop(provider, None)
@@ -2844,7 +2871,8 @@ def main():
         config,
         args.preset,
         local_engine_providers,
-        _selected_model_providers(args),
+        _selected_model_providers(args, args.preset),
+        local_ollama=local_ollama,
     )
 
     if dynamic_registry is not None and get_litellm_proxy_mode():
