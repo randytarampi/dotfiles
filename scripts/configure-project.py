@@ -15,11 +15,18 @@ sys.path.insert(0, LIB_DIR)
 
 import logger  # noqa: E402  # sys.path bootstrap above is intentional.
 import opencode_host  # noqa: E402
-from env import load_env
-from preset_migration import RETIRED_LOCAL_PRESETS, migrate_preset_value
-from skills_manifest import CANONICAL_STORE, load_manifest, symlink_skill_to_targets
-from opencode_config import build_tier_args
-from cli_helpers import (
+from env import load_env  # noqa: E402 -- scripts/lib bootstrap.
+from preset_migration import (  # noqa: E402 -- scripts/lib bootstrap.
+    RETIRED_LOCAL_PRESETS,
+    migrate_preset_value,
+)
+from skills_manifest import (  # noqa: E402 -- scripts/lib bootstrap.
+    CANONICAL_STORE,
+    load_manifest,
+    symlink_skill_to_targets,
+)
+from opencode_config import build_tier_args  # noqa: E402 -- scripts/lib bootstrap.
+from cli_helpers import (  # noqa: E402 -- scripts/lib bootstrap.
     add_common_args,
     add_data_policy_args,
     add_skip_arg,
