@@ -1373,6 +1373,45 @@ def apply_dormant_policy_fallback(
     return slim_data
 
 
+def validate_selected_policy_inventory(slim_data, config, selected_preset):
+    """Refuse a selected preset whose policy-gated models cannot be routed."""
+    if not selected_preset or not isinstance(slim_data, dict):
+        return
+    section = {
+        "preset": (slim_data.get("presets") or {}).get(selected_preset, {}),
+        "council": ((slim_data.get("council") or {}).get("presets") or {}).get(
+            selected_preset, {}
+        ),
+        "tier": (slim_data.get("_tiers") or {}).get(selected_preset, {}),
+    }
+    if isinstance(slim_data.get("fallback"), dict):
+        section["fallback"] = slim_data["fallback"]
+    policy_refs = _collect_policy_refs(section)
+    if not policy_refs:
+        return
+    denied = sorted(
+        ref for ref in policy_refs if not model_ref_policy_allowed(ref, os.environ)
+    )
+    if denied:
+        raise RuntimeError(
+            "OpenCode configuration would reference policy-gated model(s) "
+            f"{', '.join(denied)}, but the current data-policy/region gate excludes "
+            "them; rerun with --allow-nonstandard-data-policy-models on an allowed "
+            "region"
+        )
+    if get_litellm_proxy_mode():
+        return
+    advertised = _advertised_model_refs(config)
+    missing = sorted(ref for ref in policy_refs if ref not in advertised)
+    if missing:
+        raise RuntimeError(
+            "OpenCode configuration would reference policy-gated model(s) "
+            f"{', '.join(missing)}, but the provider inventory does not advertise "
+            "them; rerun configure-opencode.py with the matching "
+            "--allow-nonstandard-data-policy-models flag and provider credentials"
+        )
+
+
 def prepare_config_candidates(
     config,
     slim_data,
@@ -2991,6 +3030,8 @@ def main():
                 selected_preset=args.preset,
                 **({"preserve_dynamic": True} if dynamic_registry is not None else {}),
             )
+        if not args.dry_run and tier_candidate is None:
+            validate_selected_policy_inventory(slim_data, config, args.preset)
     except Exception as e:
         logger.critical(f"Failed to prepare OpenCode Slim config: {e}")
         sys.exit(1)
