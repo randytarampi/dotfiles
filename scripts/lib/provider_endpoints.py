@@ -328,6 +328,14 @@ MISTRAL_PRESET_REQUIRED_MODELS = {
     "max": ("mistral-large-4", "mistral-small-latest"),
 }
 
+ISOLATED_PRESET_PROVIDERS = {
+    "mistral": frozenset({"mistral"}),
+    "ollama-mistral": frozenset({"mistral", "ollama-cloud"}),
+    "pro": frozenset({"mistral", "ollama-cloud", "openai"}),
+    "max": frozenset({"mistral", "ollama-cloud", "openai", "anthropic"}),
+    "ollama": frozenset({"ollama-cloud"}),
+}
+
 
 def mistral_preset_region_error(preset, environ=None):
     """Return an actionable error when a Mistral preset is unavailable."""
