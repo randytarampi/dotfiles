@@ -166,7 +166,10 @@ def add_data_policy_args(parser):
 
 
 def enable_data_policy_cli(args):
-    """Translate the CLI opt-in into the shared environment contract."""
+    """Translate the CLI opt-in into the shared environment contract.
+
+    Call again after any load_env() so an explicit flag wins over a saved .env default.
+    """
     if getattr(args, "allow_nonstandard_data_policy_models", False):
         os.environ[DATA_POLICY_ENV] = "1"
 
