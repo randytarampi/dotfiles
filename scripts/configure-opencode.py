@@ -118,6 +118,7 @@ from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap
     mistral_preset_region_error,
     model_ref_is_nonstandard,
     model_ref_policy_allowed,
+    ISOLATED_PRESET_PROVIDERS,
     POLICY_BALANCED_PRESETS,
     POOLSIDE_ROUTED_CONTEXT,
     POOLSIDE_ROUTED_MODEL_ID,
@@ -1853,20 +1854,27 @@ def _register_ollama_cloud_routes(
     )
 
 
-def isolate_mistral_preset_providers(config, preset, local_engine_providers):
+def _selected_model_providers(args):
+    providers = set()
+    for item in list(getattr(args, "role_models", None) or []) + list(
+        getattr(args, "category_models", None) or []
+    ):
+        if not isinstance(item, str) or "=" not in item:
+            continue
+        model = item.split("=", 1)[1]
+        if "/" in model:
+            providers.add(model.split("/", 1)[0])
+    return providers
+
+
+def isolate_mistral_preset_providers(
+    config, preset, local_engine_providers, explicit_providers=None
+):
     """Keep declared provider sets explicit after all route registration."""
-    if preset not in {"mistral", "ollama-mistral", "pro", "max", "ollama"}:
+    allowed = set(ISOLATED_PRESET_PROVIDERS.get(preset, ()))
+    if not allowed:
         return config
-    if preset == "mistral":
-        allowed = {"mistral"}
-    elif preset == "pro":
-        allowed = {"mistral", "ollama-cloud", "openai"}
-    elif preset == "max":
-        allowed = {"mistral", "ollama-cloud", "openai", "anthropic"}
-    elif preset == "ollama":
-        allowed = {"ollama-cloud"}
-    else:
-        allowed = {"mistral", "ollama-cloud"}
+    allowed.update(set(explicit_providers or ()) & set(local_engine_providers or {}))
     providers = config.get("providers", {})
     removed = [provider for provider in list(providers) if provider not in allowed]
     for provider in removed:
@@ -2816,7 +2824,12 @@ def main():
                 },
             }
 
-    isolate_mistral_preset_providers(config, args.preset, local_engine_providers)
+    isolate_mistral_preset_providers(
+        config,
+        args.preset,
+        local_engine_providers,
+        _selected_model_providers(args),
+    )
 
     if dynamic_registry is not None and get_litellm_proxy_mode():
         dynamic_registry = route_dynamic_free_registry(

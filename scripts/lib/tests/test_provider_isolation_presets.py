@@ -1,5 +1,6 @@
 """The new ollama preset must be the behavioural twin of the old pro preset."""
 
+import argparse
 import copy
 import importlib.util
 from pathlib import Path
@@ -161,3 +162,28 @@ def test_unrelated_preset_does_not_implicitly_expose_mistral_route():
     assert selected_optional_providers(env, preset="local") == {
         "groq": "https://api.groq.com/openai/v1"
     }
+
+
+def test_explicit_local_role_override_preserves_its_provider():
+    base = {
+        "providers": {
+            "openai": {},
+            "anthropic": {},
+            "ollama-cloud": {},
+            "ollama": {},
+            "github-copilot": {},
+            "omlx": {},
+            "mistral": {},
+        },
+        "disabled_providers": [],
+    }
+    pro = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base), "pro", {"omlx": {}}, {"omlx"}
+    )
+    assert set(pro["providers"]) == {"ollama-cloud", "openai", "mistral", "omlx"}
+    assert "omlx" not in pro["disabled_providers"]
+    args = argparse.Namespace(
+        role_models=["observer=omlx/qwen4"],
+        category_models=["lightweight=omlx/qwen4"],
+    )
+    assert configure._selected_model_providers(args) == {"omlx"}
