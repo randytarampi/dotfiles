@@ -74,6 +74,7 @@ from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap
     apply_policy_preset_balance,
     filter_allowed_model_refs,
     mistral_preset_region_error,
+    model_ref_is_nonstandard,
     model_ref_policy_allowed,
     PROVIDER_ENDPOINTS,
     provider_models,
@@ -130,6 +131,23 @@ ROLE_TO_BUILTIN = {
     "explorer": "scout",
     "fixer": "worker",
 }
+
+
+def _collect_policy_refs(node, refs=None):
+    if refs is None:
+        refs = set()
+    if isinstance(node, dict):
+        for value in node.values():
+            _collect_policy_refs(value, refs)
+    elif isinstance(node, list):
+        for value in node:
+            _collect_policy_refs(value, refs)
+    elif isinstance(node, str) and "/" in node:
+        if model_ref_is_nonstandard(node):
+            refs.add(node)
+    return refs
+
+
 # Cache of model_id -> Ollama model details discovered via `ollama show`.
 # A model's native window can be smaller than the global OLLAMA_CONTEXT_LENGTH cap
 # (e.g. a 128K model under a 192K cap), so we cap the advertised window at the
@@ -1084,6 +1102,19 @@ def main():
             role: ("ollama/no-model-available" if model in unresolved else model)
             for role, model in role_models.items()
         }
+    policy_refs = _collect_policy_refs(
+        {"roles": role_models, "categories": category_models}
+    )
+    denied_policy_refs = sorted(
+        ref for ref in policy_refs if not model_ref_policy_allowed(ref, os.environ)
+    )
+    if denied_policy_refs:
+        raise RuntimeError(
+            "Pi model selection references policy-gated model(s) "
+            f"{', '.join(denied_policy_refs)}, but the current data-policy/region "
+            "gate excludes them; rerun with --allow-nonstandard-data-policy-models "
+            "on an allowed region"
+        )
     if args.local_fallback_preset:
         logger.info("Using local fallback preset: %s", args.local_fallback_preset)
     candidate_pools = classification_report.get("candidate_pools") or {}
@@ -1665,6 +1696,31 @@ def main():
             # default merely because there was no eligible fallback.
             raise RuntimeError(
                 "Pi resolved local default has no eligible gateway chat alias"
+            )
+    if not pi_litellm_proxy:
+        direct_refs = set()
+        for override in settings["subagents"]["agentOverrides"].values():
+            ref = override.get("model") if isinstance(override, dict) else None
+            if isinstance(ref, str) and model_ref_is_nonstandard(ref):
+                direct_refs.add(ref)
+        default_ref = f"{settings['defaultProvider']}/{settings['defaultModel']}"
+        if model_ref_is_nonstandard(default_ref):
+            direct_refs.add(default_ref)
+        missing_direct_refs = []
+        for ref in sorted(direct_refs):
+            provider, _, model_id = ref.partition("/")
+            emitted = providers.get(provider, {}).get("models", [])
+            if not any(
+                isinstance(entry, dict) and entry.get("id") == model_id
+                for entry in emitted
+            ):
+                missing_direct_refs.append(ref)
+        if missing_direct_refs:
+            raise RuntimeError(
+                "Pi would reference policy-gated model(s) "
+                f"{', '.join(missing_direct_refs)}, but the emitted provider "
+                "inventory does not advertise them; configure the matching provider "
+                "credentials and --allow-nonstandard-data-policy-models"
             )
     auth = {
         "anthropic": {"type": "api_key", "key": "$ANTHROPIC_API_KEY"},

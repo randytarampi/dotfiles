@@ -1331,3 +1331,44 @@ def test_tier_switch_with_flag_and_non_mistral_active_preset_ignores_dormant_pre
     assert (
         written["presets"]["ollama"]["oracle"]["model"] == "ollama-cloud/kimi-k3.1-pro"
     )
+
+
+@pytest.mark.parametrize(
+    "policy_env",
+    [
+        {
+            "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS": "0",
+            "DOTFILES_MISTRAL_REGION": "global",
+        },
+        {
+            "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS": "1",
+            "DOTFILES_MISTRAL_REGION": "us",
+        },
+    ],
+)
+def test_tier_switch_rejects_policy_denied_role_override(
+    tmp_path, monkeypatch, policy_env
+):
+    source = json.loads(
+        (REPO_ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    target = tmp_path / "oh-my-opencode-slim.json"
+    initial = json.dumps(source)
+    target.write_text(initial, encoding="utf-8")
+    with (
+        patch.dict(os.environ, {"OPENCODE_DIR": str(tmp_path), **policy_env}),
+        patch.object(
+            configure_tier.tier_registry, "load_registry", return_value=source
+        ),
+        patch.object(configure_tier, "list_local_ollama_models", return_value=[]),
+        patch.object(configure_tier, "get_litellm_proxy_mode", return_value=False),
+    ):
+        with pytest.raises(RuntimeError, match="policy-gated model"):
+            configure_tier.orchestrate_tier_switch(
+                "ollama-chatgpt",
+                True,
+                ["explorer=mistral/mistral-5-0-flash"],
+            )
+    assert target.read_text(encoding="utf-8") == initial
