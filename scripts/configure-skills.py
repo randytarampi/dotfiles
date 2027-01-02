@@ -59,6 +59,7 @@ from skills_manifest import (  # noqa: E402
     remove_stale_from_lock_file,
     remove_stale_from_targets,
     remove_stale_via_cli,
+    skill_lock_names,
     symlink_skill_to_targets,
     verify_reconciliation,
 )
@@ -304,10 +305,7 @@ def main():
         import json
 
         with open(lock_path, encoding="utf-8") as f:
-            lock_stale = {
-                item if isinstance(item, str) else item.get("name")
-                for item in json.load(f).get("skills", [])
-            } - catalog_names
+            lock_stale = skill_lock_names(json.load(f)) - catalog_names
     removed_lock += remove_stale_from_lock_file(lock_stale, dry_run=args.dry_run)
 
     # Summary

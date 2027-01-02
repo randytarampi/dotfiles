@@ -576,6 +576,17 @@ def remove_stale_from_canonical_store(
     return removed
 
 
+def skill_lock_names(data) -> set[str]:
+    skills = data.get("skills", []) if isinstance(data, dict) else []
+    if isinstance(skills, dict):
+        return set(skills)
+    return {
+        entry if isinstance(entry, str) else entry.get("name")
+        for entry in skills
+        if isinstance(entry, str) or isinstance(entry, dict)
+    }
+
+
 def remove_stale_from_lock_file(
     stale_names: set[str],
     lock_path: Optional[str] = None,
@@ -589,12 +600,20 @@ def remove_stale_from_lock_file(
         with open(lock_path, "r", encoding="utf-8") as f:
             data = json.load(f)
         skills = data.get("skills", [])
-
-        def entry_name(entry):
-            return entry if isinstance(entry, str) else entry.get("name")
-
-        kept = [entry for entry in skills if entry_name(entry) not in stale_names]
-        removed = len(skills) - len(kept)
+        if isinstance(skills, dict):
+            kept = {
+                name: entry for name, entry in skills.items() if name not in stale_names
+            }
+        elif isinstance(skills, list):
+            kept = [
+                entry
+                for entry in skills
+                if (entry if isinstance(entry, str) else entry.get("name"))
+                not in stale_names
+            ]
+        else:
+            kept = skills
+        removed = len(skills) - len(kept) if isinstance(skills, (dict, list)) else 0
         if removed and not dry_run:
             data["skills"] = kept
             with open(lock_path, "w", encoding="utf-8") as f:
@@ -650,10 +669,7 @@ def verify_reconciliation(manifest_path: str) -> dict:
     if os.path.isfile(lock_path):
         try:
             with open(lock_path, "r", encoding="utf-8") as f:
-                lock_names = {
-                    entry if isinstance(entry, str) else entry.get("name")
-                    for entry in json.load(f).get("skills", [])
-                }
+                lock_names = skill_lock_names(json.load(f))
         except (OSError, json.JSONDecodeError):
             violations.append("skill lock file is unreadable")
     stale_lock = lock_names - catalog_names
