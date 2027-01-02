@@ -57,6 +57,8 @@ from env import load_env  # noqa: E402 -- local import follows bootstrap.
 from caddy_domains import load_domains  # noqa: E402 -- local import follows bootstrap.
 from tier_resolve import (  # noqa: E402 -- local import follows bootstrap.
     list_local_ollama_models,
+    resolve_local_hint,
+    servable_local_routes,
 )
 from tier_registry import (  # noqa: E402
     excludes_local_ollama,
@@ -1871,17 +1873,25 @@ def _register_ollama_cloud_routes(
     )
 
 
-def _selected_model_providers(args, preset):
-    providers = {}
-    role_models = filter_role_overrides(
-        getattr(args, "role_models", None) or [], preset
-    )
-    for item in list(role_models) + list(getattr(args, "category_models", None) or []):
+def _selected_model_providers(args, preset, servable_routes, local_providers):
+    selected_by_role = {}
+    for item in filter_role_overrides(getattr(args, "role_models", None) or [], preset):
         if not isinstance(item, str) or "=" not in item:
             continue
-        model = item.split("=", 1)[1]
-        if "/" not in model:
+        selector, model = item.split("=", 1)
+        selected_by_role[selector.split("@", 1)[0]] = model
+    providers = {}
+    for model in selected_by_role.values():
+        if not isinstance(model, str) or "/" not in model:
             continue
+        provider = model.split("/", 1)[0]
+        if provider not in local_providers and provider != "ollama":
+            continue
+        if servable_routes is not None:
+            resolved = resolve_local_hint(model, servable_routes)
+            if not resolved:
+                continue
+            model = resolved
         provider, model_id = model.split("/", 1)
         providers.setdefault(provider, set()).add(model_id)
     return providers
@@ -2867,11 +2877,16 @@ def main():
                 },
             }
 
+    servable_routes = (
+        servable_local_routes(local_ollama_models) if local_ollama_models else None
+    )
     isolate_mistral_preset_providers(
         config,
         args.preset,
         local_engine_providers,
-        _selected_model_providers(args, args.preset),
+        _selected_model_providers(
+            args, args.preset, servable_routes, set(local_engine_providers)
+        ),
         local_ollama=local_ollama,
     )
 
