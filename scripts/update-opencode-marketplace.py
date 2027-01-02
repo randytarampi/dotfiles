@@ -111,7 +111,9 @@ def _update_one(command, package, runner):
         timeout=120,
     )
     if result.returncode:
-        raise RuntimeError((result.stderr or result.stdout or "update failed").strip())
+        output = (result.stderr or result.stdout or "update failed").strip()
+        if "already up to date" not in output.lower():
+            raise RuntimeError(output)
     _verify(command, package, runner)
 
 

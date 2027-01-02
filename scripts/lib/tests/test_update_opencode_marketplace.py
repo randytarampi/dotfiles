@@ -96,3 +96,21 @@ def test_installed_versions_reads_manifest_nested_entries():
     assert module._installed_versions(["node", "cli", "marketplace"], runner) == {
         "alvin/debugger": "1.0.0"
     }
+
+
+def test_already_up_to_date_update_is_success():
+    installed = _installed(["alvin/debugger"])
+
+    def runner(args, **kwargs):
+        if "list" in args:
+            return Result(stdout=installed)
+        if "update" in args:
+            return Result(
+                returncode=1,
+                stdout="Marketplace package alvin/debugger@1.0.0 is already up to date",
+            )
+        if "verify" in args:
+            return Result(stdout=json.dumps([{"valid": True}]))
+        raise AssertionError(args)
+
+    assert module.main([], runner=runner) == 0
