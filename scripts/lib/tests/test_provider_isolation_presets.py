@@ -178,12 +178,44 @@ def test_explicit_local_role_override_preserves_its_provider():
         "disabled_providers": [],
     }
     pro = configure.isolate_mistral_preset_providers(
-        copy.deepcopy(base), "pro", {"omlx": {}}, {"omlx"}
+        copy.deepcopy(base), "pro", {"omlx": {}}, {"omlx": {"qwen4"}}
     )
     assert set(pro["providers"]) == {"ollama-cloud", "openai", "mistral", "omlx"}
     assert "omlx" not in pro["disabled_providers"]
     args = argparse.Namespace(
-        role_models=["observer=omlx/qwen4"],
-        category_models=["lightweight=omlx/qwen4"],
+        role_models=["observer@local*=omlx/qwen4"],
+        category_models=[],
     )
-    assert configure._selected_model_providers(args) == {"omlx"}
+    assert configure._selected_model_providers(args, "pro") == {}
+    assert configure._selected_model_providers(args, "local") == {"omlx": {"qwen4"}}
+
+
+def test_explicit_ollama_override_preserves_available_local_provider():
+    base = {
+        "providers": {"openai": {}, "ollama-cloud": {}, "mistral": {}},
+        "disabled_providers": ["ollama"],
+    }
+    local_ollama = {
+        "name": "Ollama",
+        "models": {"qwen3": {"name": "qwen3"}},
+        "settings": {"baseURL": "http://localhost:11434/v1"},
+    }
+    pro = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base),
+        "pro",
+        {"omlx": {}},
+        {"ollama": {"qwen3"}},
+        local_ollama=local_ollama,
+    )
+    assert "ollama" in pro["providers"]
+    assert "ollama" not in pro["disabled_providers"]
+
+    unavailable = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base),
+        "pro",
+        {"omlx": {}},
+        {"ollama": {"missing"}},
+        local_ollama=local_ollama,
+    )
+    assert "ollama" not in unavailable["providers"]
+    assert "ollama" in unavailable["disabled_providers"]
