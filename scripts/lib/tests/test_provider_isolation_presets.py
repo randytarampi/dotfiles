@@ -215,6 +215,42 @@ def test_explicit_local_role_override_preserves_its_provider():
     )
 
 
+def test_unavailable_local_override_keeps_prior_selection_and_provider():
+    import tier_registry
+
+    overrides = [
+        "observer=ollama/qwen3",
+        "observer@pro=omlx/missing",
+    ]
+    routes = {"ollama/qwen3", "omlx/qwen4"}
+    registry = {
+        "presets": {
+            "pro": {"observer": {"model": "mistral/mistral-small-latest"}},
+        }
+    }
+    resolved = tier_registry.materialize_role_models(
+        registry, "pro", {}, overrides, servable_routes=routes
+    )
+    assert resolved == {"observer": "ollama/qwen3"}
+    args = argparse.Namespace(role_models=overrides, category_models=[])
+    selected = configure._selected_model_providers(args, "pro", routes, {"omlx"})
+    assert selected == {"ollama": {"qwen3"}}
+    base = {
+        "providers": {"openai": {}, "ollama-cloud": {}, "mistral": {}},
+        "disabled_providers": ["ollama"],
+    }
+    local_ollama = {
+        "name": "Ollama",
+        "models": {"qwen3": {"name": "qwen3"}},
+        "settings": {"baseURL": "http://localhost:11434/v1"},
+    }
+    result = configure.isolate_mistral_preset_providers(
+        copy.deepcopy(base), "pro", {"omlx": {}}, selected, local_ollama=local_ollama
+    )
+    assert "ollama" in result["providers"]
+    assert "ollama" not in result["disabled_providers"]
+
+
 def test_explicit_ollama_override_preserves_available_local_provider():
     base = {
         "providers": {"openai": {}, "ollama-cloud": {}, "mistral": {}},

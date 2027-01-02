@@ -1879,20 +1879,23 @@ def _selected_model_providers(args, preset, servable_routes, local_providers):
         if not isinstance(item, str) or "=" not in item:
             continue
         selector, model = item.split("=", 1)
-        selected_by_role[selector.split("@", 1)[0]] = model
-    providers = {}
-    for model in selected_by_role.values():
-        if not isinstance(model, str) or "/" not in model:
-            continue
-        provider = model.split("/", 1)[0]
-        if provider not in local_providers and provider != "ollama":
-            continue
-        if servable_routes is not None:
+        role = selector.split("@", 1)[0]
+        provider = model.split("/", 1)[0] if "/" in model else ""
+        if servable_routes is not None and (
+            provider in local_providers or provider == "ollama"
+        ):
             resolved = resolve_local_hint(model, servable_routes)
             if not resolved:
                 continue
             model = resolved
+        selected_by_role[role] = model
+    providers = {}
+    for model in selected_by_role.values():
+        if not isinstance(model, str) or "/" not in model:
+            continue
         provider, model_id = model.split("/", 1)
+        if provider not in local_providers and provider != "ollama":
+            continue
         providers.setdefault(provider, set()).add(model_id)
     return providers
 
