@@ -131,6 +131,20 @@ def test_slim_litellm_unknown_normalized_identity_is_error(monkeypatch):
     assert DRIFT.check_slim({"model": "litellm/openai/missing"}, proxy_mode=True)
 
 
+def test_slim_mistral_models_use_checked_in_allowlist(monkeypatch):
+    monkeypatch.setattr(DRIFT, "active_engines", lambda: [])
+    assert "mistral" in DRIFT.ALLOWLISTS
+    data = {
+        "presets": {
+            "pro": {
+                "explorer": {"model": "mistral/mistral-large-4"},
+                "observer": {"model": "mistral/mistral-small-latest"},
+            }
+        }
+    }
+    assert DRIFT.check_slim(data, proxy_mode=False) == []
+
+
 def test_openai_lane_alias_checked_against_proxy_inventory(monkeypatch):
     monkeypatch.setattr(DRIFT, "load_allowlists", lambda _: {"openai": set()})
     monkeypatch.setattr(DRIFT, "active_engines", lambda: [])
