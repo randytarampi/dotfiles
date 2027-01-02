@@ -15,11 +15,13 @@ LIB_DIR = os.path.join(SCRIPT_DIR, "lib")
 if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
 
-import logger
-from env import load_env
-from ai_dirs import ensure_ai_dirs
-from discover_models import list_local_ollama_models
-from cli_helpers import (
+import logger  # noqa: E402 -- scripts/lib bootstrap.
+from env import load_env  # noqa: E402 -- scripts/lib bootstrap.
+from ai_dirs import ensure_ai_dirs  # noqa: E402 -- scripts/lib bootstrap.
+from discover_models import (
+    list_local_ollama_models,
+)  # noqa: E402 -- scripts/lib bootstrap.
+from cli_helpers import (  # noqa: E402 -- scripts/lib bootstrap.
     add_common_args,
     add_data_policy_args,
     add_skip_arg,
@@ -31,9 +33,9 @@ from cli_helpers import (
     forward_model_override_args,
     parse_skip,
 )
-from generation_lock import (
+from generation_lock import (  # noqa: E402 -- scripts/lib bootstrap.
     with_generation_lock,
-)  # noqa: E402  # loader bootstraps scripts/lib.
+)
 from constants import get_litellm_proxy_mode  # noqa: E402 -- scripts/lib bootstrap.
 from litellm_route_preflight import (  # noqa: E402 -- scripts/lib bootstrap.
     authorize_gateway_client,
