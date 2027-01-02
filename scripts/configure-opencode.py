@@ -1559,6 +1559,22 @@ def clamp_slim_variants(slim_data, providers, selected_preset=None):
                 )
 
 
+def _marketplace_entry_id_version(entry):
+    if not isinstance(entry, dict):
+        return None
+    manifest = entry.get("manifest")
+    if isinstance(manifest, dict):
+        entry_id = manifest.get("id")
+        version = manifest.get("version")
+        if entry_id and version:
+            return entry_id, version
+    entry_id = entry.get("id")
+    version = entry.get("version")
+    if entry_id and version:
+        return entry_id, version
+    return None
+
+
 def reconcile_marketplace(packages, runner=subprocess.run, logger_=logger):
     """Install missing marketplace packages without blocking config generation."""
     if not packages:
@@ -1588,11 +1604,11 @@ def reconcile_marketplace(packages, runner=subprocess.run, logger_=logger):
             )
         try:
             entries = json.loads(result.stdout or "[]")
-            installed = {
-                f"{entry['id']}@{entry['version']}"
-                for entry in entries
-                if isinstance(entry, dict) and entry.get("id") and entry.get("version")
-            }
+            installed = set()
+            for entry in entries:
+                id_version = _marketplace_entry_id_version(entry)
+                if id_version:
+                    installed.add(f"{id_version[0]}@{id_version[1]}")
         except (json.JSONDecodeError, TypeError):
             installed = set(
                 re.findall(r"[\w.-]+/[\w.-]+(?:@[\w.+-]+)?", result.stdout or "")
