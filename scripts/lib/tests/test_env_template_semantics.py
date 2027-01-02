@@ -40,8 +40,10 @@ TEMPLATE = Path(__file__).resolve().parents[3] / "dot_dotfiles/shell/.env.exampl
 # and DOTFILES_MISTRAL_REGION provider default for Mistral Vibe.
 # 2026-12-31: updated commented preset examples to the renamed ollama-chatgpt value.
 # 2027-01-01: added commented default-off DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS.
+# 2027-01-02: grouped and sorted env template keys (project section aligned with
+# docs/project-env.example; LiteLLM provider eligibility/credentials/client keys organized).
 BASELINE_ASSIGNMENTS_SHA256 = (
-    "82d6a10fc289426b7099943c0a82670401f3c5cfe2cebff11e3b4df85ad5c4fe"
+    "140d883bcd7e7f251846f741745605033b0341367f9da2ac92770e1134daaaaa"
 )
 ASSIGNMENT = re.compile(rb"^\s*(#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*$")
 
