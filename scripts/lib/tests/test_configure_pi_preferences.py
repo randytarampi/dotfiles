@@ -1958,3 +1958,84 @@ def test_optional_local_fallback_skips_without_masking_active_failure(
     )
     assert configure_pi.main() == 1
     assert settings.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "policy_env",
+    [
+        {
+            "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS": "0",
+            "DOTFILES_MISTRAL_REGION": "global",
+        },
+        {
+            "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS": "1",
+            "DOTFILES_MISTRAL_REGION": "us",
+        },
+    ],
+)
+def test_pi_direct_role_override_rejects_policy_denied_preview(
+    tmp_path, monkeypatch, policy_env
+):
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir()
+    settings = agent_dir / "settings.json"
+    settings.write_text('{"existing":"settings"}\n', encoding="utf-8")
+    before = settings.read_bytes()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent_dir))
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "0")
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "0")
+    for key, value in policy_env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(configure_pi, "load_env", lambda: None)
+    monkeypatch.setattr(configure_pi, "list_local_ollama_models", lambda: [])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "configure-pi.py",
+            "--preset",
+            "ollama-chatgpt",
+            "--no-local-fallbacks",
+            "--role-model",
+            "explorer=mistral/mistral-5-0-flash",
+        ],
+    )
+    with pytest.raises(RuntimeError, match="policy-gated model"):
+        configure_pi.main()
+    assert settings.read_bytes() == before
+    assert not (agent_dir / "models.json").exists()
+
+
+def test_pi_direct_allowed_preview_requires_emitted_provider(tmp_path, monkeypatch):
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir()
+    settings = agent_dir / "settings.json"
+    settings.write_text('{"existing":"settings"}\n', encoding="utf-8")
+    before = settings.read_bytes()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", str(agent_dir))
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "0")
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "0")
+    monkeypatch.setenv("DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS", "1")
+    monkeypatch.setenv("DOTFILES_MISTRAL_REGION", "global")
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    monkeypatch.delenv("DOTFILES_OPTIONAL_INFERENCE_PROVIDERS", raising=False)
+    monkeypatch.setattr(configure_pi, "load_env", lambda: None)
+    monkeypatch.setattr(configure_pi, "list_local_ollama_models", lambda: [])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "configure-pi.py",
+            "--preset",
+            "ollama-chatgpt",
+            "--no-local-fallbacks",
+            "--role-model",
+            "explorer=mistral/mistral-5-0-flash",
+        ],
+    )
+    with pytest.raises(RuntimeError, match="emitted provider inventory"):
+        configure_pi.main()
+    assert settings.read_bytes() == before
+    assert not (agent_dir / "models.json").exists()

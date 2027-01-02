@@ -76,11 +76,22 @@ def _collect_policy_refs(node, refs=None):
         for value in node:
             _collect_policy_refs(value, refs)
     elif isinstance(node, str) and "/" in node:
-        if model_ref_is_nonstandard(node) and model_ref_policy_allowed(
-            node, os.environ
-        ):
+        if model_ref_is_nonstandard(node):
             refs.add(node)
     return refs
+
+
+def _reject_policy_denied_refs(policy_refs):
+    denied = sorted(
+        ref for ref in policy_refs if not model_ref_policy_allowed(ref, os.environ)
+    )
+    if denied:
+        raise RuntimeError(
+            "Tier switch would reference policy-gated model(s) "
+            f"{', '.join(denied)}, but the current data-policy/region gate excludes "
+            "them; rerun with --allow-nonstandard-data-policy-models on an allowed "
+            "region"
+        )
 
 
 def _consumer_advertised_model_refs(config_dir):
@@ -655,7 +666,12 @@ def orchestrate_tier_switch(
         if preset_name in source_presets_data:
             candidate = source_presets_data[preset_name]
             policy_refs = _collect_policy_refs(candidate)
-            if policy_refs and not policy_refs.issubset(advertised_refs):
+            if policy_refs and (
+                any(
+                    not model_ref_policy_allowed(ref, os.environ) for ref in policy_refs
+                )
+                or not policy_refs.issubset(advertised_refs)
+            ):
                 standard_candidate = standard_presets.get(preset_name)
                 if isinstance(standard_candidate, dict):
                     candidate = standard_candidate
@@ -820,6 +836,16 @@ def orchestrate_tier_switch(
             "No local Ollama models found — _local: placeholders will not be resolved"
         )
 
+    policy_section = {
+        "presets": target_config.get("presets", {}),
+        "council": target_config.get("council", {}).get("presets", {}),
+    }
+    if isinstance(target_config.get("fallback"), dict):
+        policy_section["fallback"] = target_config["fallback"]
+    policy_refs = _collect_policy_refs(policy_section)
+    if not dry_run:
+        _reject_policy_denied_refs(policy_refs)
+
     if use_litellm_proxy and paired_writer and not dynamic_free:
         logger.info(
             "Paired writer: deferring LiteLLM admission and validation to configure-opencode.py"
@@ -898,42 +924,32 @@ def orchestrate_tier_switch(
 
     normalize_marketplace_activation(target_config)
 
-    if not dry_run and not use_litellm_proxy:
-        active_section = {
-            "preset": target_config.get("presets", {}).get(tier, {}),
-            "council": target_config.get("council", {})
-            .get("presets", {})
-            .get(tier, {}),
-        }
-        if isinstance(target_config.get("fallback"), dict):
-            active_section["fallback"] = target_config["fallback"]
-        policy_refs = _collect_policy_refs(active_section)
-        if policy_refs:
-            consumer_path = os.path.join(config_dir, "opencode.json")
-            try:
-                with open(consumer_path, "r", encoding="utf-8") as consumer_file:
-                    consumer_config = json.load(consumer_file)
-            except (OSError, json.JSONDecodeError) as error:
+    if not dry_run and not use_litellm_proxy and policy_refs:
+        consumer_path = os.path.join(config_dir, "opencode.json")
+        try:
+            with open(consumer_path, "r", encoding="utf-8") as consumer_file:
+                consumer_config = json.load(consumer_file)
+        except (OSError, json.JSONDecodeError) as error:
+            raise RuntimeError(
+                "Policy-gated models require a readable opencode.json provider "
+                "inventory; rerun configure-opencode.py with the matching "
+                f"--allow-nonstandard-data-policy-models flag: {error}"
+            ) from error
+        providers = consumer_config.get("providers", {})
+        for ref in sorted(policy_refs):
+            provider, model_id = ref.split("/", 1)
+            models = (
+                providers.get(provider, {}).get("models", {})
+                if isinstance(providers.get(provider), dict)
+                else {}
+            )
+            if not isinstance(models, dict) or model_id not in models:
                 raise RuntimeError(
-                    "Policy-gated models require a readable opencode.json provider "
-                    "inventory; rerun configure-opencode.py with the matching "
-                    f"--allow-nonstandard-data-policy-models flag: {error}"
-                ) from error
-            providers = consumer_config.get("providers", {})
-            for ref in sorted(policy_refs):
-                provider, model_id = ref.split("/", 1)
-                models = (
-                    providers.get(provider, {}).get("models", {})
-                    if isinstance(providers.get(provider), dict)
-                    else {}
+                    f"Tier switch would reference policy-gated model {ref}, but "
+                    "opencode.json does not advertise it; rerun "
+                    "configure-opencode.py with the matching "
+                    "--allow-nonstandard-data-policy-models flag"
                 )
-                if not isinstance(models, dict) or model_id not in models:
-                    raise RuntimeError(
-                        f"Tier switch would reference policy-gated model {ref}, but "
-                        "opencode.json does not advertise it; rerun "
-                        "configure-opencode.py with the matching "
-                        "--allow-nonstandard-data-policy-models flag"
-                    )
 
     try:
         if dry_run:
