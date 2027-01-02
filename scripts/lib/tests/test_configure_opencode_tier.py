@@ -945,6 +945,37 @@ def test_explicit_min_reasoning_embedding_overrides_environment(tmp_path, monkey
     assert observed["min_reasoning_embedding"] == 19
 
 
+def test_explicit_data_policy_flag_overrides_home_env_default(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".env").write_text(
+        "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS='0'\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS", raising=False)
+    observed = {}
+
+    def capture(*args, **kwargs):
+        observed["flag"] = os.environ.get(
+            "DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS"
+        )
+
+    monkeypatch.setattr(configure_tier, "orchestrate_tier_switch", capture)
+    monkeypatch.setattr(
+        configure_tier.sys,
+        "argv",
+        [
+            str(SCRIPT),
+            "--preset",
+            "local",
+            "--allow-nonstandard-data-policy-models",
+        ],
+    )
+    with patch.dict(os.environ):
+        configure_tier.main()
+    assert observed["flag"] == "1"
+
+
 def test_malformed_reasoning_embedding_has_usage_diagnostic(
     tmp_path, monkeypatch, capsys
 ):
