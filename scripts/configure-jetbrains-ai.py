@@ -18,9 +18,9 @@ if LIB_DIR not in sys.path:
 import logger  # noqa: E402 -- scripts/lib bootstrap.
 from env import load_env  # noqa: E402 -- scripts/lib bootstrap.
 from ai_dirs import ensure_ai_dirs  # noqa: E402 -- scripts/lib bootstrap.
-from discover_models import (
+from discover_models import (  # noqa: E402 -- scripts/lib bootstrap.
     list_local_ollama_models,
-)  # noqa: E402 -- scripts/lib bootstrap.
+)
 from cli_helpers import (  # noqa: E402 -- scripts/lib bootstrap.
     add_common_args,
     add_data_policy_args,
