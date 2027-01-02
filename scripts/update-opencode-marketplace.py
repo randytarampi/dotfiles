@@ -40,6 +40,22 @@ def _command_prefix():
     return ["bunx", "oh-my-opencode-slim@latest", "marketplace"]
 
 
+def _entry_id_version(entry):
+    if not isinstance(entry, dict):
+        return None
+    manifest = entry.get("manifest")
+    if isinstance(manifest, dict):
+        entry_id = manifest.get("id")
+        version = manifest.get("version")
+        if entry_id and version:
+            return entry_id, version
+    entry_id = entry.get("id")
+    version = entry.get("version")
+    if entry_id and version:
+        return entry_id, version
+    return None
+
+
 def _installed_versions(command, runner):
     result = runner(
         [*command, "list", "--host-flavor", "v2"],
@@ -58,8 +74,9 @@ def _installed_versions(command, runner):
         raise RuntimeError("marketplace list returned a non-list payload")
     versions = {}
     for entry in entries:
-        if isinstance(entry, dict) and entry.get("id") and entry.get("version"):
-            versions[entry["id"]] = entry["version"]
+        id_version = _entry_id_version(entry)
+        if id_version:
+            versions[id_version[0]] = id_version[1]
     return versions
 
 

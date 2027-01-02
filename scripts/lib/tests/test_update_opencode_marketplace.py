@@ -74,3 +74,25 @@ def test_verify_failure_exits_nonzero():
         raise AssertionError(args)
 
     assert module.main([], runner=runner) == 1
+
+
+def test_installed_versions_reads_manifest_nested_entries():
+    def runner(args, **kwargs):
+        if "list" in args:
+            return Result(
+                stdout=json.dumps(
+                    [
+                        {
+                            "manifest": {
+                                "id": "alvin/debugger",
+                                "version": "1.0.0",
+                            }
+                        }
+                    ]
+                )
+            )
+        raise AssertionError(args)
+
+    assert module._installed_versions(["node", "cli", "marketplace"], runner) == {
+        "alvin/debugger": "1.0.0"
+    }

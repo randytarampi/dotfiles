@@ -163,6 +163,33 @@ def test_marketplace_reconcile_installs_bare_activation(tmp_path, monkeypatch):
     assert calls[1][-4:] == ["install", "alvin/janitor", "--host-flavor", "v2"]
 
 
+def test_marketplace_reconcile_reads_manifest_nested_inventory(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(configure.Path, "home", lambda: tmp_path)
+    cached_cli = (
+        tmp_path
+        / ".cache/opencode/npm/oh-my-opencode-slim@latest/123/node_modules/oh-my-opencode-slim/dist/cli/index.js"
+    )
+    cached_cli.parent.mkdir(parents=True)
+    cached_cli.touch()
+    calls = []
+
+    def runner(args, **kwargs):
+        calls.append(args)
+        if "list" in args:
+            return SimpleNamespace(
+                returncode=0,
+                stdout='[{"manifest":{"id":"alvin/debugger","version":"1.0.0"}}]',
+                stderr="",
+            )
+        raise AssertionError(f"unexpected install: {args}")
+
+    configure.reconcile_marketplace(["alvin/debugger"], runner=runner)
+    assert len(calls) == 1
+    assert "list" in calls[0]
+
+
 def test_marketplace_roster_covers_every_managed_activation():
     source = json.loads(
         (ROOT / "configs/opencode/oh-my-opencode-slim.json").read_text()
