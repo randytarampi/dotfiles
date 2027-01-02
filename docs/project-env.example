@@ -15,10 +15,8 @@
 # Optional explicit step selection (overrides defaults below).
 # Default steps: opencode,codegraph,skills,jetbrains,junie — mcps, tier, acp-agents,
 # and secrets are opt-in via the variables beneath.
-# DOTFILES_PROJECT_STEPS='opencode,codegraph,skills,jetbrains,junie'
-
-# Optional steps to exclude from the resolved set (applied after --steps/env resolution)
 # DOTFILES_PROJECT_SKIP='mcps,secrets'
+# DOTFILES_PROJECT_STEPS='opencode,codegraph,skills,jetbrains,junie'
 
 # Skills: category profiles plus individual additions/removals.
 # The skills step is on by default; it no-ops unless at least one of these is set
@@ -36,12 +34,12 @@ DOTFILES_PROJECT_MCP_TOOLS='cursor,ai'
 # DOTFILES_PROJECT_CODEGRAPH='0'
 # DOTFILES_PROJECT_JETBRAINS='0'
 # DOTFILES_PROJECT_JUNIE='0'
-# DOTFILES_PROJECT_PI='true' # Project-local .pi/agent/ config via configure-pi.py
 # DOTFILES_PROJECT_ACP_AGENTS='gemini,claude'
+# DOTFILES_PROJECT_PI='true' # Project-local .pi/agent/ config via configure-pi.py
 # DOTFILES_PROJECT_SECRETS='true'
 
 # Project model overrides and local resolution constraints.
 # DOTFILES_PROJECT_CATEGORY_MODELS='code-gen=ollama/ornith-1.5:35b'
-# DOTFILES_PROJECT_ROLE_MODELS=''
 # DOTFILES_PROJECT_LOCAL_FALLBACK_PRESET=''
 # DOTFILES_PROJECT_MIN_REASONING_EMBEDDING='0' # 0 disables the minimum
+# DOTFILES_PROJECT_ROLE_MODELS=''
