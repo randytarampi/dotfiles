@@ -186,8 +186,33 @@ def test_explicit_local_role_override_preserves_its_provider():
         role_models=["observer@local*=omlx/qwen4"],
         category_models=[],
     )
-    assert configure._selected_model_providers(args, "pro") == {}
-    assert configure._selected_model_providers(args, "local") == {"omlx": {"qwen4"}}
+    assert (
+        configure._selected_model_providers(args, "pro", {"omlx/qwen4"}, {"omlx"}) == {}
+    )
+    assert configure._selected_model_providers(
+        args, "local", {"omlx/qwen4"}, {"omlx"}
+    ) == {"omlx": {"qwen4"}}
+    missing = argparse.Namespace(
+        role_models=["observer@pro=omlx/missing"],
+        category_models=[],
+    )
+    assert (
+        configure._selected_model_providers(missing, "pro", {"omlx/qwen4"}, {"omlx"})
+        == {}
+    )
+    superseded = argparse.Namespace(
+        role_models=[
+            "observer=ollama/qwen3",
+            "observer@pro=mistral/mistral-small-latest",
+        ],
+        category_models=[],
+    )
+    assert (
+        configure._selected_model_providers(
+            superseded, "pro", {"omlx/qwen4", "ollama/qwen3"}, {"omlx"}
+        )
+        == {}
+    )
 
 
 def test_explicit_ollama_override_preserves_available_local_provider():
