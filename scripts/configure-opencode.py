@@ -116,6 +116,9 @@ from provider_endpoints import (  # noqa: E402 -- local import follows bootstrap
     apply_policy_preset_balance,
     filter_allowlist_models,
     mistral_preset_region_error,
+    model_ref_is_nonstandard,
+    model_ref_policy_allowed,
+    POLICY_BALANCED_PRESETS,
     POOLSIDE_ROUTED_CONTEXT,
     POOLSIDE_ROUTED_MODEL_ID,
     POOLSIDE_ROUTED_OUTPUT,
@@ -1292,6 +1295,82 @@ def resolve_selected_council_default(slim_data, selected_preset):
         isinstance(tier_presets, dict) and authored in tier_presets
     ):
         council["default_preset"] = authored
+
+
+def _collect_policy_refs(node, refs=None):
+    if refs is None:
+        refs = set()
+    if isinstance(node, dict):
+        for value in node.values():
+            _collect_policy_refs(value, refs)
+    elif isinstance(node, list):
+        for value in node:
+            _collect_policy_refs(value, refs)
+    elif isinstance(node, str) and "/" in node:
+        if model_ref_is_nonstandard(node):
+            refs.add(node)
+    return refs
+
+
+def _advertised_model_refs(config):
+    providers = config.get("providers", {}) if isinstance(config, dict) else {}
+    refs = set()
+    if not isinstance(providers, dict):
+        return refs
+    for provider, block in providers.items():
+        if not isinstance(block, dict):
+            continue
+        models = block.get("models", {})
+        if not isinstance(models, dict):
+            continue
+        for model_id, meta in models.items():
+            refs.add(f"{provider}/{model_id}")
+            refs.add(str(model_id).removeprefix("litellm/"))
+            if isinstance(meta, dict) and isinstance(meta.get("id"), str):
+                refs.add(meta["id"].removeprefix("litellm/"))
+    return refs
+
+
+def apply_dormant_policy_fallback(
+    slim_data, standard_slim_data, config, selected_preset=None
+):
+    """Keep dormant policy-balanced sections on standard refs when unroutable."""
+    if not isinstance(slim_data, dict) or not isinstance(standard_slim_data, dict):
+        return slim_data
+    advertised = _advertised_model_refs(config)
+    sections = []
+    presets = slim_data.get("presets")
+    standard_presets = standard_slim_data.get("presets")
+    if isinstance(presets, dict) and isinstance(standard_presets, dict):
+        sections.append((presets, standard_presets))
+    council = slim_data.get("council")
+    standard_council = standard_slim_data.get("council")
+    if isinstance(council, dict) and isinstance(standard_council, dict):
+        presets = council.get("presets")
+        standard_presets = standard_council.get("presets")
+        if isinstance(presets, dict) and isinstance(standard_presets, dict):
+            sections.append((presets, standard_presets))
+    tiers = slim_data.get("_tiers")
+    standard_tiers = standard_slim_data.get("_tiers")
+    if isinstance(tiers, dict) and isinstance(standard_tiers, dict):
+        sections.append((tiers, standard_tiers))
+    for preset_name in POLICY_BALANCED_PRESETS:
+        if preset_name == selected_preset:
+            continue
+        policy_refs = set()
+        for target, _standard in sections:
+            _collect_policy_refs(target.get(preset_name), policy_refs)
+        if not policy_refs:
+            continue
+        if not (
+            any(not model_ref_policy_allowed(ref, os.environ) for ref in policy_refs)
+            or not policy_refs.issubset(advertised)
+        ):
+            continue
+        for target, standard in sections:
+            if preset_name in standard and isinstance(standard[preset_name], dict):
+                target[preset_name] = json.loads(json.dumps(standard[preset_name]))
+    return slim_data
 
 
 def prepare_config_candidates(
@@ -2807,7 +2886,11 @@ def main():
             slim_data.setdefault("council", {})["default_preset"] = args.preset
         else:
             slim_data = without_disabled_presets(slim_data)
+        standard_slim_data = json.loads(json.dumps(slim_data))
         slim_data = apply_policy_preset_balance(slim_data, os.environ)
+        slim_data = apply_dormant_policy_fallback(
+            slim_data, standard_slim_data, config, selected_preset=args.preset
+        )
         previous_slim_path = os.path.join(config_dir_path, "oh-my-opencode-slim.json")
         previous_slim = None
         if os.path.isfile(previous_slim_path):

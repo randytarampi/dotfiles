@@ -226,3 +226,73 @@ def test_gateway_ref_filtering_and_policy_ref_helpers():
     )
     assert provider_endpoints.model_ref_is_nonstandard("mistral/mistral-5-0-flash")
     assert not provider_endpoints.model_ref_is_nonstandard("mistral/mistral-large-4")
+
+
+def test_direct_opencode_skip_tier_keeps_dormant_policy_presets_standard(
+    tmp_path, monkeypatch
+):
+    configure = _configure_opencode()
+    config_dir = tmp_path / "opencode"
+    config_dir.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("OPENCODE_DIR", str(config_dir))
+    monkeypatch.setenv("DOTFILES_USE_LITELLM_PROXY", "0")
+    monkeypatch.setenv("DOTFILES_RUN_LITELLM_SETUP", "0")
+    monkeypatch.setenv("DOTFILES_ALLOW_NONSTANDARD_DATA_POLICY_MODELS", "1")
+    monkeypatch.setenv("DOTFILES_MISTRAL_REGION", "global")
+    monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+    for name in (
+        "DOTFILES_OPENCODE_TIER",
+        "DOTFILES_LOCAL_FALLBACK_PRESET",
+        "DOTFILES_OPTIONAL_INFERENCE_PROVIDERS",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "MISTRAL_API_KEY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(configure, "load_env", lambda *args: False)
+    monkeypatch.setattr(configure, "list_local_ollama_models", lambda: [])
+    monkeypatch.setattr(configure, "fetch_models_dev", lambda: {})
+    monkeypatch.setattr(configure, "build_opencode_server_config", lambda: None)
+    monkeypatch.setattr(
+        configure, "active_plugin_specs", lambda: ["@plannotator/opencode@test"]
+    )
+    monkeypatch.setattr(
+        configure, "plugin_specs", lambda: ["@plannotator/opencode@test"]
+    )
+    monkeypatch.setattr(
+        configure, "get_preset_providers", lambda *args: {"ollama-cloud"}
+    )
+    monkeypatch.setattr(configure, "get_litellm_proxy_mode", lambda: False)
+    monkeypatch.setattr(
+        configure,
+        "is_meridian_configured",
+        lambda: False,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        configure.sys,
+        "argv",
+        [
+            "configure-opencode.py",
+            "--mode",
+            "global",
+            "--preset",
+            "ollama",
+            "--skip",
+            "mcps,acp-agents,tier,voice,dcp,marketplace",
+            "--allow-nonstandard-data-policy-models",
+        ],
+    )
+    configure.main.__wrapped__()
+    written = json.loads(
+        (config_dir / "oh-my-opencode-slim.json").read_text(encoding="utf-8")
+    )
+    opencode = json.loads((config_dir / "opencode.json").read_text(encoding="utf-8"))
+    assert set(opencode.get("providers", {})) == {"ollama-cloud"}
+    assert "mistral-5-0-flash" not in json.dumps(written)
+    assert "mistral-5-0-nano" not in json.dumps(written)
+    assert written["presets"]["pro"]["explorer"]["model"] == "mistral/mistral-large-4"
+    assert written["presets"]["max"]["explorer"]["model"] == "mistral/mistral-large-4"
