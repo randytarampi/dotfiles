@@ -70,6 +70,7 @@ from tier_registry import (  # noqa: E402
 
 from local_engines import (  # noqa: E402 -- local import follows bootstrap.
     engine_gate_active,
+    is_local_provider_ref,
     iter_engine_discovery,
     local_endpoint_for,
     local_provider_block,
@@ -1873,17 +1874,14 @@ def _register_ollama_cloud_routes(
     )
 
 
-def _selected_model_providers(args, preset, servable_routes, local_providers):
+def _selected_model_providers(args, preset, servable_routes):
     selected_by_role = {}
     for item in filter_role_overrides(getattr(args, "role_models", None) or [], preset):
         if not isinstance(item, str) or "=" not in item:
             continue
         selector, model = item.split("=", 1)
         role = selector.split("@", 1)[0]
-        provider = model.split("/", 1)[0] if "/" in model else ""
-        if servable_routes is not None and (
-            provider in local_providers or provider == "ollama"
-        ):
+        if servable_routes is not None and is_local_provider_ref(model):
             resolved = resolve_local_hint(model, servable_routes)
             if not resolved:
                 continue
@@ -1893,9 +1891,9 @@ def _selected_model_providers(args, preset, servable_routes, local_providers):
     for model in selected_by_role.values():
         if not isinstance(model, str) or "/" not in model:
             continue
-        provider, model_id = model.split("/", 1)
-        if provider not in local_providers and provider != "ollama":
+        if not is_local_provider_ref(model):
             continue
+        provider, model_id = model.split("/", 1)
         providers.setdefault(provider, set()).add(model_id)
     return providers
 
@@ -2887,9 +2885,7 @@ def main():
         config,
         args.preset,
         local_engine_providers,
-        _selected_model_providers(
-            args, args.preset, servable_routes, set(local_engine_providers)
-        ),
+        _selected_model_providers(args, args.preset, servable_routes),
         local_ollama=local_ollama,
     )
 
